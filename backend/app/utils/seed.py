@@ -9,7 +9,7 @@ import os
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
 
-from datetime import date, time
+from datetime import time
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal, engine
@@ -30,12 +30,12 @@ def seed():
     try:
         # Skip if already seeded
         if db.query(User).filter(User.username == "admin@mess.local").first():
-            print("✅ Seed data already exists. Skipping.")
+            print("[INFO] Seed data already exists. Skipping.")
             return
 
-        print("🌱 Seeding development data...")
+        print("[*] Seeding development data...")
 
-        # ── Admin ──
+        # -- Admin --
         admin_user = User(
             username="admin@mess.local",
             password_hash=get_password_hash("Admin@1234"),
@@ -44,9 +44,9 @@ def seed():
         )
         db.add(admin_user)
         db.flush()
-        print("  ✓ Admin: admin@mess.local / Admin@1234")
+        print("  [+] Admin: admin@mess.local / Admin@1234")
 
-        # ── Mess Servers ──
+        # -- Mess Servers --
         server_credentials = [
             ("server01", "SRV01", "Ramesh Kumar"),
             ("server02", "SRV02", "Suresh Babu"),
@@ -60,10 +60,10 @@ def seed():
             )
             db.add(su)
             db.flush()
-            db.add(MessServer(user_id=su.id, employee_id=emp_id, name=name))
-            print(f"  ✓ Server: {username} / Server@1234")
+            db.add(MessServer(user_id=su.id, employee_id=emp_id, name=name, is_active=True))
+            print(f"  [+] Server: {username} / Server@1234")
 
-        # ── Students ──
+        # -- Students --
         students_data = [
             ("23IT101", "Udhaya Kumar",    "udhaya@hostel.edu",   "A Block", "First Floor", "204"),
             ("23IT102", "Arun Prakash",    "arun@hostel.edu",     "A Block", "First Floor", "205"),
@@ -88,10 +88,11 @@ def seed():
                 hostel=hostel,
                 block=block,
                 room_number=room,
+                is_active=True,
             ))
-            print(f"  ✓ Student: {sid} / Student@1234  ({name})")
+            print(f"  [+] Student: {sid} / Student@1234  ({name})")
 
-        # ── Today's Dinner Session ──
+        # -- Today's Dinner Session --
         today = today_kolkata()
         existing = db.query(DinnerSession).filter(
             DinnerSession.session_date == today,
@@ -105,18 +106,18 @@ def seed():
                 end_time=time(21, 0),
                 is_active=True,
             ))
-            print(f"  ✓ Dinner session created for {today} (18:30–21:00)")
+            print(f"  [+] Dinner session created for {today} (18:30-21:00)")
 
         db.commit()
-        print("\n🎉 Development seed complete!")
-        print("\n📋 Development Login Credentials:")
-        print("  Admin:   admin@mess.local  /  Admin@1234   → /api/v1/auth/admin/login")
-        print("  Server:  server01          /  Server@1234  → /api/v1/auth/server/login")
-        print("  Student: 23IT101           /  Student@1234 → /api/v1/auth/student/login")
+        print("\n[SUCCESS] Development seed complete!")
+        print("\nDevelopment Login Credentials:")
+        print("  Admin:   admin@mess.local  /  Admin@1234   -> /api/v1/auth/admin/login")
+        print("  Server:  server01          /  Server@1234  -> /api/v1/auth/server/login")
+        print("  Student: 23IT101           /  Student@1234 -> /api/v1/auth/student/login")
 
     except Exception as e:
         db.rollback()
-        print(f"❌ Seed failed: {e}")
+        print(f"[ERROR] Seed failed: {e}")
         raise
     finally:
         db.close()
