@@ -1,0 +1,63 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: smart_mess_mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: mess_root_secure_password_2026
+      MYSQL_DATABASE: mess_db
+      MYSQL_USER: mess_user
+      MYSQL_PASSWORD: mess_secure_password_2026
+      TZ: Asia/Kolkata
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u $$MYSQL_USER --password=$$MYSQL_PASSWORD"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: smart_mess_backend
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      APP_ENV: production
+      DATABASE_URL: mysql+pymysql://mess_user:mess_secure_password_2026@mysql:3306/mess_db
+      JWT_SECRET: super_secret_jwt_key_smart_mess_auth_2026_prod_minimum_32_chars
+      JWT_REFRESH_SECRET: super_secret_refresh_jwt_key_smart_mess_auth_2026_refresh_secret_32_chars
+      ACCESS_TOKEN_EXPIRE_MINUTES: 15
+      REFRESH_TOKEN_EXPIRE_DAYS: 7
+      QR_EXPIRY_MINUTES: 5
+      CORS_ORIGINS: http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173
+      TIMEZONE: Asia/Kolkata
+    ports:
+      - "8000:8000"
+    command: >
+      sh -c "alembic upgrade head &&
+             python -m app.utils.seed &&
+             uvicorn app.main:app --host 0.0.0.0 --port 8000"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: smart_mess_frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "5173:5173"
+    environment:
+      - VITE_API_BASE_URL=http://localhost:8000/api/v1
+
+volumes:
+  mysql_data:
