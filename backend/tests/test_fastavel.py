@@ -470,3 +470,46 @@ def test_admin_delete_student_with_existing_collections(client: TestClient, db_s
     # Student no longer exists and cannot log in
     assert client.delete(f"/api/v1/admin/students/{target_id}", headers=adm_headers).status_code == 404
     assert client.post("/api/v1/auth/student/login", json={"username": "23IT101", "password": "Student@1234"}).status_code == 401
+
+
+def test_admin_delete_server_and_rejected_report_with_student_id_and_time(client: TestClient, db_session: Session):
+    _seed_entities(db_session)
+    adm_tok = client.post("/api/v1/auth/admin/login", json={"username": "admin@fastavel.edu", "password": "Admin@1234"}).json()["data"]["access_token"]
+    adm_headers = {"Authorization": f"Bearer {adm_tok}"}
+    st_tok = client.post("/api/v1/auth/student/login", json={"username": "23IT101", "password": "Student@1234"}).json()["data"]["access_token"]
+    srv_tok = client.post("/api/v1/auth/server/login", json={"username": "server01", "password": "Server@1234"}).json()["data"]["access_token"]
+
+    dt_8am = _ist_dt(8, 0)
+    with patch("app.services.meal_service.now_kolkata", return_value=dt_8am), \
+         patch("app.services.meal_service.today_kolkata", return_value=dt_8am.date()), \
+         patch("app.repositories.meal_repo.now_kolkata", return_value=dt_8am), \
+         patch("app.repositories.meal_repo.today_kolkata", return_value=dt_8am.date()):
+        qr = client.post("/api/v1/student/meals/BREAKFAST/qr", headers={"Authorization": f"Bearer {st_tok}"}).json()["data"]
+        assert client.post("/api/v1/server/scan/approve", json={"token_id": qr["token_id"]}, headers={"Authorization": f"Bearer {srv_tok}"}).status_code == 200
+        # Trigger rejected duplicate attempt
+        assert client.post("/api/v1/server/scan/verify", json={"token": qr["raw_token"]}, headers={"Authorization": f"Bearer {srv_tok}"}).status_code == 409
+
+    # Verify rejected report API & CSV export contain Student ID & IST timestamp
+    rej_list = client.get("/api/v1/admin/rejected-attempts", headers=adm_headers).json()["data"]
+    assert len(rej_list) == 1
+    assert rej_list[0]["student_id"] == "23IT101"
+    assert rej_list[0]["student_name"] == "Udhaya Kumar"
+    assert "IST" in rej_list[0]["rejected_time_ist"]
+
+    rej_csv = client.get("/api/v1/admin/rejected-attempts/export", headers=adm_headers)
+    assert rej_csv.status_code == 200
+    assert "text/csv" in rej_csv.headers["content-type"]
+    assert "23IT101" in rej_csv.text
+    assert "Rejected Time (IST)" in rej_csv.text
+
+    # Permanently delete server01 even after serving meals
+    servers = client.get("/api/v1/admin/servers", headers=adm_headers).json()["data"]
+    srv_id = next(s["id"] for s in servers if s["server_code"] == "server01")
+    del_srv = client.delete(f"/api/v1/admin/servers/{srv_id}", headers=adm_headers)
+    assert del_srv.status_code == 200
+    assert del_srv.json()["data"]["server_code"] == "server01"
+
+    # Server cannot log in anymore, but student's meal history remains intact
+    assert client.post("/api/v1/auth/server/login", json={"username": "server01", "password": "Server@1234"}).status_code == 401
+    hist = client.get("/api/v1/student/meals/history", headers={"Authorization": f"Bearer {st_tok}"}).json()["data"]
+    assert len(hist) == 1

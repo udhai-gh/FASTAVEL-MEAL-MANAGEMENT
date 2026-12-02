@@ -38,6 +38,7 @@ export const adminService = {
   createServer: (payload: Record<string, unknown>) => api.post('/admin/servers', payload),
   updateServer: (id: number, payload: Record<string, unknown>) => api.put(`/admin/servers/${id}`, payload),
   toggleServerStatus: (id: number) => api.patch(`/admin/servers/${id}/status`),
+  deleteServer: (id: number) => api.delete(`/admin/servers/${id}`),
   listMealConfigs: () => api.get('/admin/meal-configs'),
   updateMealConfig: (mealType: MealType, payload: Record<string, unknown>) =>
     api.put(`/admin/meal-configs/${mealType}`, payload),
@@ -55,5 +56,16 @@ export const adminService = {
     window.URL.revokeObjectURL(url);
   },
   listRejectedAttempts: () => api.get('/admin/rejected-attempts'),
+  exportRejectedCsv: async () => {
+    const res = await api.get('/admin/rejected-attempts/export', { responseType: 'blob' });
+    const url = window.URL.createObjectURL(new Blob([res.data]));
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `fastavel_rejected_report.csv`);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+  },
   listAuditLogs: () => api.get('/admin/audit-logs'),
 };

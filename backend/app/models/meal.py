@@ -128,14 +128,14 @@ class MealCollection(Base):
     token_id: Mapped[int] = mapped_column(
         ForeignKey("meal_tokens.id", ondelete="RESTRICT"), unique=True, nullable=False
     )
-    server_id: Mapped[int] = mapped_column(
-        ForeignKey("food_servers.id", ondelete="RESTRICT"), index=True, nullable=False
+    server_id: Mapped[int | None] = mapped_column(
+        ForeignKey("food_servers.id", ondelete="SET NULL"), index=True, nullable=True
     )
     collected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_kolkata, nullable=False)
 
     student: Mapped["Student"] = relationship("Student", back_populates="collections")
     session: Mapped["MealSession"] = relationship("MealSession", back_populates="collections")
-    server: Mapped["FoodServer"] = relationship("FoodServer", back_populates="collections")
+    server: Mapped["FoodServer | None"] = relationship("FoodServer", back_populates="collections")
 
 
 class MealTransaction(Base):

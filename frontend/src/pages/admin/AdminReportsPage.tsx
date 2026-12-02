@@ -95,6 +95,7 @@ const AdminRejectedAuditPage: React.FC = () => {
   const { data: rejected } = useQuery({
     queryKey: ['admin-rejected'],
     queryFn: () => adminService.listRejectedAttempts().then((r) => r.data.data as Array<Record<string, string>>),
+    refetchInterval: 10000,
   });
   const { data: audits } = useQuery({
     queryKey: ['admin-audit-logs'],
@@ -105,49 +106,110 @@ const AdminRejectedAuditPage: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold text-slate-900">Security & Audit Trail</h1>
-          <p className="text-xs text-slate-500 mt-0.5">Blocked duplicate attempts, expired QR scans & system events</p>
+          <h1 className="text-2xl font-extrabold text-slate-900">Security & Rejected Report</h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Rejected QR attempts with Student ID, exact IST timestamp & audit trail
+          </p>
         </div>
-        <div className="inline-flex rounded-xl bg-slate-200/70 p-1">
-          <button
-            onClick={() => setTab('rejected')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold ${
-              tab === 'rejected' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
-            }`}
-          >
-            <ShieldAlert className="w-3.5 h-3.5 text-rose-500" />
-            Rejected Scans ({rejected?.length || 0})
-          </button>
-          <button
-            onClick={() => setTab('audit')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold ${
-              tab === 'audit' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
-            }`}
-          >
-            <ClipboardList className="w-3.5 h-3.5 text-slate-500" />
-            Audit Logs ({audits?.length || 0})
-          </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {tab === 'rejected' && (
+            <button
+              onClick={() => adminService.exportRejectedCsv()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-colors"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Export Rejected CSV
+            </button>
+          )}
+          <div className="inline-flex rounded-xl bg-slate-200/70 p-1">
+            <button
+              onClick={() => setTab('rejected')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold ${
+                tab === 'rejected' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+              }`}
+            >
+              <ShieldAlert className="w-3.5 h-3.5 text-rose-500" />
+              Rejected Scans ({rejected?.length || 0})
+            </button>
+            <button
+              onClick={() => setTab('audit')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold ${
+                tab === 'audit' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+              }`}
+            >
+              <ClipboardList className="w-3.5 h-3.5 text-slate-500" />
+              Audit Logs ({audits?.length || 0})
+            </button>
+          </div>
         </div>
       </div>
 
-      <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm divide-y divide-slate-100 max-h-[65vh] overflow-y-auto">
+      <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
         {tab === 'rejected' ? (
           !rejected || rejected.length === 0 ? (
             <div className="p-10 text-center text-sm text-slate-400">No rejected scan attempts recorded.</div>
           ) : (
-            rejected.map((r) => (
-              <div key={r.id} className="px-5 py-4 flex items-start justify-between gap-4">
+            <div className="overflow-x-auto max-h-[65vh] overflow-y-auto">
+              <table className="w-full text-sm">
+                <thead className="sticky top-0 bg-slate-50 border-b border-slate-100">
+                  <tr>
+                    {['Time (IST)', 'Student ID', 'Student Name', 'Meal', 'Reason', 'Server', 'Detail'].map((h) => (
+                      <th key={h} className="text-left px-4 py-3.5 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {rejected.map((r) => (
+                    <tr key={r.id} className="hover:bg-slate-50/70">
+                      <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">
+                        {r.rejected_time_ist ||
+                          new Date(r.created_at).toLocaleString('en-IN', {
+                            timeZone: 'Asia/Kolkata',
+                            day: '2-digit',
+                            month: 'short',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            second: '2-digit',
+                          })}
+                      </td>
+                      <td className="px-4 py-3 font-mono font-bold text-slate-900 whitespace-nowrap">
+                        {r.student_id || 'Unknown'}
+                      </td>
+                      <td className="px-4 py-3 font-semibold text-slate-800 whitespace-nowrap">
+                        {r.student_name || 'Unknown Student'}
+                      </td>
+                      <td className="px-4 py-3 text-slate-700 whitespace-nowrap">{r.meal_label || r.meal_type || '—'}</td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span className="inline-block px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700 font-mono text-[11px] font-bold">
+                          {r.reason}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">{r.server_name || 'N/A'}</td>
+                      <td className="px-4 py-3 text-xs text-slate-500">{r.detail}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        ) : !audits || audits.length === 0 ? (
+          <div className="p-10 text-center text-sm text-slate-400">No audit entries yet.</div>
+        ) : (
+          <div className="divide-y divide-slate-100 max-h-[65vh] overflow-y-auto">
+            {audits.map((a) => (
+              <div key={a.id} className="px-5 py-3.5 flex items-start justify-between gap-4">
                 <div>
-                  <span className="inline-block px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700 font-mono text-[11px] font-bold">
-                    {r.reason}
+                  <span className="inline-block px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-mono text-[11px] font-bold">
+                    {a.action}
                   </span>
-                  <p className="text-sm font-semibold text-slate-800 mt-1">{r.detail}</p>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Meal: {r.meal_type || 'Unknown'} • Server #{r.server_id || 'N/A'} • IP: {r.ip_address || 'local'}
+                  <p className="text-xs text-slate-500 mt-1">
+                    User #{a.user_id || 'anon'} {a.entity_type ? `• ${a.entity_type} #${a.entity_id}` : ''}
                   </p>
                 </div>
                 <span className="text-xs font-mono text-slate-400 flex-shrink-0">
-                  {new Date(r.created_at).toLocaleString('en-IN', {
+                  {new Date(a.created_at).toLocaleString('en-IN', {
                     timeZone: 'Asia/Kolkata',
                     day: '2-digit',
                     month: 'short',
@@ -156,32 +218,8 @@ const AdminRejectedAuditPage: React.FC = () => {
                   })}
                 </span>
               </div>
-            ))
-          )
-        ) : !audits || audits.length === 0 ? (
-          <div className="p-10 text-center text-sm text-slate-400">No audit entries yet.</div>
-        ) : (
-          audits.map((a) => (
-            <div key={a.id} className="px-5 py-3.5 flex items-start justify-between gap-4">
-              <div>
-                <span className="inline-block px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-mono text-[11px] font-bold">
-                  {a.action}
-                </span>
-                <p className="text-xs text-slate-500 mt-1">
-                  User #{a.user_id || 'anon'} {a.entity_type ? `• ${a.entity_type} #${a.entity_id}` : ''}
-                </p>
-              </div>
-              <span className="text-xs font-mono text-slate-400 flex-shrink-0">
-                {new Date(a.created_at).toLocaleString('en-IN', {
-                  timeZone: 'Asia/Kolkata',
-                  day: '2-digit',
-                  month: 'short',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
-              </span>
-            </div>
-          ))
+            ))}
+          </div>
         )}
       </div>
     </div>

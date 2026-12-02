@@ -497,6 +497,63 @@ def toggle_server_status(
     )
 
 
+@router.delete("/servers/{server_id}", response_model=APIResponse[dict])
+def delete_server(
+    server_id: int,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    server = db.scalar(select(FoodServer).where(FoodServer.id == server_id))
+    if not server:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "NOT_FOUND", "message": "Food server not found."},
+        )
+
+    server_code = server.server_code
+    server_name = server.name
+    user_id = server.user_id
+
+    # Preserve historical meal collections & logs while removing server references cleanly
+    db.execute(
+        update(MealToken)
+        .where(MealToken.used_by_server_id == server.id)
+        .values(used_by_server_id=None)
+    )
+    db.execute(
+        update(MealTransaction)
+        .where(MealTransaction.server_id == server.id)
+        .values(server_id=None)
+    )
+    db.execute(
+        update(MealCollection)
+        .where(MealCollection.server_id == server.id)
+        .values(server_id=None)
+    )
+    db.execute(
+        update(RejectedScanAttempt)
+        .where(RejectedScanAttempt.server_id == server.id)
+        .values(server_id=None)
+    )
+    db.execute(delete(FoodServer).where(FoodServer.id == server.id))
+    db.execute(delete(User).where(User.id == user_id))
+    db.commit()
+
+    AuditRepository.log(
+        db=db,
+        action="SERVER_DELETED",
+        user_id=admin.id,
+        entity_type="FoodServer",
+        entity_id=str(server_id),
+        metadata={"server_code": server_code, "name": server_name},
+    )
+
+    return APIResponse(
+        data={"id": server_id, "server_code": server_code},
+        message=f"Food server {server_code} deleted permanently.",
+    )
+
+
 # ─── MEAL SESSION & MENU CONFIGURATION ────────────────────────────────────────
 
 @router.get("/meal-configs", response_model=APIResponse[list])
@@ -676,23 +733,82 @@ def export_collections_csv(
     )
 
 
+def _build_rejected_rows(db: Session, limit: int = 200) -> list[dict]:
+    rows = db.scalars(
+        select(RejectedScanAttempt).order_by(RejectedScanAttempt.created_at.desc()).limit(limit)
+    ).all()
+    student_ids = {r.student_id for r in rows if r.student_id is not None}
+    server_ids = {r.server_id for r in rows if r.server_id is not None}
+    students_by_id = (
+        {s.id: s for s in db.scalars(select(Student).where(Student.id.in_(student_ids))).all()}
+        if student_ids
+        else {}
+    )
+    servers_by_id = (
+        {s.id: s for s in db.scalars(select(FoodServer).where(FoodServer.id.in_(server_ids))).all()}
+        if server_ids
+        else {}
+    )
+
+    result = []
+    for r in rows:
+        st = students_by_id.get(r.student_id) if r.student_id else None
+        srv = servers_by_id.get(r.server_id) if r.server_id else None
+        created_ist = ensure_aware(r.created_at)
+        result.append(
+            {
+                "id": r.id,
+                "reason": r.reason,
+                "detail": r.detail,
+                "meal_type": r.meal_type,
+                "meal_label": MEAL_LABELS.get(r.meal_type, r.meal_type) if r.meal_type else "Unknown",
+                "student_db_id": r.student_id,
+                "student_id": st.student_id if st else "Unknown",
+                "student_name": st.name if st else "Unknown Student",
+                "server_id": r.server_id,
+                "server_code": srv.server_code if srv else None,
+                "server_name": srv.name if srv else "N/A",
+                "ip_address": r.ip_address,
+                "created_at": created_ist.isoformat(),
+                "rejected_time_ist": created_ist.strftime("%Y-%m-%d %I:%M:%S %p IST"),
+            }
+        )
+    return result
+
+
 @router.get("/rejected-attempts", response_model=APIResponse[list])
 def list_rejected_attempts(admin: User = Depends(get_current_admin), db: Session = Depends(get_db)):
-    rows = db.scalars(select(RejectedScanAttempt).order_by(RejectedScanAttempt.created_at.desc()).limit(100)).all()
-    data = [
-        {
-            "id": r.id,
-            "reason": r.reason,
-            "detail": r.detail,
-            "meal_type": r.meal_type,
-            "student_id": r.student_id,
-            "server_id": r.server_id,
-            "ip_address": r.ip_address,
-            "created_at": ensure_aware(r.created_at).isoformat(),
-        }
-        for r in rows
-    ]
+    data = _build_rejected_rows(db, limit=150)
     return APIResponse(data=data, message="Rejected attempts retrieved.")
+
+
+@router.get("/rejected-attempts/export")
+def export_rejected_attempts_csv(admin: User = Depends(get_current_admin), db: Session = Depends(get_db)):
+    rows = _build_rejected_rows(db, limit=2000)
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["Attempt ID", "Student ID", "Student Name", "Meal", "Reason", "Detail", "Server", "IP Address", "Rejected Time (IST)"])
+    for r in rows:
+        writer.writerow([
+            r["id"],
+            r["student_id"],
+            r["student_name"],
+            r["meal_label"],
+            r["reason"],
+            r["detail"],
+            r["server_name"],
+            r["ip_address"] or "",
+            r["rejected_time_ist"],
+        ])
+
+    output.seek(0)
+    filename = f"fastavel_rejected_report_{today_kolkata()}.csv"
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
 
 
 @router.get("/audit-logs", response_model=APIResponse[list])
