@@ -14,6 +14,8 @@ from app.models.meal import (
     MealCollection,
     MealSession,
     MealToken,
+    MealTransaction,
+    MealTransactionStatus,
     TokenStatus,
 )
 from app.models.server import FoodServer
@@ -59,23 +61,37 @@ class MealService:
         now_dt = now_kolkata()
         now_t = now_dt.timetz().replace(tzinfo=None)
         sessions = MealRepository.ensure_sessions_for_date(db, today)
+        tx_by_meal = MealRepository.ensure_student_transactions_for_date(db, student.id, today)
 
         cards = []
         for s in sessions:
             label = MEAL_LABELS.get(s.meal_type, s.meal_type.title())
             collection = MealRepository.get_collection(db, student.id, s.id)
-            active_token = None if collection else MealRepository.get_active_token(db, student.id, s.id)
+            tx = tx_by_meal.get(s.id)
+            is_received = bool(
+                collection is not None
+                or (tx is not None and tx.collection_status == MealTransactionStatus.RECEIVED.value)
+            )
+            collected_ts = (
+                collection.collected_at
+                if collection
+                else (tx.collected_at if tx and is_received else None)
+            )
+            active_token = None if is_received else MealRepository.get_active_token(db, student.id, s.id)
 
             timing_display = f"{format_time_12h(s.start_time)} – {format_time_12h(s.end_time)}"
             expires_dt = combine_kolkata(today, s.end_time)
 
-            if collection:
+            if is_received:
                 availability = "RECEIVED"
                 collection_status = "RECEIVED"
                 can_generate = False
                 status_label = "Received"
-                collected_aware = ensure_aware(collection.collected_at)
-                next_text = f"Collected at {format_time_12h(collected_aware.timetz().replace(tzinfo=None))}"
+                if collected_ts:
+                    collected_aware = ensure_aware(collected_ts)
+                    next_text = f"Collected at {format_time_12h(collected_aware.timetz().replace(tzinfo=None))}"
+                else:
+                    next_text = "Collected"
             elif not s.is_enabled:
                 availability = "DISABLED"
                 collection_status = "DISABLED"
@@ -119,7 +135,7 @@ class MealService:
                     "can_generate_qr": can_generate,
                     "status_label": status_label,
                     "next_available_text": next_text,
-                    "collected_at": ensure_aware(collection.collected_at).isoformat() if collection else None,
+                    "collected_at": ensure_aware(collected_ts).isoformat() if collected_ts else None,
                     "session_expires_at": expires_dt.isoformat(),
                     "active_token": (
                         {
@@ -134,6 +150,7 @@ class MealService:
             )
 
         return {
+            "student_id": student.student_id,
             "date": str(today),
             "server_time_ist": now_dt.isoformat(),
             "timezone": "Asia/Kolkata",
@@ -259,9 +276,14 @@ class MealService:
         if not student or not student.is_active or not student.user.is_active:
             reject("STUDENT_INACTIVE", status.HTTP_403_FORBIDDEN, "Student account is inactive or suspended.", token)
 
-        # 6. Student has not already collected that meal (check USED / collection before expiry so duplicates report clearly)
+        # 6. Student has not already collected that meal (check USED / collection / transaction before expiry)
         existing_collection = MealRepository.get_collection(db, student.id, session.id)
-        if token.status == TokenStatus.USED.value or existing_collection is not None:
+        existing_tx = MealRepository.get_student_transaction(db, student.id, session.id, session.session_date)
+        if (
+            token.status == TokenStatus.USED.value
+            or existing_collection is not None
+            or (existing_tx is not None and existing_tx.collection_status == MealTransactionStatus.RECEIVED.value)
+        ):
             reject(
                 "MEAL_ALREADY_RECEIVED",
                 status.HTTP_409_CONFLICT,
@@ -363,8 +385,11 @@ class MealService:
         meal_label = MEAL_LABELS.get(session.meal_type, session.meal_type.title())
         now_dt = now_kolkata()
 
+        # Ensure student-specific transaction exists for (student_id, meal_id, meal_date)
+        MealRepository.ensure_student_transactions_for_date(db, student.id, session.session_date)
+
         try:
-            # Atomic conditional state transition to prevent race conditions
+            # Atomic conditional token update
             res = db.execute(
                 update(MealToken)
                 .where(MealToken.id == token.id, MealToken.status == TokenStatus.ACTIVE.value)
@@ -377,6 +402,25 @@ class MealService:
             if res.rowcount != 1:
                 db.rollback()
                 raise IntegrityError("Concurrent token usage", params=None, orig=Exception("Already used"))
+
+            # Atomic student-specific transaction update (ONLY this student, meal, and date)
+            tx_res = db.execute(
+                update(MealTransaction)
+                .where(
+                    MealTransaction.student_id == student.id,
+                    MealTransaction.meal_id == session.id,
+                    MealTransaction.meal_date == session.session_date,
+                    MealTransaction.collection_status == MealTransactionStatus.NOT_RECEIVED.value,
+                )
+                .values(
+                    collection_status=MealTransactionStatus.RECEIVED.value,
+                    collected_at=now_dt,
+                    server_id=server.id,
+                )
+            )
+            if tx_res.rowcount != 1:
+                db.rollback()
+                raise IntegrityError("Already received", params=None, orig=Exception("Duplicate meal transaction"))
 
             collection = MealCollection(
                 student_id=student.id,

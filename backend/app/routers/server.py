@@ -128,6 +128,24 @@ def get_server_dashboard(
         for c in all_today_collections[:20]
     ]
 
+    student_statuses = []
+    if current_session:
+        tx_rows = MealRepository.ensure_all_student_transactions_for_session(db, current_session)
+        student_statuses = [
+            {
+                "student_id": tx.student.student_id,
+                "student_name": tx.student.name,
+                "department": tx.student.department,
+                "hostel_name": tx.student.hostel_name,
+                "food_category": tx.student.food_category,
+                "meal_type": tx.meal_type,
+                "meal_label": MEAL_LABELS.get(tx.meal_type, tx.meal_type),
+                "collection_status": tx.collection_status,
+                "collected_at": ensure_aware(tx.collected_at).isoformat() if tx.collected_at else None,
+            }
+            for tx in tx_rows
+        ]
+
     return APIResponse(
         data={
             "server_time_ist": now_dt.isoformat(),
@@ -164,6 +182,7 @@ def get_server_dashboard(
             "non_veg_meal_count": non_veg_count,
             "today_breakdown": breakdown,
             "recent_collections": recent_collections,
+            "student_statuses": student_statuses,
         },
         message="Server dashboard data retrieved.",
     )

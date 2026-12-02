@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { authService } from '../services';
 import type { AuthTokens, UserProfile } from '../types';
 
@@ -13,6 +14,7 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -29,30 +31,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch {
       localStorage.removeItem('fastavel_access_token');
       localStorage.removeItem('fastavel_refresh_token');
+      queryClient.clear();
       setUser(null);
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [queryClient]);
 
   useEffect(() => {
     refreshUser();
   }, [refreshUser]);
 
   const login = useCallback(async (tokens: AuthTokens) => {
+    queryClient.clear();
     localStorage.setItem('fastavel_access_token', tokens.access_token);
     localStorage.setItem('fastavel_refresh_token', tokens.refresh_token);
     const res = await authService.getMe();
     setUser(res.data.data as UserProfile);
-  }, []);
+  }, [queryClient]);
 
   const logout = useCallback(() => {
     const refToken = localStorage.getItem('fastavel_refresh_token');
     authService.logout(refToken).catch(() => {});
     localStorage.removeItem('fastavel_access_token');
     localStorage.removeItem('fastavel_refresh_token');
+    queryClient.clear();
     setUser(null);
-  }, []);
+  }, [queryClient]);
 
   return (
     <AuthContext.Provider value={{ user, isLoading, login, logout, refreshUser }}>

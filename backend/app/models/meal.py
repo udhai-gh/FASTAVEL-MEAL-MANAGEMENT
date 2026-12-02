@@ -46,6 +46,11 @@ class TokenStatus(str, Enum):
     REVOKED = "REVOKED"
 
 
+class MealTransactionStatus(str, Enum):
+    NOT_RECEIVED = "Not Received"
+    RECEIVED = "Received"
+
+
 class MealSessionConfig(Base):
     """Master schedule and default daily menu configuration for the 4 meal slots."""
     __tablename__ = "meal_session_configs"
@@ -131,3 +136,30 @@ class MealCollection(Base):
     student: Mapped["Student"] = relationship("Student", back_populates="collections")
     session: Mapped["MealSession"] = relationship("MealSession", back_populates="collections")
     server: Mapped["FoodServer"] = relationship("FoodServer", back_populates="collections")
+
+
+class MealTransaction(Base):
+    """Student-specific meal transaction tracking Not Received -> Received per student, meal, and date."""
+    __tablename__ = "meal_transactions"
+    __table_args__ = (
+        UniqueConstraint("student_id", "meal_id", "meal_date", name="uq_meal_tx_student_meal_date"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("students.id", ondelete="CASCADE"), index=True, nullable=False)
+    meal_id: Mapped[int] = mapped_column(
+        ForeignKey("meal_sessions.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    meal_type: Mapped[str] = mapped_column(String(20), index=True, nullable=False)
+    meal_date: Mapped[date] = mapped_column(Date, index=True, nullable=False)
+    collection_status: Mapped[str] = mapped_column(
+        String(24), default=MealTransactionStatus.NOT_RECEIVED.value, index=True, nullable=False
+    )
+    collected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    server_id: Mapped[int | None] = mapped_column(
+        ForeignKey("food_servers.id", ondelete="SET NULL"), nullable=True
+    )
+
+    student: Mapped["Student"] = relationship("Student")
+    session: Mapped["MealSession"] = relationship("MealSession")
+    server: Mapped["FoodServer | None"] = relationship("FoodServer")

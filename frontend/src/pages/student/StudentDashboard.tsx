@@ -71,16 +71,27 @@ const StudentDashboard: React.FC = () => {
   const [justReceivedMeal, setJustReceivedMeal] = useState<string | null>(null);
   const [qrError, setQrError] = useState('');
 
-  // Poll every 4 seconds when QR modal is open so student sees instant "Received" feedback!
+  // Reset local modal/banner state whenever the logged-in student changes
+  useEffect(() => {
+    setActiveQR(null);
+    setJustReceivedMeal(null);
+    setQrError('');
+  }, [user?.user_id]);
+
+  // Poll every 3.5 seconds when QR modal is open so logged-in student sees instant "Received" feedback
   const { data, isLoading, refetch } = useQuery({
-    queryKey: ['student-meals-today'],
+    queryKey: ['student-meals-today', user?.user_id],
     queryFn: () => studentService.getTodayMeals().then((r) => r.data.data as StudentMealsDashboard),
+    enabled: !!user?.user_id,
+    staleTime: 0,
+    refetchOnMount: 'always',
     refetchInterval: activeQR ? 3500 : 15000,
   });
 
-  // Detect live transition from QR Active -> Received
+  // Detect live transition from QR Active -> Received for the logged-in student only
   useEffect(() => {
     if (!activeQR || !data) return;
+    if (data.student_id && user?.student_id && data.student_id !== user.student_id) return;
     const card = data.meals.find((m) => m.meal_type === activeQR.meal_type);
     if (card && card.availability === 'RECEIVED') {
       if (user?.student_id) {
@@ -103,7 +114,7 @@ const StudentDashboard: React.FC = () => {
           JSON.stringify(qrData)
         );
       }
-      queryClient.invalidateQueries({ queryKey: ['student-meals-today'] });
+      queryClient.invalidateQueries({ queryKey: ['student-meals-today', user?.user_id] });
     },
     onError: (err: unknown) => {
       const e = err as { response?: { data?: { error?: { message?: string } } } };

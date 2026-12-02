@@ -91,6 +91,8 @@ const ServerScannerPage: React.FC = () => {
       setApprovedData(data);
       setPhase('approved');
       queryClient.invalidateQueries({ queryKey: ['server-dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-collections'] });
     },
     onError: (err: unknown) => {
       playTone('error', muted);

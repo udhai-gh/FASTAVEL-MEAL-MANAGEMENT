@@ -7,6 +7,8 @@ from app.models.meal import (
     MealSession,
     MealSessionConfig,
     MealToken,
+    MealTransaction,
+    MealTransactionStatus,
     MealType,
     TokenStatus,
 )
@@ -25,6 +27,8 @@ __all__ = [
     "MealSession",
     "MealSessionConfig",
     "MealToken",
+    "MealTransaction",
+    "MealTransactionStatus",
     "MealType",
     "RejectedScanAttempt",
     "RevokedRefreshToken",

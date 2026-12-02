@@ -12,9 +12,12 @@ from app.models.meal import (
     MealSession,
     MealSessionConfig,
     MealToken,
+    MealTransaction,
+    MealTransactionStatus,
     MealType,
     TokenStatus,
 )
+from app.models.student import Student
 from app.utils.time_utils import (
     current_time_kolkata,
     ensure_aware,
@@ -200,3 +203,136 @@ class MealRepository:
     @staticmethod
     def get_token_by_id(db: Session, token_id: int) -> MealToken | None:
         return db.scalar(select(MealToken).where(MealToken.id == token_id))
+
+    @staticmethod
+    def get_student_transaction(
+        db: Session, student_id: int, meal_id: int, meal_date: date
+    ) -> MealTransaction | None:
+        return db.scalar(
+            select(MealTransaction).where(
+                MealTransaction.student_id == student_id,
+                MealTransaction.meal_id == meal_id,
+                MealTransaction.meal_date == meal_date,
+            )
+        )
+
+    @staticmethod
+    def ensure_student_transactions_for_date(
+        db: Session, student_id: int, target_date: date | None = None
+    ) -> dict[int, MealTransaction]:
+        """Ensure per-student MealTransaction rows exist for each session on target_date."""
+        target_date = target_date or today_kolkata()
+        sessions = MealRepository.ensure_sessions_for_date(db, target_date)
+        existing_txs = {
+            tx.meal_id: tx
+            for tx in db.scalars(
+                select(MealTransaction).where(
+                    MealTransaction.student_id == student_id,
+                    MealTransaction.meal_date == target_date,
+                )
+            ).all()
+        }
+        existing_cols = {
+            c.meal_session_id: c
+            for c in db.scalars(
+                select(MealCollection).where(
+                    MealCollection.student_id == student_id,
+                    MealCollection.meal_session_id.in_([s.id for s in sessions]),
+                )
+            ).all()
+        }
+        created = False
+        for s in sessions:
+            if s.id not in existing_txs:
+                col = existing_cols.get(s.id)
+                db.add(
+                    MealTransaction(
+                        student_id=student_id,
+                        meal_id=s.id,
+                        meal_type=s.meal_type,
+                        meal_date=s.session_date,
+                        collection_status=(
+                            MealTransactionStatus.RECEIVED.value
+                            if col
+                            else MealTransactionStatus.NOT_RECEIVED.value
+                        ),
+                        collected_at=col.collected_at if col else None,
+                        server_id=col.server_id if col else None,
+                    )
+                )
+                created = True
+        if created:
+            try:
+                db.commit()
+            except IntegrityError:
+                db.rollback()
+
+        rows = db.scalars(
+            select(MealTransaction).where(
+                MealTransaction.student_id == student_id,
+                MealTransaction.meal_date == target_date,
+            )
+        ).all()
+        return {tx.meal_id: tx for tx in rows}
+
+    @staticmethod
+    def ensure_all_student_transactions_for_session(
+        db: Session, session: MealSession
+    ) -> list[MealTransaction]:
+        """Ensure every active student has an independent MealTransaction row for this session."""
+        active_students = list(
+            db.scalars(select(Student).where(Student.is_active.is_(True)).order_by(Student.student_id.asc())).all()
+        )
+        existing_txs = {
+            tx.student_id: tx
+            for tx in db.scalars(
+                select(MealTransaction).where(
+                    MealTransaction.meal_id == session.id,
+                    MealTransaction.meal_date == session.session_date,
+                )
+            ).all()
+        }
+        existing_cols = {
+            c.student_id: c
+            for c in db.scalars(
+                select(MealCollection).where(MealCollection.meal_session_id == session.id)
+            ).all()
+        }
+        created = False
+        for st in active_students:
+            if st.id not in existing_txs:
+                col = existing_cols.get(st.id)
+                db.add(
+                    MealTransaction(
+                        student_id=st.id,
+                        meal_id=session.id,
+                        meal_type=session.meal_type,
+                        meal_date=session.session_date,
+                        collection_status=(
+                            MealTransactionStatus.RECEIVED.value
+                            if col
+                            else MealTransactionStatus.NOT_RECEIVED.value
+                        ),
+                        collected_at=col.collected_at if col else None,
+                        server_id=col.server_id if col else None,
+                    )
+                )
+                created = True
+        if created:
+            try:
+                db.commit()
+            except IntegrityError:
+                db.rollback()
+
+        return list(
+            db.scalars(
+                select(MealTransaction)
+                .join(Student)
+                .where(
+                    MealTransaction.meal_id == session.id,
+                    MealTransaction.meal_date == session.session_date,
+                    Student.is_active.is_(True),
+                )
+                .order_by(Student.student_id.asc())
+            ).all()
+        )
