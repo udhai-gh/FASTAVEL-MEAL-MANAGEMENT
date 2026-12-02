@@ -203,6 +203,67 @@ const ServerDashboard: React.FC = () => {
           )}
         </div>
       </div>
+
+      {/* Individual Student Statuses for Active Session */}
+      {curr && data.student_statuses && data.student_statuses.length > 0 && (
+        <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
+          <div className="p-5 border-b border-slate-100 flex items-center justify-between">
+            <h2 className="text-sm font-extrabold text-slate-900">
+              {curr.meal_label} — Student-Wise Status
+            </h2>
+            <span className="text-xs font-semibold text-slate-500">
+              {data.total_meals_distributed} Received • {data.remaining_meals} Not Received
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-100">
+                  {['Student ID', 'Name', 'Category', 'Status', 'Collected At'].map((h) => (
+                    <th key={h} className="text-left px-5 py-3 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {data.student_statuses.map((st) => {
+                  const received = st.collection_status === 'Received';
+                  return (
+                    <tr key={st.student_id} className="hover:bg-slate-50/70">
+                      <td className="px-5 py-3 font-mono font-bold text-slate-900">{st.student_id}</td>
+                      <td className="px-5 py-3 font-semibold text-slate-800">{st.student_name}</td>
+                      <td className="px-5 py-3">
+                        <FoodCategoryBadge category={st.food_category} size="sm" />
+                      </td>
+                      <td className="px-5 py-3">
+                        <span
+                          className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${
+                            received
+                              ? 'bg-emerald-100 text-emerald-700'
+                              : 'bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          {st.collection_status}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3 font-mono text-xs text-slate-500">
+                        {st.collected_at
+                          ? new Date(st.collected_at).toLocaleTimeString('en-IN', {
+                              timeZone: 'Asia/Kolkata',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })
+                          : '—'}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

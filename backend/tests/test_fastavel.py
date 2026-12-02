@@ -330,3 +330,112 @@ def test_admin_crud_meal_config_and_concurrent_redemption(client: TestClient, db
     csv_res = client.get("/api/v1/admin/collections/export", headers=adm_headers)
     assert csv_res.status_code == 200
     assert "text/csv" in csv_res.headers["content-type"]
+
+
+def test_student_wise_independent_collection_statuses(client: TestClient, db_session: Session):
+    """
+    Verifies all 5 student-isolation requirements:
+    1. Student 101 scans breakfast -> ONLY 101 becomes Received; 102 & 103 stay Not Received.
+    2. Student 102 scans breakfast -> ONLY 102 becomes Received; 103 stays Not Received.
+    3. Student 101 cannot collect breakfast again (409).
+    4. Student 101 can still collect lunch, snacks, and dinner independently.
+    5. Student 103 remains Not Received until they collect their own meal.
+    """
+    _seed_entities(db_session)
+
+    # Add students 102 and 103
+    for sid, name, cat in [
+        ("23IT102", "Student 102", FoodCategory.VEG.value),
+        ("23IT103", "Student 103", FoodCategory.NON_VEG.value),
+    ]:
+        u = User(username=sid, password_hash=hash_password("Student@1234"), role=UserRole.STUDENT.value, is_active=True)
+        db_session.add(u)
+        db_session.flush()
+        db_session.add(
+            Student(
+                user_id=u.id,
+                student_id=sid,
+                name=name,
+                department="IT",
+                hostel_name="Emerald Hostel",
+                food_category=cat,
+                is_active=True,
+            )
+        )
+    db_session.commit()
+
+    def login_student(sid: str):
+        tok = client.post("/api/v1/auth/student/login", json={"username": sid, "password": "Student@1234"}).json()["data"]["access_token"]
+        return {"Authorization": f"Bearer {tok}"}
+
+    h101 = login_student("23IT101")
+    h102 = login_student("23IT102")
+    h103 = login_student("23IT103")
+    srv_tok = client.post("/api/v1/auth/server/login", json={"username": "server01", "password": "Server@1234"}).json()["data"]["access_token"]
+    srv_headers = {"Authorization": f"Bearer {srv_tok}"}
+
+    def meals_map(headers: dict) -> dict:
+        res = client.get("/api/v1/student/meals/today", headers=headers)
+        assert res.status_code == 200
+        return {m["meal_type"]: m for m in res.json()["data"]["meals"]}
+
+    # 1. Breakfast time (8:00 AM IST): Student 101 scans & collects Breakfast
+    dt_8am = _ist_dt(8, 0)
+    with patch("app.services.meal_service.now_kolkata", return_value=dt_8am), \
+         patch("app.services.meal_service.today_kolkata", return_value=dt_8am.date()), \
+         patch("app.repositories.meal_repo.now_kolkata", return_value=dt_8am), \
+         patch("app.repositories.meal_repo.today_kolkata", return_value=dt_8am.date()), \
+         patch("app.routers.server.now_kolkata", return_value=dt_8am), \
+         patch("app.routers.server.today_kolkata", return_value=dt_8am.date()):
+        qr101 = client.post("/api/v1/student/meals/BREAKFAST/qr", headers=h101).json()["data"]
+        assert client.post("/api/v1/server/scan/verify", json={"token": qr101["raw_token"]}, headers=srv_headers).status_code == 200
+        assert client.post("/api/v1/server/scan/approve", json={"token_id": qr101["token_id"]}, headers=srv_headers).status_code == 200
+
+        # ONLY 101 is Received; 102 and 103 remain Available / Not Received
+        assert meals_map(h101)["BREAKFAST"]["availability"] == "RECEIVED"
+        assert meals_map(h102)["BREAKFAST"]["availability"] == "AVAILABLE"
+        assert meals_map(h103)["BREAKFAST"]["availability"] == "AVAILABLE"
+
+        # Server dashboard per-student status matches independently
+        sdash = client.get("/api/v1/server/dashboard", headers=srv_headers).json()["data"]
+        statuses = {s["student_id"]: s["collection_status"] for s in sdash["student_statuses"]}
+        assert statuses == {"23IT101": "Received", "23IT102": "Not Received", "23IT103": "Not Received"}
+
+        # 3. Student 101 cannot collect Breakfast again
+        dup_qr = client.post("/api/v1/student/meals/BREAKFAST/qr", headers=h101)
+        assert dup_qr.status_code == 409
+        dup_scan = client.post("/api/v1/server/scan/verify", json={"token": qr101["raw_token"]}, headers=srv_headers)
+        assert dup_scan.status_code == 409
+        assert "Meal Already Received" in dup_scan.json()["error"]["message"]
+
+        # 2. Student 102 scans & collects Breakfast independently -> ONLY 102 becomes Received; 103 stays Not Received
+        qr102 = client.post("/api/v1/student/meals/BREAKFAST/qr", headers=h102).json()["data"]
+        assert client.post("/api/v1/server/scan/verify", json={"token": qr102["raw_token"]}, headers=srv_headers).status_code == 200
+        assert client.post("/api/v1/server/scan/approve", json={"token_id": qr102["token_id"]}, headers=srv_headers).status_code == 200
+
+        assert meals_map(h101)["BREAKFAST"]["availability"] == "RECEIVED"
+        assert meals_map(h102)["BREAKFAST"]["availability"] == "RECEIVED"
+        assert meals_map(h103)["BREAKFAST"]["availability"] == "AVAILABLE"
+
+        sdash2 = client.get("/api/v1/server/dashboard", headers=srv_headers).json()["data"]
+        statuses2 = {s["student_id"]: s["collection_status"] for s in sdash2["student_statuses"]}
+        assert statuses2 == {"23IT101": "Received", "23IT102": "Received", "23IT103": "Not Received"}
+
+        # 5. Student 103 collects later and becomes Received
+        qr103 = client.post("/api/v1/student/meals/BREAKFAST/qr", headers=h103).json()["data"]
+        assert client.post("/api/v1/server/scan/approve", json={"token_id": qr103["token_id"]}, headers=srv_headers).status_code == 200
+        assert meals_map(h103)["BREAKFAST"]["availability"] == "RECEIVED"
+
+    # 4. Student 101 can still collect Lunch, Snacks, and Dinner independently
+    for hour, minute, meal in [(12, 15, "LUNCH"), (16, 30, "SNACKS"), (19, 30, "DINNER")]:
+        dt_m = _ist_dt(hour, minute)
+        with patch("app.services.meal_service.now_kolkata", return_value=dt_m), \
+             patch("app.services.meal_service.today_kolkata", return_value=dt_m.date()), \
+             patch("app.repositories.meal_repo.now_kolkata", return_value=dt_m), \
+             patch("app.repositories.meal_repo.today_kolkata", return_value=dt_m.date()):
+            assert meals_map(h101)[meal]["availability"] == "AVAILABLE"
+            qrm = client.post(f"/api/v1/student/meals/{meal}/qr", headers=h101).json()["data"]
+            assert client.post("/api/v1/server/scan/approve", json={"token_id": qrm["token_id"]}, headers=srv_headers).status_code == 200
+            assert meals_map(h101)[meal]["availability"] == "RECEIVED"
+            # Student 102 remains AVAILABLE for that meal
+            assert meals_map(h102)[meal]["availability"] == "AVAILABLE"

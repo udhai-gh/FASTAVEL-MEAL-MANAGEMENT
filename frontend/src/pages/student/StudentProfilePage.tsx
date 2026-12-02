@@ -1,13 +1,18 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useAuth } from '../../contexts/AuthContext';
 import { studentService } from '../../services';
 import { FoodCategoryBadge } from '../../components/FoodCategoryBadge';
 import { Building2, GraduationCap, IdCard, Lock, ShieldCheck, User } from 'lucide-react';
 
 const StudentProfilePage: React.FC = () => {
+  const { user } = useAuth();
   const { data, isLoading } = useQuery({
-    queryKey: ['student-profile'],
+    queryKey: ['student-profile', user?.user_id],
     queryFn: () => studentService.getProfile().then((r) => r.data.data),
+    enabled: !!user?.user_id,
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
 
   if (isLoading) {

@@ -1,5 +1,6 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useAuth } from '../../contexts/AuthContext';
 import { studentService } from '../../services';
 import { FoodCategoryBadge } from '../../components/FoodCategoryBadge';
 import { MealIcon, mealThemes } from '../../components/MealIcon';
@@ -7,9 +8,13 @@ import { CheckCircle2, History } from 'lucide-react';
 import type { StudentMealHistoryItem } from '../../types';
 
 const StudentHistoryPage: React.FC = () => {
+  const { user } = useAuth();
   const { data, isLoading } = useQuery({
-    queryKey: ['student-meal-history'],
+    queryKey: ['student-meal-history', user?.user_id],
     queryFn: () => studentService.getHistory().then((r) => r.data.data as StudentMealHistoryItem[]),
+    enabled: !!user?.user_id,
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
 
   return (

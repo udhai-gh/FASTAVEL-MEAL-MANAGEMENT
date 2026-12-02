@@ -54,6 +54,7 @@ export interface StudentMealCard {
 }
 
 export interface StudentMealsDashboard {
+  student_id?: string;
   date: string;
   server_time_ist: string;
   timezone: string;
@@ -128,6 +129,17 @@ export interface ServerDashboardData {
     meal_label: string;
     collected_at: string;
     server_name: string;
+  }>;
+  student_statuses?: Array<{
+    student_id: string;
+    student_name: string;
+    department: string;
+    hostel_name: string;
+    food_category: FoodCategory;
+    meal_type: MealType;
+    meal_label: string;
+    collection_status: 'Received' | 'Not Received';
+    collected_at: string | null;
   }>;
 }
 
