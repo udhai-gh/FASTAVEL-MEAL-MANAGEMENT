@@ -1,89 +1,68 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
-import type { AuthTokens, User } from '../types';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { authService } from '../services';
+import type { AuthTokens, UserProfile } from '../types';
 
 interface AuthContextValue {
-  user: User | null;
-  tokens: AuthTokens | null;
+  user: UserProfile | null;
   isLoading: boolean;
   login: (tokens: AuthTokens) => Promise<void>;
   logout: () => void;
-  isAuthenticated: boolean;
+  refreshUser: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(null);
-  const [tokens, setTokens] = useState<AuthTokens | null>(null);
+  const [user, setUser] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  useEffect(() => {
-    const accessToken = localStorage.getItem('access_token');
-    const refreshToken = localStorage.getItem('refresh_token');
-    const storedRole = localStorage.getItem('role');
-    const storedUserId = localStorage.getItem('user_id');
-    const storedName = localStorage.getItem('name');
-
-    if (accessToken && refreshToken) {
-      setTokens({
-        access_token: accessToken,
-        refresh_token: refreshToken,
-        token_type: 'bearer',
-        role: storedRole || '',
-        user_id: Number(storedUserId),
-        name: storedName || '',
-      });
-      authService
-        .me()
-        .then((res) => setUser(res.data.data))
-        .catch(() => {
-          localStorage.clear();
-          setUser(null);
-          setTokens(null);
-        })
-        .finally(() => setIsLoading(false));
-    } else {
+  const refreshUser = useCallback(async () => {
+    const token = localStorage.getItem('fastavel_access_token');
+    if (!token) {
+      setUser(null);
+      setIsLoading(false);
+      return;
+    }
+    try {
+      const res = await authService.getMe();
+      setUser(res.data.data as UserProfile);
+    } catch {
+      localStorage.removeItem('fastavel_access_token');
+      localStorage.removeItem('fastavel_refresh_token');
+      setUser(null);
+    } finally {
       setIsLoading(false);
     }
   }, []);
 
-  const login = async (newTokens: AuthTokens) => {
-    localStorage.setItem('access_token', newTokens.access_token);
-    localStorage.setItem('refresh_token', newTokens.refresh_token);
-    localStorage.setItem('role', newTokens.role);
-    localStorage.setItem('user_id', String(newTokens.user_id));
-    localStorage.setItem('name', newTokens.name);
-    setTokens(newTokens);
-    const res = await authService.me();
-    setUser(res.data.data);
-  };
+  useEffect(() => {
+    refreshUser();
+  }, [refreshUser]);
 
-  const logout = () => {
-    authService.logout().catch(() => {});
-    localStorage.clear();
+  const login = useCallback(async (tokens: AuthTokens) => {
+    localStorage.setItem('fastavel_access_token', tokens.access_token);
+    localStorage.setItem('fastavel_refresh_token', tokens.refresh_token);
+    const res = await authService.getMe();
+    setUser(res.data.data as UserProfile);
+  }, []);
+
+  const logout = useCallback(() => {
+    const refToken = localStorage.getItem('fastavel_refresh_token');
+    authService.logout(refToken).catch(() => {});
+    localStorage.removeItem('fastavel_access_token');
+    localStorage.removeItem('fastavel_refresh_token');
     setUser(null);
-    setTokens(null);
-  };
+  }, []);
 
   return (
-    <AuthContext.Provider
-      value={{
-        user,
-        tokens,
-        isLoading,
-        login,
-        logout,
-        isAuthenticated: !!user,
-      }}
-    >
+    <AuthContext.Provider value={{ user, isLoading, login, logout, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );
 };
 
-export const useAuth = (): AuthContextValue => {
+export function useAuth() {
   const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error('useAuth must be used within AuthProvider');
+  if (!ctx) throw new Error('useAuth must be used inside AuthProvider');
   return ctx;
-};
+}

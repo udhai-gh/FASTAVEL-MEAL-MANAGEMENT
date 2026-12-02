@@ -1,128 +1,137 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { adminService } from '../../services';
+import { MealIcon, mealThemes } from '../../components/MealIcon';
 import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
+  Legend,
+} from 'recharts';
+import {
+  CalendarClock,
   CheckCircle2,
+  ShieldAlert,
   Users,
-  Utensils,
-  XCircle,
-  Calendar,
-  BarChart3,
+  UtensilsCrossed,
 } from 'lucide-react';
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
-
-const StatCard: React.FC<{ label: string; value: number | string; icon: React.ReactNode; color: string }> = ({
-  label, value, icon, color,
-}) => (
-  <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-    <div className={`w-10 h-10 rounded-xl flex items-center justify-center mb-3 ${color}`}>
-      {icon}
-    </div>
-    <p className="text-2xl font-bold text-slate-900">{value}</p>
-    <p className="text-slate-500 text-sm mt-0.5">{label}</p>
-  </div>
-);
+import type { AdminDashboardData } from '../../types';
 
 const AdminDashboard: React.FC = () => {
-  const { data: dashRaw, isLoading } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: ['admin-dashboard'],
-    queryFn: () => adminService.getDashboard().then((r) => r.data.data),
-    refetchInterval: 30000,
+    queryFn: () => adminService.getDashboard().then((r) => r.data.data as AdminDashboardData),
+    refetchInterval: 15000,
   });
 
-  const dash = dashRaw as Record<string, number> | undefined;
-
-  const pieData = dash
-    ? [
-        { name: 'Served', value: dash.served_today || 0, color: '#22c55e' },
-        { name: 'Remaining', value: dash.remaining_today || 0, color: '#e2e8f0' },
-      ]
-    : [];
-
-  const barData = dash
-    ? [
-        { name: 'Eligible', count: dash.eligible_today || 0 },
-        { name: 'Served', count: dash.served_today || 0 },
-        { name: 'Remaining', count: dash.remaining_today || 0 },
-        { name: 'Rejected', count: dash.rejected_attempts || 0 },
-      ]
-    : [];
-
-  if (isLoading) {
+  if (isLoading || !data) {
     return (
-      <div className="animate-pulse space-y-6">
-        <div className="h-8 bg-slate-100 rounded w-1/3" />
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          {[1, 2, 3, 4].map((i) => <div key={i} className="h-28 bg-slate-100 rounded-2xl" />)}
+      <div className="space-y-6">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-28 rounded-2xl bg-white border border-slate-200 animate-pulse" />
+          ))}
         </div>
+        <div className="h-72 rounded-3xl bg-white border border-slate-200 animate-pulse" />
       </div>
     );
   }
 
+  const barData = data.meal_stats.map((m) => ({
+    name: m.meal_label,
+    Veg: m.veg_collected,
+    'Non-Veg': m.non_veg_collected,
+    Remaining: m.remaining,
+  }));
+
+  const pieData = [
+    { name: 'Veg Students', value: data.veg_students, color: '#10b981' },
+    { name: 'Non-Veg Students', value: data.non_veg_students, color: '#f43f5e' },
+  ];
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Admin Dashboard</h1>
-        <p className="text-slate-500 mt-1">Real-time dinner statistics</p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-extrabold text-slate-900">Admin Overview</h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Real-time hostel meal analytics • {data.date} (Asia/Kolkata)
+          </p>
+        </div>
+        <Link
+          to="/admin/meals"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors self-start sm:self-auto"
+        >
+          <CalendarClock className="w-4 h-4" />
+          Configure Meal Timings & Menus
+        </Link>
       </div>
 
-      {/* Stats Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <StatCard
+      {/* KPI Row */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <KPICard
           label="Active Students"
-          value={dash?.total_active_students ?? '—'}
+          value={data.active_students}
+          sub={`${data.veg_students} Veg • ${data.non_veg_students} Non-Veg`}
           icon={<Users className="w-5 h-5 text-blue-600" />}
-          color="bg-blue-50"
+          bg="bg-blue-50"
         />
-        <StatCard
-          label="Served Today"
-          value={dash?.served_today ?? '—'}
-          icon={<CheckCircle2 className="w-5 h-5 text-green-600" />}
-          color="bg-green-50"
+        <KPICard
+          label="Meals Distributed Today"
+          value={data.total_distributed_today}
+          sub="Across all 4 meal slots"
+          icon={<CheckCircle2 className="w-5 h-5 text-emerald-600" />}
+          bg="bg-emerald-50"
         />
-        <StatCard
-          label="Remaining"
-          value={dash?.remaining_today ?? '—'}
-          icon={<Utensils className="w-5 h-5 text-orange-600" />}
-          color="bg-orange-50"
+        <KPICard
+          label="Active Slot Now"
+          value={data.active_meal_type || 'Standby'}
+          sub="Auto-controlled by IST"
+          icon={<UtensilsCrossed className="w-5 h-5 text-violet-600" />}
+          bg="bg-violet-50"
         />
-        <StatCard
-          label="Rejected Attempts"
-          value={dash?.rejected_attempts ?? '—'}
-          icon={<XCircle className="w-5 h-5 text-red-600" />}
-          color="bg-red-50"
+        <KPICard
+          label="Rejected Scans Today"
+          value={data.rejected_today}
+          sub="Blocked duplicates / expired"
+          icon={<ShieldAlert className="w-5 h-5 text-rose-600" />}
+          bg="bg-rose-50"
         />
       </div>
 
       {/* Charts */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {/* Bar Chart */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-          <div className="flex items-center gap-2 mb-4">
-            <BarChart3 className="w-4 h-4 text-slate-400" />
-            <h3 className="font-semibold text-slate-700 text-sm">Today's Summary</h3>
-          </div>
-          <ResponsiveContainer width="100%" height={200}>
-            <BarChart data={barData} barSize={32}>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="lg:col-span-2 bg-white rounded-3xl border border-slate-200/80 shadow-sm p-5 sm:p-6">
+          <h2 className="text-sm font-extrabold text-slate-900 mb-4">
+            Meal Distribution by Slot (Veg vs Non-Veg vs Remaining)
+          </h2>
+          <ResponsiveContainer width="100%" height={260}>
+            <BarChart data={barData} barSize={28}>
               <XAxis dataKey="name" tick={{ fontSize: 12 }} axisLine={false} tickLine={false} />
               <YAxis tick={{ fontSize: 12 }} axisLine={false} tickLine={false} />
               <Tooltip />
-              <Bar dataKey="count" fill="#22c55e" radius={[6, 6, 0, 0]} />
+              <Legend />
+              <Bar dataKey="Veg" stackId="a" fill="#10b981" radius={[0, 0, 0, 0]} />
+              <Bar dataKey="Non-Veg" stackId="a" fill="#f43f5e" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="Remaining" fill="#e2e8f0" radius={[6, 6, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>
 
-        {/* Pie Chart */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-          <div className="flex items-center gap-2 mb-4">
-            <Calendar className="w-4 h-4 text-slate-400" />
-            <h3 className="font-semibold text-slate-700 text-sm">Served vs Remaining</h3>
-          </div>
-          <ResponsiveContainer width="100%" height={200}>
+        <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-5 sm:p-6">
+          <h2 className="text-sm font-extrabold text-slate-900 mb-4">Student Diet Split</h2>
+          <ResponsiveContainer width="100%" height={260}>
             <PieChart>
-              <Pie data={pieData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80}>
-                {pieData.map((entry, i) => (
-                  <Cell key={i} fill={entry.color} />
+              <Pie data={pieData} dataKey="value" nameKey="name" cx="50%" cy="46%" innerRadius={55} outerRadius={85}>
+                {pieData.map((entry, idx) => (
+                  <Cell key={idx} fill={entry.color} />
                 ))}
               </Pie>
               <Tooltip />
@@ -132,22 +141,64 @@ const AdminDashboard: React.FC = () => {
         </div>
       </div>
 
-      {/* Food Demand Insight */}
-      {dash && (
-        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-5">
-          <p className="font-semibold text-amber-800 text-sm">📊 Food Demand Estimate</p>
-          <p className="text-amber-700 text-sm mt-1">
-            Out of <strong>{dash.eligible_today}</strong> eligible students,{' '}
-            <strong>{dash.served_today}</strong> have been served.{' '}
-            Approximately <strong>{dash.remaining_today}</strong> more are expected.
-          </p>
-          <p className="text-amber-600 text-xs mt-2">
-            Note: This is an estimate based on active student count. Actual attendance may vary.
-          </p>
-        </div>
-      )}
+      {/* Per-Meal Live Status Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {data.meal_stats.map((m) => {
+          const theme = mealThemes[m.meal_type];
+          return (
+            <div key={m.meal_type} className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className={`w-9 h-9 rounded-xl ${theme.softBg} ${theme.iconColor} flex items-center justify-center`}>
+                    <MealIcon mealType={m.meal_type} className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="font-bold text-slate-900 text-sm">{m.meal_label}</p>
+                    <p className="text-[11px] text-slate-500">{m.timing_display}</p>
+                  </div>
+                </div>
+                {m.is_live && (
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold">
+                    LIVE
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100 text-center">
+                <div>
+                  <p className="text-base font-extrabold text-slate-900">{m.collected}</p>
+                  <p className="text-[10px] text-slate-400 font-semibold">Served</p>
+                </div>
+                <div>
+                  <p className="text-base font-extrabold text-emerald-600">{m.veg_collected}</p>
+                  <p className="text-[10px] text-slate-400 font-semibold">Veg</p>
+                </div>
+                <div>
+                  <p className="text-base font-extrabold text-rose-600">{m.non_veg_collected}</p>
+                  <p className="text-[10px] text-slate-400 font-semibold">Non-Veg</p>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 };
+
+const KPICard: React.FC<{
+  label: string;
+  value: number | string;
+  sub: string;
+  icon: React.ReactNode;
+  bg: string;
+}> = ({ label, value, sub, icon, bg }) => (
+  <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
+    <div className={`w-10 h-10 rounded-xl ${bg} flex items-center justify-center mb-3`}>{icon}</div>
+    <p className="text-2xl font-extrabold text-slate-900">{value}</p>
+    <p className="text-xs font-bold text-slate-700 mt-0.5">{label}</p>
+    <p className="text-[11px] text-slate-400 mt-0.5">{sub}</p>
+  </div>
+);
 
 export default AdminDashboard;

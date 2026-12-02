@@ -1,148 +1,194 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminService } from '../../services';
-import { Plus, ToggleLeft, ToggleRight, Users } from 'lucide-react';
-
-interface StudentRow {
-  id: number;
-  student_id: string;
-  name: string;
-  email: string;
-  hostel: string;
-  block: string;
-  room_number: string;
-  is_active: boolean;
-  created_at: string;
-}
+import { FoodCategoryBadge } from '../../components/FoodCategoryBadge';
+import { Edit2, Plus, Search, ToggleLeft, ToggleRight, X } from 'lucide-react';
+import type { AdminStudent, FoodCategory } from '../../types';
 
 const AdminStudentsPage: React.FC = () => {
   const queryClient = useQueryClient();
-  const [showForm, setShowForm] = useState(false);
+  const [search, setSearch] = useState('');
+  const [catFilter, setCatFilter] = useState('');
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState<AdminStudent | null>(null);
+
   const [form, setForm] = useState({
-    student_id: '', name: '', email: '', hostel: '', block: '', room_number: '', password: '',
+    student_id: '',
+    name: '',
+    department: '',
+    hostel_name: '',
+    food_category: 'VEG' as FoodCategory,
+    password: '',
   });
   const [formError, setFormError] = useState('');
 
   const { data, isLoading } = useQuery({
-    queryKey: ['admin-students'],
-    queryFn: () => adminService.listStudents().then((r) => r.data.data as StudentRow[]),
+    queryKey: ['admin-students', search, catFilter],
+    queryFn: () =>
+      adminService
+        .listStudents({ search: search || undefined, food_category: catFilter || undefined })
+        .then((r) => r.data.data as AdminStudent[]),
   });
 
-  const createMutation = useMutation({
-    mutationFn: (d: Record<string, string>) => adminService.createStudent(d),
+  const saveMutation = useMutation({
+    mutationFn: () => {
+      if (editing) {
+        const payload: Record<string, unknown> = {
+          name: form.name,
+          department: form.department,
+          hostel_name: form.hostel_name,
+          food_category: form.food_category,
+        };
+        if (form.password.trim()) payload.password = form.password.trim();
+        return adminService.updateStudent(editing.id, payload);
+      }
+      return adminService.createStudent(form);
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-students'] });
-      setShowForm(false);
-      setForm({ student_id: '', name: '', email: '', hostel: '', block: '', room_number: '', password: '' });
+      queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] });
+      setModalOpen(false);
+      setEditing(null);
       setFormError('');
     },
-    onError: (e: { response?: { data?: { error?: { message?: string } } } }) => {
-      setFormError(e?.response?.data?.error?.message || 'Failed to create student');
+    onError: (err: unknown) => {
+      const e = err as { response?: { data?: { error?: { message?: string } } } };
+      setFormError(e?.response?.data?.error?.message || 'Failed to save student.');
     },
   });
 
   const toggleMutation = useMutation({
     mutationFn: (id: number) => adminService.toggleStudentStatus(id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin-students'] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin-students'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] });
+    },
   });
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!form.student_id || !form.name || !form.password) {
-      setFormError('Student ID, Name, and Password are required.');
-      return;
-    }
-    createMutation.mutate(form);
+  const openCreate = () => {
+    setEditing(null);
+    setForm({
+      student_id: '',
+      name: '',
+      department: '',
+      hostel_name: '',
+      food_category: 'VEG',
+      password: '',
+    });
+    setFormError('');
+    setModalOpen(true);
+  };
+
+  const openEdit = (s: AdminStudent) => {
+    setEditing(s);
+    setForm({
+      student_id: s.student_id,
+      name: s.name,
+      department: s.department,
+      hostel_name: s.hostel_name,
+      food_category: s.food_category,
+      password: '',
+    });
+    setFormError('');
+    setModalOpen(true);
   };
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold text-slate-900">Students</h1>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-extrabold text-slate-900">Student Management</h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Add/edit students, assign Veg or Non-Veg category, and manage credentials
+          </p>
+        </div>
         <button
-          onClick={() => setShowForm(!showForm)}
-          className="flex items-center gap-2 px-4 py-2 rounded-xl bg-green-600 hover:bg-green-700 text-white font-medium text-sm transition-colors"
+          onClick={openCreate}
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
           Add Student
         </button>
       </div>
 
-      {/* Add form */}
-      {showForm && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
-          <h2 className="font-semibold text-slate-800 mb-4">New Student</h2>
-          <form onSubmit={handleSubmit} className="grid grid-cols-2 gap-4">
-            {[
-              { name: 'student_id', label: 'Student ID', placeholder: '23IT101' },
-              { name: 'name', label: 'Full Name', placeholder: 'Udhaya Kumar' },
-              { name: 'email', label: 'Email', placeholder: 'student@hostel.edu' },
-              { name: 'hostel', label: 'Hostel', placeholder: 'A Block' },
-              { name: 'block', label: 'Block', placeholder: 'First Floor' },
-              { name: 'room_number', label: 'Room Number', placeholder: '204' },
-              { name: 'password', label: 'Initial Password', placeholder: 'Student@1234' },
-            ].map(({ name, label, placeholder }) => (
-              <div key={name}>
-                <label className="block text-xs font-medium text-slate-600 mb-1">{label}</label>
-                <input
-                  type={name === 'password' ? 'password' : 'text'}
-                  value={form[name as keyof typeof form]}
-                  onChange={(e) => setForm((f) => ({ ...f, [name]: e.target.value }))}
-                  placeholder={placeholder}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
-                />
-              </div>
-            ))}
-            {formError && <p className="col-span-2 text-red-500 text-sm">{formError}</p>}
-            <div className="col-span-2 flex justify-end gap-3 mt-2">
-              <button type="button" onClick={() => setShowForm(false)} className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-sm hover:bg-slate-50">
-                Cancel
-              </button>
-              <button type="submit" disabled={createMutation.isPending} className="px-4 py-2 rounded-xl bg-green-600 text-white text-sm font-medium hover:bg-green-700 disabled:bg-green-300 transition-colors">
-                {createMutation.isPending ? 'Creating...' : 'Create Student'}
-              </button>
-            </div>
-          </form>
+      {/* Filters */}
+      <div className="flex flex-col sm:flex-row gap-3">
+        <div className="relative flex-1">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by Student ID, name, department or hostel..."
+            className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          />
         </div>
-      )}
+        <select
+          value={catFilter}
+          onChange={(e) => setCatFilter(e.target.value)}
+          className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+        >
+          <option value="">All Categories</option>
+          <option value="VEG">Veg Only</option>
+          <option value="NON_VEG">Non-Veg Only</option>
+        </select>
+      </div>
 
       {/* Table */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="p-5 border-b border-slate-100 flex items-center gap-2">
-          <Users className="w-4 h-4 text-slate-400" />
-          <span className="font-semibold text-slate-700 text-sm">{data?.length || 0} Students</span>
-        </div>
+      <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
         {isLoading ? (
-          <div className="p-8 text-center text-slate-400">Loading...</div>
+          <div className="p-10 text-center text-sm text-slate-400">Loading students...</div>
+        ) : !data || data.length === 0 ? (
+          <div className="p-10 text-center text-sm text-slate-400">No students match your filters.</div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-100">
-                  {['Student ID', 'Name', 'Hostel', 'Room', 'Status', ''].map((h) => (
-                    <th key={h} className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">{h}</th>
+                  {['Student ID', 'Name', 'Department', 'Hostel', 'Food Category', 'Status', 'Actions'].map((h) => (
+                    <th key={h} className="text-left px-5 py-3.5 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                      {h}
+                    </th>
                   ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {data?.map((s) => (
-                  <tr key={s.id} className="hover:bg-slate-50 transition-colors">
-                    <td className="px-5 py-3 font-medium text-slate-800">{s.student_id}</td>
-                    <td className="px-5 py-3 text-slate-700">{s.name}</td>
-                    <td className="px-5 py-3 text-slate-500">{s.hostel}</td>
-                    <td className="px-5 py-3 text-slate-500">{s.room_number}</td>
-                    <td className="px-5 py-3">
-                      <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${s.is_active ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-600'}`}>
+                {data.map((s) => (
+                  <tr key={s.id} className="hover:bg-slate-50/70 transition-colors">
+                    <td className="px-5 py-3.5 font-mono font-bold text-slate-900">{s.student_id}</td>
+                    <td className="px-5 py-3.5 font-semibold text-slate-800">{s.name}</td>
+                    <td className="px-5 py-3.5 text-slate-600">{s.department}</td>
+                    <td className="px-5 py-3.5 text-slate-600">{s.hostel_name}</td>
+                    <td className="px-5 py-3.5">
+                      <FoodCategoryBadge category={s.food_category} size="sm" />
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <span
+                        className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${
+                          s.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'
+                        }`}
+                      >
                         {s.is_active ? 'Active' : 'Inactive'}
                       </span>
                     </td>
-                    <td className="px-5 py-3">
+                    <td className="px-5 py-3.5 flex items-center gap-3">
+                      <button
+                        onClick={() => openEdit(s)}
+                        className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700"
+                        title="Edit Student"
+                      >
+                        <Edit2 className="w-3.5 h-3.5" />
+                      </button>
                       <button
                         onClick={() => toggleMutation.mutate(s.id)}
-                        className="text-slate-400 hover:text-slate-700 transition-colors"
+                        className="text-slate-400 hover:text-slate-700"
                         title={s.is_active ? 'Deactivate' : 'Activate'}
                       >
-                        {s.is_active ? <ToggleRight className="w-5 h-5 text-green-500" /> : <ToggleLeft className="w-5 h-5" />}
+                        {s.is_active ? (
+                          <ToggleRight className="w-6 h-6 text-emerald-600" />
+                        ) : (
+                          <ToggleLeft className="w-6 h-6 text-slate-400" />
+                        )}
                       </button>
                     </td>
                   </tr>
@@ -152,6 +198,132 @@ const AdminStudentsPage: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Add / Edit Modal */}
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl p-6 space-y-4 animate-pop-in">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-extrabold text-slate-900">
+                {editing ? `Edit ${editing.student_id}` : 'Add New Student'}
+              </h2>
+              <button onClick={() => setModalOpen(false)} className="p-1.5 rounded-lg bg-slate-100">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                saveMutation.mutate();
+              }}
+              className="space-y-3.5"
+            >
+              {!editing && (
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Student ID</label>
+                  <input
+                    required
+                    value={form.student_id}
+                    onChange={(e) => setForm((f) => ({ ...f, student_id: e.target.value }))}
+                    placeholder="e.g. 24CS108"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-mono"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Full Name</label>
+                <input
+                  required
+                  value={form.name}
+                  onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                  placeholder="Student Name"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Department</label>
+                  <input
+                    required
+                    value={form.department}
+                    onChange={(e) => setForm((f) => ({ ...f, department: e.target.value }))}
+                    placeholder="Computer Science"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Hostel Name</label>
+                  <input
+                    required
+                    value={form.hostel_name}
+                    onChange={(e) => setForm((f) => ({ ...f, hostel_name: e.target.value }))}
+                    placeholder="Emerald Hostel"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1.5">Food Category (Admin Assigned)</label>
+                <div className="grid grid-cols-2 gap-3">
+                  {(['VEG', 'NON_VEG'] as const).map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setForm((f) => ({ ...f, food_category: cat }))}
+                      className={`py-2.5 rounded-xl border-2 text-xs font-bold transition-all ${
+                        form.food_category === cat
+                          ? cat === 'VEG'
+                            ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
+                            : 'border-rose-500 bg-rose-50 text-rose-700'
+                          : 'border-slate-200 bg-white text-slate-500'
+                      }`}
+                    >
+                      {cat === 'VEG' ? 'VEG' : 'NON-VEG'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">
+                  {editing ? 'Reset Password (optional)' : 'Initial Password'}
+                </label>
+                <input
+                  required={!editing}
+                  type="password"
+                  value={form.password}
+                  onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
+                  placeholder={editing ? 'Leave blank to keep unchanged' : 'Minimum 6 characters'}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"
+                />
+              </div>
+
+              {formError && <p className="text-xs font-semibold text-rose-600">{formError}</p>}
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={saveMutation.isPending}
+                  className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-60"
+                >
+                  {saveMutation.isPending ? 'Saving...' : editing ? 'Update Student' : 'Create Student'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

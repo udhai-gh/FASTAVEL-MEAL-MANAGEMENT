@@ -1,35 +1,37 @@
 import React from 'react';
-import { Navigate, useLocation } from 'react-router-dom';
+import { Navigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import type { UserRole } from '../types';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
-  allowedRoles?: string[];
+  allowedRoles?: UserRole[];
 }
 
+const roleHome: Record<UserRole, string> = {
+  STUDENT: '/student/dashboard',
+  FOOD_SERVER: '/server/dashboard',
+  ADMIN: '/admin/dashboard',
+};
+
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, allowedRoles }) => {
-  const { isAuthenticated, user, isLoading } = useAuth();
-  const location = useLocation();
+  const { user, isLoading } = useAuth();
 
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600" />
+      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center gap-3">
+        <div className="w-10 h-10 rounded-full border-4 border-emerald-200 border-t-emerald-600 animate-spin" />
+        <p className="text-sm font-medium text-slate-500">Loading Fastavel...</p>
       </div>
     );
   }
 
-  if (!isAuthenticated) {
-    return <Navigate to="/login" state={{ from: location }} replace />;
+  if (!user) {
+    return <Navigate to="/login" replace />;
   }
 
-  if (allowedRoles && user && !allowedRoles.includes(user.role)) {
-    const roleRedirects: Record<string, string> = {
-      STUDENT: '/student/dashboard',
-      MESS_SERVER: '/server/dashboard',
-      ADMIN: '/admin/dashboard',
-    };
-    return <Navigate to={roleRedirects[user.role] || '/login'} replace />;
+  if (allowedRoles && !allowedRoles.includes(user.role)) {
+    return <Navigate to={roleHome[user.role] || '/login'} replace />;
   }
 
   return <>{children}</>;

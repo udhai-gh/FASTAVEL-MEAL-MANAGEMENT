@@ -1,53 +1,72 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { studentService } from '../../services';
-import { CheckCircle2, UtensilsCrossed } from 'lucide-react';
+import { FoodCategoryBadge } from '../../components/FoodCategoryBadge';
+import { MealIcon, mealThemes } from '../../components/MealIcon';
+import { CheckCircle2, History } from 'lucide-react';
+import type { StudentMealHistoryItem } from '../../types';
 
 const StudentHistoryPage: React.FC = () => {
   const { data, isLoading } = useQuery({
-    queryKey: ['student-dinner-history'],
-    queryFn: () => studentService.getHistory().then((r) => r.data.data as Array<Record<string, string>>),
+    queryKey: ['student-meal-history'],
+    queryFn: () => studentService.getHistory().then((r) => r.data.data as StudentMealHistoryItem[]),
   });
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-slate-900">Dinner History</h1>
+      <div>
+        <h1 className="text-2xl font-extrabold text-slate-900">Meal Collection History</h1>
+        <p className="text-sm text-slate-500 mt-1">Verified record of every meal collected with Fastavel</p>
+      </div>
 
       {isLoading ? (
         <div className="space-y-3">
           {[1, 2, 3].map((i) => (
-            <div key={i} className="animate-pulse bg-white rounded-2xl border border-slate-200 h-20" />
+            <div key={i} className="h-20 rounded-2xl bg-white border border-slate-200 animate-pulse" />
           ))}
         </div>
       ) : !data || data.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center">
-          <UtensilsCrossed className="w-10 h-10 text-slate-300 mx-auto mb-3" />
-          <p className="text-slate-500 font-medium">No dinner history yet</p>
-          <p className="text-slate-400 text-sm mt-1">Your meals will appear here after your first dinner.</p>
+        <div className="bg-white rounded-3xl border border-slate-200 p-12 text-center">
+          <History className="w-10 h-10 text-slate-300 mx-auto mb-3" />
+          <p className="font-bold text-slate-700">No meals collected yet</p>
+          <p className="text-sm text-slate-400 mt-1">Your Breakfast, Lunch, Snacks, and Dinner history will appear here.</p>
         </div>
       ) : (
         <div className="space-y-3">
-          {data.map((entry) => (
-            <div key={entry.serving_id} className="bg-white rounded-2xl border border-slate-200 p-5 flex items-center gap-4">
-              <div className="w-10 h-10 rounded-xl bg-green-50 flex items-center justify-center flex-shrink-0">
-                <CheckCircle2 className="w-5 h-5 text-green-600" />
+          {data.map((item) => {
+            const theme = mealThemes[item.meal_type];
+            return (
+              <div
+                key={item.collection_id}
+                className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 flex items-center justify-between gap-4 shadow-sm"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className={`w-11 h-11 rounded-xl ${theme.softBg} ${theme.iconColor} flex items-center justify-center flex-shrink-0`}>
+                    <MealIcon mealType={item.meal_type} className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <p className="font-bold text-slate-900 text-sm sm:text-base">{item.meal_label}</p>
+                      <FoodCategoryBadge category={item.food_category} size="sm" />
+                    </div>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {item.session_date} •{' '}
+                      {new Date(item.collected_at).toLocaleTimeString('en-IN', {
+                        timeZone: 'Asia/Kolkata',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}{' '}
+                      • Served by {item.server_name}
+                    </p>
+                  </div>
+                </div>
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold flex-shrink-0">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  Received
+                </span>
               </div>
-              <div className="flex-1">
-                <p className="font-semibold text-slate-800">
-                  {entry.meal_type || 'Dinner'} –{' '}
-                  {entry.dinner_date
-                    ? new Date(entry.dinner_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
-                    : 'N/A'}
-                </p>
-                <p className="text-slate-500 text-sm">
-                  Served at {new Date(entry.served_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
-                </p>
-              </div>
-              <span className="text-xs px-2 py-1 rounded-full bg-green-50 text-green-700 font-medium border border-green-200">
-                Received
-              </span>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

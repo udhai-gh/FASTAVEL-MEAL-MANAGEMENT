@@ -5,17 +5,17 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.config import settings
+from app.routers import admin, auth, server, student
 
 app = FastAPI(
     title=settings.APP_NAME,
-    version="1.0.0",
+    version="2.0.0",
     docs_url="/docs",
     redoc_url="/redoc",
     openapi_url="/api/v1/openapi.json",
-    description="Production-ready API for hostel dinner authentication, temporary cryptographic QR token generation, and duplicate meal prevention.",
+    description="Fastavel Meal Management API for hostel food distribution, time-slotted QR meal validation, Veg/Non-Veg tracking, and duplicate prevention.",
 )
 
-# CORS Middleware
 origins = settings.CORS_ORIGINS if isinstance(settings.CORS_ORIGINS, list) else [settings.CORS_ORIGINS]
 app.add_middleware(
     CORSMiddleware,
@@ -31,17 +31,11 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
     detail = exc.detail
     code = "HTTP_ERROR"
     if isinstance(detail, dict) and "code" in detail:
-        code = detail.get("code")
+        code = detail.get("code", "HTTP_ERROR")
         detail = detail.get("message", detail)
     return JSONResponse(
         status_code=exc.status_code,
-        content={
-            "success": False,
-            "error": {
-                "code": code,
-                "message": str(detail),
-            },
-        },
+        content={"success": False, "error": {"code": code, "message": str(detail)}},
     )
 
 
@@ -56,10 +50,7 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
             "error": {
                 "code": "VALIDATION_ERROR",
                 "message": first_error,
-                "details": [
-                    {"loc": err["loc"], "msg": err["msg"], "type": err["type"]}
-                    for err in errors
-                ],
+                "details": [{"loc": e["loc"], "msg": e["msg"], "type": e["type"]} for e in errors],
             },
         },
     )
@@ -67,7 +58,6 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
-    # Hide internal stack traces in production
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         content={
@@ -84,11 +74,7 @@ async def global_exception_handler(request: Request, exc: Exception):
 async def health_check():
     return {
         "success": True,
-        "data": {
-            "status": "healthy",
-            "environment": settings.APP_ENV,
-            "timezone": settings.TIMEZONE,
-        },
+        "data": {"status": "healthy", "app": settings.APP_NAME, "timezone": settings.TIMEZONE},
         "message": "Service is operational",
     }
 
@@ -97,15 +83,11 @@ async def health_check():
 async def root():
     return {
         "success": True,
-        "message": "Welcome to Smart Hostel Mess Authentication API. Explore /docs for documentation.",
+        "message": "Fastavel Meal Management API. Explore /docs for OpenAPI documentation.",
     }
 
-
-from app.routers import auth, student, server, admin  # noqa: E402
 
 app.include_router(auth.router, prefix="/api/v1")
 app.include_router(student.router, prefix="/api/v1")
 app.include_router(server.router, prefix="/api/v1")
 app.include_router(admin.router, prefix="/api/v1")
-
-

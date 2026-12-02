@@ -1,395 +1,660 @@
+import csv
+import io
 from datetime import date, time
-from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.security import get_password_hash
+from app.core.security import hash_password
 from app.dependencies.auth import get_current_admin
-from app.models.audit import AuditLog
-from app.models.rejected import RejectedAttempt
-from app.models.server import MessServer
-from app.models.serving import MealServing
-from app.models.session import DinnerSession
-from app.models.student import Student
+from app.models.audit import AuditLog, RejectedScanAttempt
+from app.models.meal import (
+    MEAL_LABELS,
+    MEAL_ORDER,
+    MealCollection,
+    MealSession,
+    MealSessionConfig,
+)
+from app.models.server import FoodServer
+from app.models.student import FoodCategory, Student
 from app.models.user import User, UserRole
-from app.repositories.dinner_repo import DinnerSessionRepository, MealServingRepository
+from app.repositories.audit_repo import AuditRepository
+from app.repositories.meal_repo import MealRepository
+from app.schemas.admin import (
+    ServerCreateRequest,
+    ServerUpdateRequest,
+    StudentCreateRequest,
+    StudentUpdateRequest,
+)
 from app.schemas.common import APIResponse
+from app.schemas.meal import MealConfigUpdateRequest
+from app.utils.time_utils import (
+    current_time_kolkata,
+    ensure_aware,
+    format_time_12h,
+    format_time_24h,
+    now_kolkata,
+    today_kolkata,
+)
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
 
 
-# ─── Dashboard ─────────────────────────────────────────────────────────────────
+def _parse_hhmm(value: str) -> time:
+    hh, mm = value.split(":")
+    return time(int(hh), int(mm))
 
 
 @router.get("/dashboard", response_model=APIResponse[dict])
-def admin_dashboard(admin: User = Depends(get_current_admin), db: Session = Depends(get_db)):
-    today_session = DinnerSessionRepository.get_today_session(db)
-    total_students = db.scalar(select(func.count()).select_from(Student).where(Student.is_active == True))  # noqa: E712
-    served = 0
-    rejected = 0
+def get_admin_dashboard(
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    today = today_kolkata()
+    now_dt = now_kolkata()
+    now_t = now_dt.timetz().replace(tzinfo=None)
+    sessions = MealRepository.ensure_sessions_for_date(db, today)
 
-    if today_session:
-        served = MealServingRepository.count_servings_today(db, today_session.id)
-        rejected = db.scalar(
-            select(func.count()).select_from(RejectedAttempt)
-        ) or 0
+    total_students = db.scalar(select(func.count(Student.id))) or 0
+    active_students = db.scalar(select(func.count(Student.id)).where(Student.is_active.is_(True))) or 0
+    veg_students = (
+        db.scalar(
+            select(func.count(Student.id)).where(
+                Student.is_active.is_(True), Student.food_category == FoodCategory.VEG.value
+            )
+        )
+        or 0
+    )
+    non_veg_students = (
+        db.scalar(
+            select(func.count(Student.id)).where(
+                Student.is_active.is_(True), Student.food_category == FoodCategory.NON_VEG.value
+            )
+        )
+        or 0
+    )
+
+    session_ids = [s.id for s in sessions]
+    today_collections = db.scalars(
+        select(MealCollection).where(MealCollection.meal_session_id.in_(session_ids))
+    ).all()
+
+    meal_stats = []
+    active_meal_type = None
+    for s in sessions:
+        cols = [c for c in today_collections if c.meal_session_id == s.id]
+        veg_c = sum(1 for c in cols if c.food_category == FoodCategory.VEG.value)
+        non_veg_c = sum(1 for c in cols if c.food_category == FoodCategory.NON_VEG.value)
+        is_live = bool(s.is_enabled and s.start_time <= now_t <= s.end_time)
+        if is_live:
+            active_meal_type = s.meal_type
+        meal_stats.append(
+            {
+                "meal_type": s.meal_type,
+                "meal_label": MEAL_LABELS.get(s.meal_type, s.meal_type),
+                "timing_display": f"{format_time_12h(s.start_time)} – {format_time_12h(s.end_time)}",
+                "is_enabled": s.is_enabled,
+                "is_live": is_live,
+                "eligible": active_students if s.is_enabled else 0,
+                "collected": len(cols),
+                "remaining": max(0, (active_students if s.is_enabled else 0) - len(cols)),
+                "veg_collected": veg_c,
+                "non_veg_collected": non_veg_c,
+            }
+        )
+
+    rejected_today = (
+        db.scalar(
+            select(func.count(RejectedScanAttempt.id)).where(
+                func.date(RejectedScanAttempt.created_at) == today
+            )
+        )
+        or 0
+    )
 
     return APIResponse(
-        success=True,
         data={
-            "total_active_students": total_students or 0,
-            "eligible_today": total_students or 0,
-            "served_today": served,
-            "remaining_today": max(0, (total_students or 0) - served),
-            "rejected_attempts": rejected,
-            "session": {
-                "id": today_session.id,
-                "session_date": str(today_session.session_date),
-                "meal_type": today_session.meal_type,
-                "start_time": str(today_session.start_time),
-                "end_time": str(today_session.end_time),
-            } if today_session else None,
+            "date": str(today),
+            "server_time_ist": now_dt.isoformat(),
+            "active_meal_type": active_meal_type,
+            "total_students": total_students,
+            "active_students": active_students,
+            "veg_students": veg_students,
+            "non_veg_students": non_veg_students,
+            "total_distributed_today": len(today_collections),
+            "rejected_today": rejected_today,
+            "meal_stats": meal_stats,
         },
-        message="Admin dashboard data",
+        message="Admin dashboard retrieved.",
     )
 
 
-# ─── Students ──────────────────────────────────────────────────────────────────
-
-
-class CreateStudentRequest(BaseModel):
-    student_id: str
-    name: str
-    email: str
-    hostel: str
-    block: str
-    room_number: str
-    password: str
-
-
-class UpdateStudentRequest(BaseModel):
-    name: str | None = None
-    email: str | None = None
-    hostel: str | None = None
-    block: str | None = None
-    room_number: str | None = None
-
+# ─── STUDENT MANAGEMENT ────────────────────────────────────────────────────────
 
 @router.get("/students", response_model=APIResponse[list])
-def list_students(admin: User = Depends(get_current_admin), db: Session = Depends(get_db)):
-    students = db.scalars(select(Student).order_by(Student.student_id)).all()
+def list_students(
+    search: str | None = Query(default=None),
+    food_category: str | None = Query(default=None),
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    stmt = select(Student).order_by(Student.student_id.asc())
+    if food_category in (FoodCategory.VEG.value, FoodCategory.NON_VEG.value):
+        stmt = stmt.where(Student.food_category == food_category)
+    students = db.scalars(stmt).all()
+
+    if search:
+        q = search.strip().lower()
+        students = [
+            s
+            for s in students
+            if q in s.student_id.lower()
+            or q in s.name.lower()
+            or q in s.department.lower()
+            or q in s.hostel_name.lower()
+        ]
+
     data = [
         {
             "id": s.id,
             "student_id": s.student_id,
             "name": s.name,
-            "email": s.email,
-            "hostel": s.hostel,
-            "block": s.block,
-            "room_number": s.room_number,
+            "department": s.department,
+            "hostel_name": s.hostel_name,
+            "food_category": s.food_category,
             "is_active": s.is_active,
-            "created_at": s.created_at.isoformat(),
+            "created_at": ensure_aware(s.created_at).isoformat(),
         }
         for s in students
     ]
-    return APIResponse(success=True, data=data, message=f"{len(data)} students found")
+    return APIResponse(data=data, message="Students retrieved.")
 
 
-@router.post("/students", response_model=APIResponse[dict], status_code=201)
+@router.post("/students", response_model=APIResponse[dict], status_code=status.HTTP_201_CREATED)
 def create_student(
-    req: CreateStudentRequest,
+    req: StudentCreateRequest,
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
-    if db.scalar(select(User).where(User.username == req.student_id)):
+    sid = req.student_id.strip().upper()
+    if db.scalar(select(User).where(User.username == sid)) or db.scalar(
+        select(Student).where(Student.student_id == sid)
+    ):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail={"code": "STUDENT_EXISTS", "message": f"Student ID {req.student_id} already exists."},
+            detail={"code": "DUPLICATE_STUDENT_ID", "message": f"Student ID {sid} already exists."},
         )
+
     user = User(
-        username=req.student_id,
-        password_hash=get_password_hash(req.password),
+        username=sid,
+        password_hash=hash_password(req.password),
         role=UserRole.STUDENT.value,
         is_active=True,
     )
     db.add(user)
     db.flush()
+
     student = Student(
-        student_id=req.student_id,
         user_id=user.id,
-        name=req.name,
-        email=req.email,
-        hostel=req.hostel,
-        block=req.block,
-        room_number=req.room_number,
+        student_id=sid,
+        name=req.name.strip(),
+        department=req.department.strip(),
+        hostel_name=req.hostel_name.strip(),
+        food_category=req.food_category,
+        is_active=True,
     )
     db.add(student)
     db.commit()
     db.refresh(student)
+
+    AuditRepository.log(
+        db=db,
+        action="STUDENT_CREATED",
+        user_id=admin.id,
+        entity_type="Student",
+        entity_id=str(student.id),
+        metadata={"student_id": sid, "food_category": student.food_category},
+    )
+
     return APIResponse(
-        success=True,
-        data={"id": student.id, "student_id": student.student_id, "name": student.name},
-        message="Student created successfully",
+        data={
+            "id": student.id,
+            "student_id": student.student_id,
+            "name": student.name,
+            "department": student.department,
+            "hostel_name": student.hostel_name,
+            "food_category": student.food_category,
+            "is_active": student.is_active,
+        },
+        message="Student created successfully.",
     )
 
 
-@router.put("/students/{student_id_pk}", response_model=APIResponse[dict])
+@router.put("/students/{student_db_id}", response_model=APIResponse[dict])
 def update_student(
-    student_id_pk: int,
-    req: UpdateStudentRequest,
+    student_db_id: int,
+    req: StudentUpdateRequest,
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
-    student = db.scalar(select(Student).where(Student.id == student_id_pk))
+    student = db.scalar(select(Student).where(Student.id == student_db_id))
     if not student:
-        raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "Student not found"})
-    if req.name:
-        student.name = req.name
-    if req.email:
-        student.email = req.email
-    if req.hostel:
-        student.hostel = req.hostel
-    if req.block:
-        student.block = req.block
-    if req.room_number:
-        student.room_number = req.room_number
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "NOT_FOUND", "message": "Student not found."},
+        )
+
+    if req.name is not None:
+        student.name = req.name.strip()
+    if req.department is not None:
+        student.department = req.department.strip()
+    if req.hostel_name is not None:
+        student.hostel_name = req.hostel_name.strip()
+    if req.food_category is not None:
+        student.food_category = req.food_category
+    if req.is_active is not None:
+        student.is_active = req.is_active
+        student.user.is_active = req.is_active
+    if req.password:
+        student.user.password_hash = hash_password(req.password)
+
     db.commit()
     db.refresh(student)
-    return APIResponse(success=True, data={"id": student.id, "name": student.name}, message="Student updated")
 
+    AuditRepository.log(
+        db=db,
+        action="STUDENT_UPDATED",
+        user_id=admin.id,
+        entity_type="Student",
+        entity_id=str(student.id),
+        metadata={"student_id": student.student_id, "food_category": student.food_category},
+    )
 
-@router.patch("/students/{student_id_pk}/status", response_model=APIResponse[dict])
-def toggle_student_status(
-    student_id_pk: int,
-    admin: User = Depends(get_current_admin),
-    db: Session = Depends(get_db),
-):
-    student = db.scalar(select(Student).where(Student.id == student_id_pk))
-    if not student:
-        raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "Student not found"})
-    student.is_active = not student.is_active
-    student.user.is_active = student.is_active
-    db.commit()
-    action = "STUDENT_ACTIVATED" if student.is_active else "STUDENT_DEACTIVATED"
     return APIResponse(
-        success=True,
-        data={"student_id": student.student_id, "is_active": student.is_active},
-        message=f"Student {action.lower().replace('_', ' ')}",
+        data={
+            "id": student.id,
+            "student_id": student.student_id,
+            "name": student.name,
+            "department": student.department,
+            "hostel_name": student.hostel_name,
+            "food_category": student.food_category,
+            "is_active": student.is_active,
+        },
+        message="Student updated successfully.",
     )
 
 
-# ─── Servers ────────────────────────────────────────────────────────────────────
+@router.patch("/students/{student_db_id}/status", response_model=APIResponse[dict])
+def toggle_student_status(
+    student_db_id: int,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    student = db.scalar(select(Student).where(Student.id == student_db_id))
+    if not student:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "NOT_FOUND", "message": "Student not found."},
+        )
+    new_status = not student.is_active
+    student.is_active = new_status
+    student.user.is_active = new_status
+    db.commit()
+
+    AuditRepository.log(
+        db=db,
+        action="STUDENT_STATUS_TOGGLED",
+        user_id=admin.id,
+        entity_type="Student",
+        entity_id=str(student.id),
+        metadata={"student_id": student.student_id, "is_active": new_status},
+    )
+
+    return APIResponse(
+        data={"id": student.id, "is_active": new_status},
+        message=f"Student {'activated' if new_status else 'deactivated'}.",
+    )
 
 
-class CreateServerRequest(BaseModel):
-    username: str
-    employee_id: str
-    name: str
-    password: str
-
+# ─── FOOD SERVER MANAGEMENT ────────────────────────────────────────────────────
 
 @router.get("/servers", response_model=APIResponse[list])
 def list_servers(admin: User = Depends(get_current_admin), db: Session = Depends(get_db)):
-    servers = db.scalars(select(MessServer)).all()
+    servers = db.scalars(select(FoodServer).order_by(FoodServer.server_code.asc())).all()
     data = [
         {
             "id": s.id,
-            "employee_id": s.employee_id,
+            "server_code": s.server_code,
             "name": s.name,
-            "username": s.user.username if s.user else None,
+            "counter_name": s.counter_name,
             "is_active": s.is_active,
+            "created_at": ensure_aware(s.created_at).isoformat(),
         }
         for s in servers
     ]
-    return APIResponse(success=True, data=data, message=f"{len(data)} servers found")
+    return APIResponse(data=data, message="Food servers retrieved.")
 
 
-@router.post("/servers", response_model=APIResponse[dict], status_code=201)
+@router.post("/servers", response_model=APIResponse[dict], status_code=status.HTTP_201_CREATED)
 def create_server(
-    req: CreateServerRequest,
+    req: ServerCreateRequest,
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
-    if db.scalar(select(User).where(User.username == req.username)):
+    code = req.server_code.strip().lower()
+    if db.scalar(select(User).where(User.username == code)) or db.scalar(
+        select(FoodServer).where(FoodServer.server_code == code)
+    ):
         raise HTTPException(
-            status_code=409,
-            detail={"code": "SERVER_EXISTS", "message": f"Username {req.username} already exists."},
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "DUPLICATE_SERVER_CODE", "message": f"Server code '{code}' already exists."},
         )
+
     user = User(
-        username=req.username,
-        password_hash=get_password_hash(req.password),
-        role=UserRole.MESS_SERVER.value,
+        username=code,
+        password_hash=hash_password(req.password),
+        role=UserRole.FOOD_SERVER.value,
         is_active=True,
     )
     db.add(user)
     db.flush()
-    server = MessServer(
+
+    server = FoodServer(
         user_id=user.id,
-        employee_id=req.employee_id,
-        name=req.name,
+        server_code=code,
+        name=req.name.strip(),
+        counter_name=req.counter_name.strip(),
+        is_active=True,
     )
     db.add(server)
     db.commit()
     db.refresh(server)
+
     return APIResponse(
-        success=True,
-        data={"id": server.id, "employee_id": server.employee_id, "name": server.name},
-        message="Mess server created successfully",
+        data={
+            "id": server.id,
+            "server_code": server.server_code,
+            "name": server.name,
+            "counter_name": server.counter_name,
+            "is_active": server.is_active,
+        },
+        message="Food server created successfully.",
     )
 
 
-@router.patch("/servers/{server_id_pk}/status", response_model=APIResponse[dict])
-def toggle_server_status(
-    server_id_pk: int,
+@router.put("/servers/{server_id}", response_model=APIResponse[dict])
+def update_server(
+    server_id: int,
+    req: ServerUpdateRequest,
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
-    server = db.scalar(select(MessServer).where(MessServer.id == server_id_pk))
+    server = db.scalar(select(FoodServer).where(FoodServer.id == server_id))
     if not server:
-        raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "Server not found"})
-    server.is_active = not server.is_active
-    server.user.is_active = server.is_active
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "NOT_FOUND", "message": "Food server not found."},
+        )
+    if req.name is not None:
+        server.name = req.name.strip()
+    if req.counter_name is not None:
+        server.counter_name = req.counter_name.strip()
+    if req.is_active is not None:
+        server.is_active = req.is_active
+        server.user.is_active = req.is_active
+    if req.password:
+        server.user.password_hash = hash_password(req.password)
+    db.commit()
+    db.refresh(server)
+    return APIResponse(
+        data={
+            "id": server.id,
+            "server_code": server.server_code,
+            "name": server.name,
+            "counter_name": server.counter_name,
+            "is_active": server.is_active,
+        },
+        message="Food server updated.",
+    )
+
+
+@router.patch("/servers/{server_id}/status", response_model=APIResponse[dict])
+def toggle_server_status(
+    server_id: int,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    server = db.scalar(select(FoodServer).where(FoodServer.id == server_id))
+    if not server:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "NOT_FOUND", "message": "Food server not found."},
+        )
+    new_status = not server.is_active
+    server.is_active = new_status
+    server.user.is_active = new_status
     db.commit()
     return APIResponse(
-        success=True,
-        data={"employee_id": server.employee_id, "is_active": server.is_active},
-        message="Server status updated",
+        data={"id": server.id, "is_active": new_status},
+        message=f"Food server {'activated' if new_status else 'deactivated'}.",
     )
 
 
-# ─── Dinner Sessions ────────────────────────────────────────────────────────────
+# ─── MEAL SESSION & MENU CONFIGURATION ────────────────────────────────────────
+
+@router.get("/meal-configs", response_model=APIResponse[list])
+def list_meal_configs(admin: User = Depends(get_current_admin), db: Session = Depends(get_db)):
+    today = today_kolkata()
+    now_t = current_time_kolkata()
+    configs = MealRepository.ensure_default_configs(db)
+    sessions = {s.meal_type: s for s in MealRepository.ensure_sessions_for_date(db, today)}
+
+    result = []
+    for cfg in configs:
+        s = sessions.get(cfg.meal_type)
+        start_t = s.start_time if s else cfg.start_time
+        end_t = s.end_time if s else cfg.end_time
+        enabled = s.is_enabled if s else cfg.is_enabled
+        result.append(
+            {
+                "meal_type": cfg.meal_type,
+                "display_name": cfg.display_name,
+                "start_time": format_time_24h(start_t),
+                "end_time": format_time_24h(end_t),
+                "timing_display": f"{format_time_12h(start_t)} – {format_time_12h(end_t)}",
+                "is_enabled": enabled,
+                "is_live_now": bool(enabled and start_t <= now_t <= end_t),
+                "veg_menu": s.veg_menu if s else cfg.veg_menu,
+                "non_veg_menu": s.non_veg_menu if s else cfg.non_veg_menu,
+            }
+        )
+    return APIResponse(data=result, message="Meal session configurations retrieved.")
 
 
-class CreateSessionRequest(BaseModel):
-    session_date: date
-    meal_type: str = "DINNER"
-    start_time: time
-    end_time: time
-
-
-@router.get("/dinner-sessions", response_model=APIResponse[list])
-def list_sessions(admin: User = Depends(get_current_admin), db: Session = Depends(get_db)):
-    sessions = DinnerSessionRepository.list_all(db)
-    data = [
-        {
-            "id": s.id,
-            "session_date": str(s.session_date),
-            "meal_type": s.meal_type,
-            "start_time": str(s.start_time),
-            "end_time": str(s.end_time),
-            "is_active": s.is_active,
-            "total_servings": len(s.servings),
-        }
-        for s in sessions
-    ]
-    return APIResponse(success=True, data=data, message=f"{len(data)} sessions found")
-
-
-@router.post("/dinner-sessions", response_model=APIResponse[dict], status_code=201)
-def create_session(
-    req: CreateSessionRequest,
+@router.put("/meal-configs/{meal_type}", response_model=APIResponse[dict])
+def update_meal_config(
+    meal_type: str,
+    req: MealConfigUpdateRequest,
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
-    session = DinnerSessionRepository.create(
-        db,
-        session_date=req.session_date,
-        meal_type=req.meal_type,
-        start_time=req.start_time,
-        end_time=req.end_time,
-    )
-    return APIResponse(
-        success=True,
-        data={
-            "id": session.id,
-            "session_date": str(session.session_date),
-            "meal_type": session.meal_type,
-            "start_time": str(session.start_time),
-            "end_time": str(session.end_time),
+    meal_type = meal_type.upper().strip()
+    if meal_type not in MEAL_ORDER:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "INVALID_MEAL_TYPE", "message": "Invalid meal type."},
+        )
+
+    start_t = _parse_hhmm(req.start_time)
+    end_t = _parse_hhmm(req.end_time)
+    if start_t >= end_t:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "INVALID_TIME_RANGE", "message": "End time must be after start time."},
+        )
+
+    MealRepository.ensure_default_configs(db)
+    cfg = db.scalar(select(MealSessionConfig).where(MealSessionConfig.meal_type == meal_type))
+    if not cfg:
+        raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "Meal config not found."})
+
+    cfg.start_time = start_t
+    cfg.end_time = end_t
+    cfg.is_enabled = req.is_enabled
+    cfg.veg_menu = req.veg_menu.strip()
+    cfg.non_veg_menu = req.non_veg_menu.strip()
+
+    # Sync today's live MealSession immediately
+    today = today_kolkata()
+    session = MealRepository.get_session(db, today, meal_type)
+    if session:
+        session.start_time = start_t
+        session.end_time = end_t
+        session.is_enabled = req.is_enabled
+        session.veg_menu = cfg.veg_menu
+        session.non_veg_menu = cfg.non_veg_menu
+
+    db.commit()
+
+    AuditRepository.log(
+        db=db,
+        action="MEAL_CONFIG_UPDATED",
+        user_id=admin.id,
+        entity_type="MealSessionConfig",
+        entity_id=meal_type,
+        metadata={
+            "start_time": req.start_time,
+            "end_time": req.end_time,
+            "is_enabled": req.is_enabled,
         },
-        message="Dinner session created",
+    )
+
+    return APIResponse(
+        data={
+            "meal_type": meal_type,
+            "display_name": cfg.display_name,
+            "start_time": format_time_24h(start_t),
+            "end_time": format_time_24h(end_t),
+            "timing_display": f"{format_time_12h(start_t)} – {format_time_12h(end_t)}",
+            "is_enabled": cfg.is_enabled,
+            "veg_menu": cfg.veg_menu,
+            "non_veg_menu": cfg.non_veg_menu,
+        },
+        message=f"{cfg.display_name} session updated successfully.",
     )
 
 
-# ─── Servings ────────────────────────────────────────────────────────────────
+# ─── COLLECTIONS, REJECTED ATTEMPTS, AUDIT LOGS & EXPORT ──────────────────────
 
-
-@router.get("/servings", response_model=APIResponse[list])
-def list_servings(
+@router.get("/collections", response_model=APIResponse[list])
+def list_collections(
+    meal_type: str | None = Query(default=None),
+    session_date: date | None = Query(default=None),
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
-    limit: int = 50,
 ):
-    servings = db.scalars(
-        select(MealServing).order_by(MealServing.served_at.desc()).limit(limit)
-    ).all()
+    stmt = select(MealCollection).join(MealSession).order_by(MealCollection.collected_at.desc())
+    if meal_type and meal_type.upper() in MEAL_ORDER:
+        stmt = stmt.where(MealCollection.meal_type == meal_type.upper())
+    if session_date:
+        stmt = stmt.where(MealSession.session_date == session_date)
+    rows = db.scalars(stmt.limit(200)).all()
+
     data = [
         {
-            "id": s.id,
-            "student_name": s.student.name if s.student else "N/A",
-            "student_id": s.student.student_id if s.student else "N/A",
-            "session_date": str(s.session.session_date) if s.session else None,
-            "meal_type": s.session.meal_type if s.session else None,
-            "server_name": s.server.name if s.server else None,
-            "served_at": s.served_at.isoformat(),
+            "id": r.id,
+            "student_id": r.student.student_id,
+            "student_name": r.student.name,
+            "department": r.student.department,
+            "hostel_name": r.student.hostel_name,
+            "food_category": r.food_category,
+            "meal_type": r.meal_type,
+            "meal_label": MEAL_LABELS.get(r.meal_type, r.meal_type),
+            "session_date": str(r.session.session_date),
+            "server_name": r.server.name if r.server else "Unknown",
+            "collected_at": ensure_aware(r.collected_at).isoformat(),
         }
-        for s in servings
+        for r in rows
     ]
-    return APIResponse(success=True, data=data, message=f"{len(data)} servings")
+    return APIResponse(data=data, message="Meal collections retrieved.")
 
 
-# ─── Rejected Attempts ─────────────────────────────────────────────────────────
+@router.get("/collections/export")
+def export_collections_csv(
+    meal_type: str | None = Query(default=None),
+    session_date: date | None = Query(default=None),
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    stmt = select(MealCollection).join(MealSession).order_by(MealCollection.collected_at.desc())
+    if meal_type and meal_type.upper() in MEAL_ORDER:
+        stmt = stmt.where(MealCollection.meal_type == meal_type.upper())
+    if session_date:
+        stmt = stmt.where(MealSession.session_date == session_date)
+    rows = db.scalars(stmt.limit(2000)).all()
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["Collection ID", "Date", "Meal", "Student ID", "Student Name", "Department", "Hostel", "Category", "Served By", "Collected At (IST)"])
+    for r in rows:
+        writer.writerow([
+            r.id,
+            str(r.session.session_date),
+            MEAL_LABELS.get(r.meal_type, r.meal_type),
+            r.student.student_id,
+            r.student.name,
+            r.student.department,
+            r.student.hostel_name,
+            r.food_category,
+            r.server.name if r.server else "",
+            ensure_aware(r.collected_at).strftime("%Y-%m-%d %H:%M:%S"),
+        ])
+
+    output.seek(0)
+    filename = f"fastavel_meals_{session_date or today_kolkata()}.csv"
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
 
 
 @router.get("/rejected-attempts", response_model=APIResponse[list])
-def list_rejected_attempts(
-    admin: User = Depends(get_current_admin),
-    db: Session = Depends(get_db),
-    limit: int = 50,
-):
-    attempts = db.scalars(
-        select(RejectedAttempt).order_by(RejectedAttempt.created_at.desc()).limit(limit)
-    ).all()
+def list_rejected_attempts(admin: User = Depends(get_current_admin), db: Session = Depends(get_db)):
+    rows = db.scalars(select(RejectedScanAttempt).order_by(RejectedScanAttempt.created_at.desc()).limit(100)).all()
     data = [
         {
-            "id": a.id,
-            "reason": a.reason,
-            "student_id": a.student.student_id if a.student else None,
-            "server_id": a.server.employee_id if a.server else None,
-            "ip_address": a.ip_address,
-            "created_at": a.created_at.isoformat(),
+            "id": r.id,
+            "reason": r.reason,
+            "detail": r.detail,
+            "meal_type": r.meal_type,
+            "student_id": r.student_id,
+            "server_id": r.server_id,
+            "ip_address": r.ip_address,
+            "created_at": ensure_aware(r.created_at).isoformat(),
         }
-        for a in attempts
+        for r in rows
     ]
-    return APIResponse(success=True, data=data, message=f"{len(data)} rejected attempts")
-
-
-# ─── Audit Logs ────────────────────────────────────────────────────────────────
+    return APIResponse(data=data, message="Rejected attempts retrieved.")
 
 
 @router.get("/audit-logs", response_model=APIResponse[list])
-def list_audit_logs(
-    admin: User = Depends(get_current_admin),
-    db: Session = Depends(get_db),
-    limit: int = 100,
-):
-    logs = db.scalars(
-        select(AuditLog).order_by(AuditLog.created_at.desc()).limit(limit)
-    ).all()
+def list_audit_logs(admin: User = Depends(get_current_admin), db: Session = Depends(get_db)):
+    rows = db.scalars(select(AuditLog).order_by(AuditLog.created_at.desc()).limit(150)).all()
     data = [
         {
-            "id": log.id,
-            "action": log.action,
-            "user_id": log.user_id,
-            "entity_type": log.entity_type,
-            "entity_id": log.entity_id,
-            "ip_address": log.ip_address,
-            "created_at": log.created_at.isoformat(),
+            "id": r.id,
+            "user_id": r.user_id,
+            "action": r.action,
+            "entity_type": r.entity_type,
+            "entity_id": r.entity_id,
+            "ip_address": r.ip_address,
+            "metadata": r.metadata_json,
+            "created_at": ensure_aware(r.created_at).isoformat(),
         }
-        for log in logs
+        for r in rows
     ]
-    return APIResponse(success=True, data=data, message=f"{len(data)} audit log entries")
+    return APIResponse(data=data, message="Audit logs retrieved.")

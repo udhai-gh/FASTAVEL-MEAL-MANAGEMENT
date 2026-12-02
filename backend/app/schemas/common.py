@@ -1,13 +1,14 @@
 from typing import Any, Generic, TypeVar
-from pydantic import BaseModel, Field
 
-DataT = TypeVar("DataT")
+from pydantic import BaseModel
+
+T = TypeVar("T")
 
 
-class APIResponse(BaseModel, Generic[DataT]):
+class APIResponse(BaseModel, Generic[T]):
     success: bool = True
-    data: DataT | None = None
-    message: str | None = None
+    data: T | None = None
+    message: str = "OK"
 
 
 class ErrorDetail(BaseModel):

@@ -1,0 +1,133 @@
+from datetime import date, datetime, time
+from enum import Enum
+
+from sqlalchemy import (
+    Boolean,
+    Date,
+    DateTime,
+    ForeignKey,
+    String,
+    Text,
+    Time,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.core.database import Base
+from app.utils.time_utils import now_kolkata
+
+
+class MealType(str, Enum):
+    BREAKFAST = "BREAKFAST"
+    LUNCH = "LUNCH"
+    SNACKS = "SNACKS"
+    DINNER = "DINNER"
+
+
+MEAL_ORDER = [
+    MealType.BREAKFAST.value,
+    MealType.LUNCH.value,
+    MealType.SNACKS.value,
+    MealType.DINNER.value,
+]
+
+MEAL_LABELS = {
+    MealType.BREAKFAST.value: "Breakfast",
+    MealType.LUNCH.value: "Lunch",
+    MealType.SNACKS.value: "Snacks",
+    MealType.DINNER.value: "Dinner",
+}
+
+
+class TokenStatus(str, Enum):
+    ACTIVE = "ACTIVE"
+    USED = "USED"
+    EXPIRED = "EXPIRED"
+    REVOKED = "REVOKED"
+
+
+class MealSessionConfig(Base):
+    """Master schedule and default daily menu configuration for the 4 meal slots."""
+    __tablename__ = "meal_session_configs"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    meal_type: Mapped[str] = mapped_column(String(20), unique=True, nullable=False)
+    display_name: Mapped[str] = mapped_column(String(40), nullable=False)
+    start_time: Mapped[time] = mapped_column(Time, nullable=False)
+    end_time: Mapped[time] = mapped_column(Time, nullable=False)
+    is_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    veg_menu: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    non_veg_menu: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=now_kolkata, onupdate=now_kolkata, nullable=False
+    )
+
+
+class MealSession(Base):
+    """Concrete daily meal session instance for a specific calendar date and meal type."""
+    __tablename__ = "meal_sessions"
+    __table_args__ = (
+        UniqueConstraint("session_date", "meal_type", name="uq_session_date_meal_type"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    session_date: Mapped[date] = mapped_column(Date, index=True, nullable=False)
+    meal_type: Mapped[str] = mapped_column(String(20), index=True, nullable=False)
+    start_time: Mapped[time] = mapped_column(Time, nullable=False)
+    end_time: Mapped[time] = mapped_column(Time, nullable=False)
+    is_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    veg_menu: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    non_veg_menu: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_kolkata, nullable=False)
+
+    tokens: Mapped[list["MealToken"]] = relationship("MealToken", back_populates="session")
+    collections: Mapped[list["MealCollection"]] = relationship("MealCollection", back_populates="session")
+
+
+class MealToken(Base):
+    """Opaque cryptographic QR token bound to one student and one daily meal session."""
+    __tablename__ = "meal_tokens"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("students.id", ondelete="CASCADE"), index=True, nullable=False)
+    meal_session_id: Mapped[int] = mapped_column(
+        ForeignKey("meal_sessions.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    token_hash: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default=TokenStatus.ACTIVE.value, index=True, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_kolkata, nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    used_by_server_id: Mapped[int | None] = mapped_column(
+        ForeignKey("food_servers.id", ondelete="SET NULL"), nullable=True
+    )
+
+    student: Mapped["Student"] = relationship("Student", back_populates="tokens")
+    session: Mapped["MealSession"] = relationship("MealSession", back_populates="tokens")
+
+
+class MealCollection(Base):
+    """Immutable record of meal distribution; DB constraint guarantees one meal per slot per day."""
+    __tablename__ = "meal_collections"
+    __table_args__ = (
+        UniqueConstraint("student_id", "meal_session_id", name="uq_student_meal_session"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("students.id", ondelete="CASCADE"), index=True, nullable=False)
+    meal_session_id: Mapped[int] = mapped_column(
+        ForeignKey("meal_sessions.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    meal_type: Mapped[str] = mapped_column(String(20), index=True, nullable=False)
+    food_category: Mapped[str] = mapped_column(String(16), nullable=False)
+    token_id: Mapped[int] = mapped_column(
+        ForeignKey("meal_tokens.id", ondelete="RESTRICT"), unique=True, nullable=False
+    )
+    server_id: Mapped[int] = mapped_column(
+        ForeignKey("food_servers.id", ondelete="RESTRICT"), index=True, nullable=False
+    )
+    collected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_kolkata, nullable=False)
+
+    student: Mapped["Student"] = relationship("Student", back_populates="collections")
+    session: Mapped["MealSession"] = relationship("MealSession", back_populates="collections")
+    server: Mapped["FoodServer"] = relationship("FoodServer", back_populates="collections")

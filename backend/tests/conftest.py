@@ -9,7 +9,6 @@ from sqlalchemy.pool import StaticPool
 from app.core.database import Base, get_db
 from app.main import app
 
-# In-memory SQLite with StaticPool so all connections share the same in-memory DB during test
 TEST_DATABASE_URL = "sqlite:///:memory:"
 
 engine_test = create_engine(

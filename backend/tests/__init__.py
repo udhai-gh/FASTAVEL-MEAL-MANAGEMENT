@@ -1,1 +1,1 @@
-"""Tests package."""
+"""Fastavel Meal Management automated test suite."""
