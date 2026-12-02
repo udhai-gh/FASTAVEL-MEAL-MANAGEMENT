@@ -4,7 +4,7 @@ from datetime import date, time
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -17,6 +17,8 @@ from app.models.meal import (
     MealCollection,
     MealSession,
     MealSessionConfig,
+    MealToken,
+    MealTransaction,
 )
 from app.models.server import FoodServer
 from app.models.student import FoodCategory, Student
@@ -316,6 +318,58 @@ def toggle_student_status(
     return APIResponse(
         data={"id": student.id, "is_active": new_status},
         message=f"Student {'activated' if new_status else 'deactivated'}.",
+    )
+
+
+@router.delete("/students/{student_db_id}", response_model=APIResponse[dict])
+def delete_student(
+    student_db_id: int,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    student = db.scalar(select(Student).where(Student.id == student_db_id))
+    if not student:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "NOT_FOUND", "message": "Student not found."},
+        )
+
+    student_code = student.student_id
+    student_name = student.name
+    user_id = student.user_id
+
+    # Clean dependent rows in foreign-key-safe order (meal_collections.token_id uses RESTRICT)
+    token_ids = list(db.scalars(select(MealToken.id).where(MealToken.student_id == student.id)).all())
+    if token_ids:
+        db.execute(
+            update(RejectedScanAttempt)
+            .where(RejectedScanAttempt.token_id.in_(token_ids))
+            .values(token_id=None)
+        )
+    db.execute(
+        update(RejectedScanAttempt)
+        .where(RejectedScanAttempt.student_id == student.id)
+        .values(student_id=None)
+    )
+    db.execute(delete(MealCollection).where(MealCollection.student_id == student.id))
+    db.execute(delete(MealTransaction).where(MealTransaction.student_id == student.id))
+    db.execute(delete(MealToken).where(MealToken.student_id == student.id))
+    db.execute(delete(Student).where(Student.id == student.id))
+    db.execute(delete(User).where(User.id == user_id))
+    db.commit()
+
+    AuditRepository.log(
+        db=db,
+        action="STUDENT_DELETED",
+        user_id=admin.id,
+        entity_type="Student",
+        entity_id=str(student_db_id),
+        metadata={"student_id": student_code, "name": student_name},
+    )
+
+    return APIResponse(
+        data={"id": student_db_id, "student_id": student_code},
+        message=f"Student {student_code} deleted permanently.",
     )
 
 

@@ -439,3 +439,34 @@ def test_student_wise_independent_collection_statuses(client: TestClient, db_ses
             assert meals_map(h101)[meal]["availability"] == "RECEIVED"
             # Student 102 remains AVAILABLE for that meal
             assert meals_map(h102)[meal]["availability"] == "AVAILABLE"
+
+
+def test_admin_delete_student_with_existing_collections(client: TestClient, db_session: Session):
+    _seed_entities(db_session)
+    adm_tok = client.post("/api/v1/auth/admin/login", json={"username": "admin@fastavel.edu", "password": "Admin@1234"}).json()["data"]["access_token"]
+    adm_headers = {"Authorization": f"Bearer {adm_tok}"}
+    st_tok = client.post("/api/v1/auth/student/login", json={"username": "23IT101", "password": "Student@1234"}).json()["data"]["access_token"]
+    srv_tok = client.post("/api/v1/auth/server/login", json={"username": "server01", "password": "Server@1234"}).json()["data"]["access_token"]
+
+    # Create a token, collect meal, and create a rejected duplicate scan attempt for student 23IT101
+    dt_8am = _ist_dt(8, 0)
+    with patch("app.services.meal_service.now_kolkata", return_value=dt_8am), \
+         patch("app.services.meal_service.today_kolkata", return_value=dt_8am.date()), \
+         patch("app.repositories.meal_repo.now_kolkata", return_value=dt_8am), \
+         patch("app.repositories.meal_repo.today_kolkata", return_value=dt_8am.date()):
+        qr = client.post("/api/v1/student/meals/BREAKFAST/qr", headers={"Authorization": f"Bearer {st_tok}"}).json()["data"]
+        assert client.post("/api/v1/server/scan/approve", json={"token_id": qr["token_id"]}, headers={"Authorization": f"Bearer {srv_tok}"}).status_code == 200
+        # Trigger rejected attempt row referencing token & student
+        assert client.post("/api/v1/server/scan/verify", json={"token": qr["raw_token"]}, headers={"Authorization": f"Bearer {srv_tok}"}).status_code == 409
+
+    students = client.get("/api/v1/admin/students", headers=adm_headers).json()["data"]
+    target_id = next(s["id"] for s in students if s["student_id"] == "23IT101")
+
+    # Delete student permanently
+    del_res = client.delete(f"/api/v1/admin/students/{target_id}", headers=adm_headers)
+    assert del_res.status_code == 200
+    assert del_res.json()["data"]["student_id"] == "23IT101"
+
+    # Student no longer exists and cannot log in
+    assert client.delete(f"/api/v1/admin/students/{target_id}", headers=adm_headers).status_code == 404
+    assert client.post("/api/v1/auth/student/login", json={"username": "23IT101", "password": "Student@1234"}).status_code == 401
