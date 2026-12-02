@@ -1,25 +1,32 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminService } from '../../services';
-import { Plus, ToggleLeft, ToggleRight } from 'lucide-react';
-
-interface ServerRow { id: number; employee_id: string; name: string; username: string; is_active: boolean; }
+import { Plus, ToggleLeft, ToggleRight, X } from 'lucide-react';
+import type { AdminServer } from '../../types';
 
 const AdminServersPage: React.FC = () => {
   const queryClient = useQueryClient();
-  const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({ username: '', employee_id: '', name: '', password: '' });
-  const [formError, setFormError] = useState('');
+  const [modalOpen, setModalOpen] = useState(false);
+  const [form, setForm] = useState({ server_code: '', name: '', counter_name: 'Main Counter', password: '' });
+  const [errMsg, setErrMsg] = useState('');
 
   const { data, isLoading } = useQuery({
     queryKey: ['admin-servers'],
-    queryFn: () => adminService.listServers().then((r) => r.data.data as ServerRow[]),
+    queryFn: () => adminService.listServers().then((r) => r.data.data as AdminServer[]),
   });
 
   const createMutation = useMutation({
-    mutationFn: (d: Record<string, string>) => adminService.createServer(d),
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['admin-servers'] }); setShowForm(false); setForm({ username: '', employee_id: '', name: '', password: '' }); },
-    onError: (e: { response?: { data?: { error?: { message?: string } } } }) => setFormError(e?.response?.data?.error?.message || 'Error'),
+    mutationFn: () => adminService.createServer(form),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin-servers'] });
+      setModalOpen(false);
+      setForm({ server_code: '', name: '', counter_name: 'Main Counter', password: '' });
+      setErrMsg('');
+    },
+    onError: (err: unknown) => {
+      const e = err as { response?: { data?: { error?: { message?: string } } } };
+      setErrMsg(e?.response?.data?.error?.message || 'Unable to create server.');
+    },
   });
 
   const toggleMutation = useMutation({
@@ -30,62 +37,144 @@ const AdminServersPage: React.FC = () => {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold text-slate-900">Mess Servers</h1>
-        <button onClick={() => setShowForm(!showForm)} className="flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm transition-colors">
-          <Plus className="w-4 h-4" /> Add Server
+        <div>
+          <h1 className="text-2xl font-extrabold text-slate-900">Food Servers</h1>
+          <p className="text-xs text-slate-500 mt-0.5">Manage dining counter staff credentials & status</p>
+        </div>
+        <button
+          onClick={() => setModalOpen(true)}
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold"
+        >
+          <Plus className="w-4 h-4" />
+          Add Food Server
         </button>
       </div>
 
-      {showForm && (
-        <div className="bg-white rounded-2xl border border-slate-200 p-6">
-          <h2 className="font-semibold text-slate-800 mb-4">New Mess Server</h2>
-          <form onSubmit={(e) => { e.preventDefault(); createMutation.mutate(form); }} className="grid grid-cols-2 gap-4">
-            {[
-              { name: 'username', label: 'Login Username', placeholder: 'server01' },
-              { name: 'employee_id', label: 'Employee ID', placeholder: 'SRV01' },
-              { name: 'name', label: 'Full Name', placeholder: 'Ramesh Kumar' },
-              { name: 'password', label: 'Password', placeholder: 'Server@1234' },
-            ].map(({ name, label, placeholder }) => (
-              <div key={name}>
-                <label className="block text-xs font-medium text-slate-600 mb-1">{label}</label>
-                <input type={name === 'password' ? 'password' : 'text'} value={form[name as keyof typeof form]}
-                  onChange={(e) => setForm(f => ({ ...f, [name]: e.target.value }))} placeholder={placeholder}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
-              </div>
-            ))}
-            {formError && <p className="col-span-2 text-red-500 text-sm">{formError}</p>}
-            <div className="col-span-2 flex justify-end gap-3">
-              <button type="button" onClick={() => setShowForm(false)} className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-sm">Cancel</button>
-              <button type="submit" disabled={createMutation.isPending} className="px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 disabled:bg-blue-300">{createMutation.isPending ? 'Creating...' : 'Create Server'}</button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        {isLoading ? <div className="p-8 text-center text-slate-400">Loading...</div> : (
-          <table className="w-full text-sm">
-            <thead><tr className="bg-slate-50 border-b border-slate-100">
-              {['Employee ID', 'Name', 'Username', 'Status', ''].map(h => <th key={h} className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">{h}</th>)}
-            </tr></thead>
-            <tbody className="divide-y divide-slate-100">
-              {data?.map(s => (
-                <tr key={s.id} className="hover:bg-slate-50">
-                  <td className="px-5 py-3 font-medium text-slate-800">{s.employee_id}</td>
-                  <td className="px-5 py-3 text-slate-700">{s.name}</td>
-                  <td className="px-5 py-3 text-slate-500">{s.username}</td>
-                  <td className="px-5 py-3"><span className={`text-xs px-2 py-0.5 rounded-full font-medium ${s.is_active ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-600'}`}>{s.is_active ? 'Active' : 'Inactive'}</span></td>
-                  <td className="px-5 py-3">
-                    <button onClick={() => toggleMutation.mutate(s.id)} className="text-slate-400 hover:text-slate-700">
-                      {s.is_active ? <ToggleRight className="w-5 h-5 text-blue-500" /> : <ToggleLeft className="w-5 h-5" />}
-                    </button>
-                  </td>
+      <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
+        {isLoading ? (
+          <div className="p-8 text-center text-sm text-slate-400">Loading servers...</div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-100">
+                  {['Server Code', 'Name', 'Counter', 'Status', 'Toggle'].map((h) => (
+                    <th key={h} className="text-left px-5 py-3.5 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                      {h}
+                    </th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {data?.map((srv) => (
+                  <tr key={srv.id} className="hover:bg-slate-50/70">
+                    <td className="px-5 py-3.5 font-mono font-bold text-slate-900">{srv.server_code}</td>
+                    <td className="px-5 py-3.5 font-semibold text-slate-800">{srv.name}</td>
+                    <td className="px-5 py-3.5 text-slate-600">{srv.counter_name}</td>
+                    <td className="px-5 py-3.5">
+                      <span
+                        className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${
+                          srv.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'
+                        }`}
+                      >
+                        {srv.is_active ? 'Active' : 'Inactive'}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <button onClick={() => toggleMutation.mutate(srv.id)}>
+                        {srv.is_active ? (
+                          <ToggleRight className="w-6 h-6 text-blue-600" />
+                        ) : (
+                          <ToggleLeft className="w-6 h-6 text-slate-400" />
+                        )}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
+
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl p-6 space-y-4 animate-pop-in">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-extrabold text-slate-900">New Food Server</h2>
+              <button onClick={() => setModalOpen(false)} className="p-1.5 rounded-lg bg-slate-100">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                createMutation.mutate();
+              }}
+              className="space-y-3.5"
+            >
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Server Login Code</label>
+                <input
+                  required
+                  value={form.server_code}
+                  onChange={(e) => setForm((f) => ({ ...f, server_code: e.target.value }))}
+                  placeholder="server03"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Full Name</label>
+                <input
+                  required
+                  value={form.name}
+                  onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                  placeholder="Staff Name"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Counter Name</label>
+                <input
+                  required
+                  value={form.counter_name}
+                  onChange={(e) => setForm((f) => ({ ...f, counter_name: e.target.value }))}
+                  placeholder="Main Dining Hall"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Password</label>
+                <input
+                  required
+                  type="password"
+                  value={form.password}
+                  onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
+                  placeholder="Minimum 6 characters"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"
+                />
+              </div>
+              {errMsg && <p className="text-xs font-semibold text-rose-600">{errMsg}</p>}
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={createMutation.isPending}
+                  className="px-5 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold"
+                >
+                  {createMutation.isPending ? 'Creating...' : 'Create Server'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

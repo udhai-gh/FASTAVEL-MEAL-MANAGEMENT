@@ -1,139 +1,78 @@
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
+
 from app.core.database import get_db
 from app.dependencies.auth import get_current_user
 from app.models.user import User, UserRole
-from app.repositories.audit_repo import AuditRepository
-from app.schemas.auth import LoginRequest, RefreshTokenRequest, TokenResponse, UserProfileResponse
+from app.schemas.auth import LoginRequest, LogoutRequest, RefreshRequest
 from app.schemas.common import APIResponse
 from app.services.auth_service import AuthService
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 
-def get_client_info(request: Request) -> tuple[str, str]:
-    ip = request.client.host if request.client else "unknown"
-    agent = request.headers.get("user-agent", "unknown")
-    return ip, agent
+def _client_info(request: Request) -> tuple[str | None, str | None]:
+    ip = request.client.host if request.client else None
+    ua = request.headers.get("user-agent")
+    return ip, ua
 
 
-@router.post("/student/login", response_model=APIResponse[TokenResponse])
+@router.post("/student/login", response_model=APIResponse[dict])
 def student_login(req: LoginRequest, request: Request, db: Session = Depends(get_db)):
-    ip, agent = get_client_info(request)
-    tokens = AuthService.authenticate(
-        db=db,
-        username=req.username,
-        password=req.password,
-        expected_role=UserRole.STUDENT.value,
-        ip_address=ip,
-        user_agent=agent,
-    )
-    return APIResponse(
-        success=True,
-        data=tokens,
-        message="Student logged in successfully",
-    )
+    ip, ua = _client_info(request)
+    data = AuthService.authenticate(db, req.username, req.password, UserRole.STUDENT.value, ip, ua)
+    return APIResponse(data=data, message="Student login successful.")
 
 
-@router.post("/server/login", response_model=APIResponse[TokenResponse])
+@router.post("/server/login", response_model=APIResponse[dict])
 def server_login(req: LoginRequest, request: Request, db: Session = Depends(get_db)):
-    ip, agent = get_client_info(request)
-    tokens = AuthService.authenticate(
-        db=db,
-        username=req.username,
-        password=req.password,
-        expected_role=UserRole.MESS_SERVER.value,
-        ip_address=ip,
-        user_agent=agent,
-    )
-    return APIResponse(
-        success=True,
-        data=tokens,
-        message="Mess server logged in successfully",
-    )
+    ip, ua = _client_info(request)
+    data = AuthService.authenticate(db, req.username, req.password, UserRole.FOOD_SERVER.value, ip, ua)
+    return APIResponse(data=data, message="Food server login successful.")
 
 
-@router.post("/admin/login", response_model=APIResponse[TokenResponse])
+@router.post("/admin/login", response_model=APIResponse[dict])
 def admin_login(req: LoginRequest, request: Request, db: Session = Depends(get_db)):
-    ip, agent = get_client_info(request)
-    tokens = AuthService.authenticate(
-        db=db,
-        username=req.username,
-        password=req.password,
-        expected_role=UserRole.ADMIN.value,
-        ip_address=ip,
-        user_agent=agent,
-    )
-    return APIResponse(
-        success=True,
-        data=tokens,
-        message="Administrator logged in successfully",
-    )
+    ip, ua = _client_info(request)
+    data = AuthService.authenticate(db, req.username, req.password, UserRole.ADMIN.value, ip, ua)
+    return APIResponse(data=data, message="Admin login successful.")
 
 
-@router.post("/refresh", response_model=APIResponse[TokenResponse])
-def refresh_token(req: RefreshTokenRequest, db: Session = Depends(get_db)):
-    tokens = AuthService.refresh(db=db, refresh_token_str=req.refresh_token)
-    return APIResponse(
-        success=True,
-        data=tokens,
-        message="Token refreshed successfully",
-    )
+@router.post("/refresh", response_model=APIResponse[dict])
+def refresh_token(req: RefreshRequest, db: Session = Depends(get_db)):
+    data = AuthService.refresh(db, req.refresh_token)
+    return APIResponse(data=data, message="Token refreshed.")
 
 
 @router.post("/logout", response_model=APIResponse[dict])
-def logout(
-    request: Request,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    ip, agent = get_client_info(request)
-    AuditRepository.log(
-        db=db,
-        action="LOGOUT",
-        user_id=current_user.id,
-        ip_address=ip,
-        user_agent=agent,
-    )
-    return APIResponse(
-        success=True,
-        data={"logged_out": True},
-        message="Logged out successfully",
-    )
+def logout(req: LogoutRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    AuthService.logout(db, req.refresh_token, user.id)
+    return APIResponse(data={"logged_out": True}, message="Logged out successfully.")
 
 
-@router.get("/me", response_model=APIResponse[UserProfileResponse])
-def get_me(current_user: User = Depends(get_current_user)):
-    display_name = current_user.username
-    profile_details = None
-
-    if current_user.role == UserRole.STUDENT.value and current_user.student_profile:
-        display_name = current_user.student_profile.name
-        profile_details = {
-            "student_id": current_user.student_profile.student_id,
-            "hostel": current_user.student_profile.hostel,
-            "block": current_user.student_profile.block,
-            "room_number": current_user.student_profile.room_number,
-            "email": current_user.student_profile.email,
-        }
-    elif current_user.role == UserRole.MESS_SERVER.value and current_user.server_profile:
-        display_name = current_user.server_profile.name
-        profile_details = {
-            "employee_id": current_user.server_profile.employee_id,
-        }
-    elif current_user.role == UserRole.ADMIN.value:
-        display_name = "Administrator"
-
-    profile = UserProfileResponse(
-        id=current_user.id,
-        username=current_user.username,
-        role=current_user.role,
-        is_active=current_user.is_active,
-        name=display_name,
-        profile_details=profile_details,
-    )
-    return APIResponse(
-        success=True,
-        data=profile,
-        message="Profile retrieved",
-    )
+@router.get("/me", response_model=APIResponse[dict])
+def get_me(user: User = Depends(get_current_user)):
+    profile: dict = {
+        "user_id": user.id,
+        "username": user.username,
+        "role": user.role,
+        "is_active": user.is_active,
+        "name": user.username,
+    }
+    if user.role == UserRole.STUDENT.value and user.student:
+        st = user.student
+        profile.update({
+            "student_id": st.student_id,
+            "name": st.name,
+            "department": st.department,
+            "hostel_name": st.hostel_name,
+            "food_category": st.food_category,
+        })
+    elif user.role == UserRole.FOOD_SERVER.value and user.food_server:
+        srv = user.food_server
+        profile.update({
+            "server_code": srv.server_code,
+            "name": srv.name,
+            "counter_name": srv.counter_name,
+        })
+    return APIResponse(data=profile, message="Profile retrieved.")

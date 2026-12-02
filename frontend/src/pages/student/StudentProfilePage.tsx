@@ -1,7 +1,8 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { studentService } from '../../services';
-import { Building2, Mail, MapPin, User } from 'lucide-react';
+import { FoodCategoryBadge } from '../../components/FoodCategoryBadge';
+import { Building2, GraduationCap, IdCard, Lock, ShieldCheck, User } from 'lucide-react';
 
 const StudentProfilePage: React.FC = () => {
   const { data, isLoading } = useQuery({
@@ -10,48 +11,69 @@ const StudentProfilePage: React.FC = () => {
   });
 
   if (isLoading) {
-    return <div className="animate-pulse space-y-4">{[1, 2, 3].map((i) => <div key={i} className="h-16 bg-slate-100 rounded-2xl" />)}</div>;
+    return <div className="h-72 rounded-3xl bg-white border border-slate-200 animate-pulse" />;
   }
 
-  const profile = data as Record<string, string>;
-
   return (
-    <div className="space-y-6 max-w-lg">
-      <h1 className="text-2xl font-bold text-slate-900">My Profile</h1>
+    <div className="max-w-xl space-y-6">
+      <div>
+        <h1 className="text-2xl font-extrabold text-slate-900">Student Profile</h1>
+        <p className="text-sm text-slate-500 mt-1">Assigned hostel & dietary registration details</p>
+      </div>
 
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        {/* Avatar header */}
-        <div className="bg-gradient-to-br from-green-50 to-emerald-50 p-8 text-center border-b border-slate-100">
-          <div className="w-20 h-20 rounded-full bg-green-600 flex items-center justify-center mx-auto mb-3">
-            <span className="text-3xl font-bold text-white">{profile?.name?.[0] || 'S'}</span>
+      <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
+        <div className="bg-gradient-to-br from-emerald-500 to-teal-600 p-7 text-white flex items-center gap-4">
+          <div className="w-16 h-16 rounded-2xl bg-white/20 backdrop-blur flex items-center justify-center text-2xl font-extrabold">
+            {data?.name?.[0] || 'S'}
           </div>
-          <h2 className="text-xl font-bold text-slate-800">{profile?.name}</h2>
-          <p className="text-slate-500 text-sm mt-1">{profile?.student_id}</p>
-          <span className={`inline-block mt-2 text-xs px-3 py-1 rounded-full font-medium ${profile?.is_active === 'true' || profile?.is_active ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
-            {profile?.is_active === 'true' || profile?.is_active ? 'Active' : 'Inactive'}
-          </span>
+          <div>
+            <h2 className="text-xl font-extrabold">{data?.name}</h2>
+            <p className="text-sm font-mono text-emerald-100 mt-0.5">{data?.student_id}</p>
+          </div>
         </div>
 
-        {/* Details */}
         <div className="p-6 space-y-4">
-          <InfoRow icon={<Mail className="w-4 h-4 text-slate-400" />} label="Email" value={profile?.email} />
-          <InfoRow icon={<Building2 className="w-4 h-4 text-slate-400" />} label="Hostel" value={profile?.hostel} />
-          <InfoRow icon={<MapPin className="w-4 h-4 text-slate-400" />} label="Block" value={profile?.block} />
-          <InfoRow icon={<User className="w-4 h-4 text-slate-400" />} label="Room Number" value={profile?.room_number} />
+          <ProfileField icon={<User className="w-4 h-4 text-slate-400" />} label="Student Name" value={data?.name} />
+          <ProfileField icon={<IdCard className="w-4 h-4 text-slate-400" />} label="Student ID" value={data?.student_id} mono />
+          <ProfileField icon={<GraduationCap className="w-4 h-4 text-slate-400" />} label="Department" value={data?.department} />
+          <ProfileField icon={<Building2 className="w-4 h-4 text-slate-400" />} label="Hostel Name" value={data?.hostel_name} />
+
+          <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-center">
+                <ShieldCheck className="w-4 h-4 text-slate-400" />
+              </div>
+              <div>
+                <p className="text-xs text-slate-400 font-semibold">Food Category</p>
+                <div className="mt-1">
+                  <FoodCategoryBadge category={data?.food_category || 'VEG'} size="md" />
+                </div>
+              </div>
+            </div>
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200/70">
+              <Lock className="w-3 h-3" />
+              Admin Assigned
+            </span>
+          </div>
         </div>
       </div>
     </div>
   );
 };
 
-const InfoRow: React.FC<{ icon: React.ReactNode; label: string; value?: string }> = ({ icon, label, value }) => (
+const ProfileField: React.FC<{ icon: React.ReactNode; label: string; value?: string; mono?: boolean }> = ({
+  icon,
+  label,
+  value,
+  mono,
+}) => (
   <div className="flex items-center gap-3">
-    <div className="w-8 h-8 rounded-lg bg-slate-50 flex items-center justify-center flex-shrink-0 border border-slate-100">
+    <div className="w-9 h-9 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-center flex-shrink-0">
       {icon}
     </div>
     <div>
-      <p className="text-xs text-slate-400 font-medium">{label}</p>
-      <p className="text-sm font-semibold text-slate-800">{value || '—'}</p>
+      <p className="text-xs text-slate-400 font-semibold">{label}</p>
+      <p className={`text-sm font-bold text-slate-800 ${mono ? 'font-mono' : ''}`}>{value || '—'}</p>
     </div>
   </div>
 );

@@ -1,13 +1,14 @@
 from fastapi import APIRouter, Depends, Request
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.dependencies.auth import get_current_student
+from app.models.meal import MEAL_LABELS, MealCollection
 from app.models.student import Student
-from app.models.user import User
-from app.repositories.dinner_repo import DinnerSessionRepository, MealServingRepository
 from app.schemas.common import APIResponse
-from app.services.dinner_service import DinnerService
+from app.services.meal_service import MealService
+from app.utils.time_utils import ensure_aware
 
 router = APIRouter(prefix="/student", tags=["Student"])
 
@@ -15,88 +16,62 @@ router = APIRouter(prefix="/student", tags=["Student"])
 @router.get("/profile", response_model=APIResponse[dict])
 def get_student_profile(student: Student = Depends(get_current_student)):
     return APIResponse(
-        success=True,
         data={
+            "id": student.id,
             "student_id": student.student_id,
             "name": student.name,
-            "email": student.email,
-            "hostel": student.hostel,
-            "block": student.block,
-            "room_number": student.room_number,
-            "profile_photo": student.profile_photo,
+            "department": student.department,
+            "hostel_name": student.hostel_name,
+            "food_category": student.food_category,
             "is_active": student.is_active,
         },
-        message="Profile retrieved",
+        message="Student profile retrieved.",
     )
 
 
-@router.get("/dinner/today", response_model=APIResponse[dict])
-def get_today_dinner(student: Student = Depends(get_current_student), db: Session = Depends(get_db)):
-    result = DinnerService.get_today_status(db, student)
-    session_data = None
-    if result["session"]:
-        s = result["session"]
-        session_data = {
-            "id": s.id,
-            "session_date": str(s.session_date),
-            "meal_type": s.meal_type,
-            "start_time": str(s.start_time),
-            "end_time": str(s.end_time),
-        }
-    token_data = None
-    if result["token"]:
-        t = result["token"]
-        token_data = {
-            "token_id": t.id,
-            "status": t.status,
-            "expires_at": t.expires_at.isoformat(),
-            "generated_at": t.generated_at.isoformat(),
-        }
-    serving_data = None
-    if result["serving"]:
-        srv = result["serving"]
-        serving_data = {
-            "serving_id": srv.id,
-            "served_at": srv.served_at.isoformat(),
-        }
-    return APIResponse(
-        success=True,
-        data={
-            "eligible": result["eligible"],
-            "reason": result["reason"],
-            "message": result["message"],
-            "session": session_data,
-            "active_token": token_data,
-            "serving": serving_data,
-        },
-        message=result["message"],
-    )
+@router.get("/meals/today", response_model=APIResponse[dict])
+def get_today_meals(
+    student: Student = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    data = MealService.get_student_meals_dashboard(db, student)
+    return APIResponse(data=data, message="Today's meal status retrieved.")
 
 
-@router.post("/dinner/token", response_model=APIResponse[dict])
-def generate_dinner_token(
+@router.post("/meals/{meal_type}/qr", response_model=APIResponse[dict])
+def generate_meal_qr(
+    meal_type: str,
     request: Request,
     student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
     ip = request.client.host if request.client else None
-    result = DinnerService.generate_token(db, student, student.user_id, ip)
-    return APIResponse(
-        success=True,
-        data=result,
-        message="Dinner QR token generated. Show this QR to the mess server.",
-    )
+    data = MealService.generate_meal_qr(db, student, meal_type, student.user_id, ip)
+    return APIResponse(data=data, message=f"{data['meal_label']} QR Code generated.")
 
 
-@router.get("/dinner/history", response_model=APIResponse[list])
-def get_dinner_history(student: Student = Depends(get_current_student), db: Session = Depends(get_db)):
-    servings = student.servings
-    history = []
-    for srv in sorted(servings, key=lambda x: x.served_at, reverse=True):
-        history.append({
-            "serving_id": srv.id,
-            "served_at": srv.served_at.isoformat(),
-            "dinner_date": str(srv.session.session_date) if srv.session else None,
-            "meal_type": srv.session.meal_type if srv.session else None,
-        })
-    return APIResponse(success=True, data=history, message="Dinner history retrieved")
+@router.get("/meals/history", response_model=APIResponse[list])
+def get_meal_history(
+    student: Student = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    rows = db.scalars(
+        select(MealCollection)
+        .where(MealCollection.student_id == student.id)
+        .order_by(MealCollection.collected_at.desc())
+        .limit(60)
+    ).all()
+
+    history = [
+        {
+            "collection_id": row.id,
+            "meal_type": row.meal_type,
+            "meal_label": MEAL_LABELS.get(row.meal_type, row.meal_type.title()),
+            "food_category": row.food_category,
+            "session_date": str(row.session.session_date) if row.session else None,
+            "collected_at": ensure_aware(row.collected_at).isoformat(),
+            "server_name": row.server.name if row.server else "Mess Counter",
+        }
+        for row in rows
+    ]
+    return APIResponse(data=history, message="Meal collection history retrieved.")

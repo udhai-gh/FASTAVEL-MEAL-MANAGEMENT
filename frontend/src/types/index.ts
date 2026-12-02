@@ -1,91 +1,218 @@
-export interface User {
-  id: number;
-  username: string;
-  role: 'STUDENT' | 'MESS_SERVER' | 'ADMIN';
-  is_active: boolean;
-  name: string;
-  profile_details?: Record<string, string> | null;
-}
+export type UserRole = 'STUDENT' | 'FOOD_SERVER' | 'ADMIN';
+export type MealType = 'BREAKFAST' | 'LUNCH' | 'SNACKS' | 'DINNER';
+export type FoodCategory = 'VEG' | 'NON_VEG';
+export type MealAvailability = 'AVAILABLE' | 'NOT_AVAILABLE' | 'EXPIRED' | 'RECEIVED' | 'DISABLED';
 
 export interface AuthTokens {
   access_token: string;
   refresh_token: string;
   token_type: string;
-  role: string;
-  user_id: number;
+  role: UserRole;
+  username: string;
   name: string;
+  expires_in_minutes: number;
 }
 
-export interface DinnerSession {
-  id: number;
+export interface UserProfile {
+  user_id: number;
+  username: string;
+  role: UserRole;
+  is_active: boolean;
+  name: string;
+  student_id?: string;
+  department?: string;
+  hostel_name?: string;
+  food_category?: FoodCategory;
+  server_code?: string;
+  counter_name?: string;
+}
+
+export interface StudentMealCard {
+  meal_type: MealType;
+  meal_label: string;
+  session_id: number;
   session_date: string;
-  meal_type: string;
   start_time: string;
   end_time: string;
-  is_active?: boolean;
+  timing_display: string;
+  is_enabled: boolean;
+  veg_menu: string;
+  non_veg_menu: string;
+  assigned_menu: string;
+  availability: MealAvailability;
+  collection_status: string;
+  can_generate_qr: boolean;
+  status_label: string;
+  next_available_text: string;
+  collected_at: string | null;
+  session_expires_at: string;
+  active_token: {
+    token_id: number;
+    expires_at: string;
+    generated_at: string;
+  } | null;
 }
 
-export interface DinnerToken {
+export interface StudentMealsDashboard {
+  date: string;
+  server_time_ist: string;
+  timezone: string;
+  meals: StudentMealCard[];
+}
+
+export interface GeneratedMealQR {
   token_id: number;
-  status: 'ACTIVE' | 'USED' | 'EXPIRED' | 'REVOKED';
+  raw_token: string;
+  qr_image: string;
+  meal_type: MealType;
+  meal_label: string;
+  food_category: FoodCategory;
+  session_date: string;
+  timing_display: string;
   expires_at: string;
-  generated_at?: string;
-  raw_token?: string;
-  qr_image?: string;
+  generated_at: string;
 }
 
-export interface MealServing {
-  serving_id: number;
-  served_at: string;
-  dinner_date?: string;
-  meal_type?: string;
+export interface StudentMealHistoryItem {
+  collection_id: number;
+  meal_type: MealType;
+  meal_label: string;
+  food_category: FoodCategory;
+  session_date: string;
+  collected_at: string;
+  server_name: string;
 }
 
-export interface TodayDinnerStatus {
-  eligible: boolean;
-  reason: string;
+export interface ServerDashboardData {
+  server_time_ist: string;
+  date: string;
+  current_session: {
+    session_id: number;
+    meal_type: MealType;
+    meal_label: string;
+    start_time: string;
+    end_time: string;
+    timing_display: string;
+    veg_menu: string;
+    non_veg_menu: string;
+  } | null;
+  next_session: {
+    meal_type: MealType;
+    meal_label: string;
+    timing_display: string;
+  } | null;
+  total_eligible_students: number;
+  eligible_veg_students: number;
+  eligible_non_veg_students: number;
+  total_meals_distributed: number;
+  remaining_meals: number;
+  veg_meal_count: number;
+  non_veg_meal_count: number;
+  today_breakdown: Array<{
+    meal_type: MealType;
+    meal_label: string;
+    timing_display: string;
+    is_active_now: boolean;
+    distributed: number;
+    veg_count: number;
+    non_veg_count: number;
+  }>;
+  recent_collections: Array<{
+    collection_id: number;
+    student_id: string;
+    student_name: string;
+    department: string;
+    hostel_name: string;
+    food_category: FoodCategory;
+    meal_type: MealType;
+    meal_label: string;
+    collected_at: string;
+    server_name: string;
+  }>;
+}
+
+export interface VerifiedScanResult {
+  token_id: number;
+  student_id: string;
+  student_name: string;
+  department: string;
+  hostel_name: string;
+  food_category: FoodCategory;
+  meal_type: MealType;
+  meal_label: string;
+  timing_display: string;
+  menu_item: string;
+  session_date: string;
+  token_status: string;
+}
+
+export interface ApprovedScanResult {
+  collection_id: number;
+  student_id: string;
+  student_name: string;
+  department: string;
+  hostel_name: string;
+  food_category: FoodCategory;
+  meal_type: MealType;
+  meal_label: string;
+  menu_item: string;
+  collected_at: string;
+  server_name: string;
   message: string;
-  session: DinnerSession | null;
-  active_token: DinnerToken | null;
-  serving: MealServing | null;
 }
 
-export interface StudentProfile {
+export interface AdminDashboardData {
+  date: string;
+  server_time_ist: string;
+  active_meal_type: MealType | null;
+  total_students: number;
+  active_students: number;
+  veg_students: number;
+  non_veg_students: number;
+  total_distributed_today: number;
+  rejected_today: number;
+  meal_stats: Array<{
+    meal_type: MealType;
+    meal_label: string;
+    timing_display: string;
+    is_enabled: boolean;
+    is_live: boolean;
+    eligible: number;
+    collected: number;
+    remaining: number;
+    veg_collected: number;
+    non_veg_collected: number;
+  }>;
+}
+
+export interface AdminStudent {
+  id: number;
   student_id: string;
   name: string;
-  email: string;
-  hostel: string;
-  block: string;
-  room_number: string;
-  profile_photo?: string | null;
+  department: string;
+  hostel_name: string;
+  food_category: FoodCategory;
   is_active: boolean;
+  created_at: string;
 }
 
-export interface VerifiedStudent {
-  token_id: number;
-  status: string;
-  expires_at: string;
-  student_name: string;
-  student_id: string;
-  hostel: string;
-  block: string;
-  room_number: string;
-  profile_photo?: string | null;
-  dinner_date: string;
-  meal_type: string;
+export interface AdminServer {
+  id: number;
+  server_code: string;
+  name: string;
+  counter_name: string;
+  is_active: boolean;
+  created_at: string;
 }
 
-export interface APIResponse<T> {
-  success: boolean;
-  data: T;
-  message?: string;
-}
-
-export interface APIError {
-  success: false;
-  error: {
-    code: string;
-    message: string;
-    details?: unknown;
-  };
+export interface MealConfigItem {
+  meal_type: MealType;
+  display_name: string;
+  start_time: string;
+  end_time: string;
+  timing_display: string;
+  is_enabled: boolean;
+  is_live_now: boolean;
+  veg_menu: string;
+  non_veg_menu: string;
 }

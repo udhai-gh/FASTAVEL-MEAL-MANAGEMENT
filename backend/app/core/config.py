@@ -1,50 +1,44 @@
+import json
+from typing import Any
+
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     APP_ENV: str = "development"
-    APP_NAME: str = "Smart Hostel Mess Authentication & Duplicate Meal Prevention System"
-    DEBUG: bool = True
+    APP_NAME: str = "Fastavel Meal Management"
+    DEBUG: bool = False
 
-    # Database
-    DATABASE_URL: str = "mysql+pymysql://mess_user:mess_secure_password_2026@127.0.0.1:3306/mess_db"
+    DATABASE_URL: str = "sqlite:///./fastavel.db"
 
-    # JWT Authentication
-    JWT_SECRET: str = "super_secret_jwt_key_smart_mess_auth_2026_prod_minimum_32_chars"
-    JWT_REFRESH_SECRET: str = "super_secret_refresh_jwt_key_smart_mess_auth_2026_refresh_secret_32_chars"
-    JWT_ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
+    JWT_SECRET: str = "fastavel_dev_jwt_secret_change_in_production_minimum_32_chars"
+    JWT_REFRESH_SECRET: str = "fastavel_dev_refresh_secret_change_in_production_32_chars"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
-    # QR Token Security
-    QR_EXPIRY_MINUTES: int = 5
-
-    # CORS
-    CORS_ORIGINS: str | list[str] = [
+    CORS_ORIGINS: list[str] | str = [
         "http://localhost:5173",
         "http://localhost:3000",
         "http://127.0.0.1:5173",
     ]
-
-    # Business Timezone (Indian hostel environment)
     TIMEZONE: str = "Asia/Kolkata"
 
-    # Rate Limiting
-    RATE_LIMIT_LOGIN: str = "5/minute"
-    RATE_LIMIT_QR: str = "60/minute"
-
-    @field_validator("CORS_ORIGINS", mode="before")
+    @field_validator("CORS_ORIGINS", mode="after")
     @classmethod
-    def assemble_cors_origins(cls, v: str | list[str]) -> list[str]:
+    def parse_cors(cls, v: Any) -> list[str]:
         if isinstance(v, str):
-            return [i.strip() for i in v.split(",") if i.strip()]
-        return v
+            v = v.strip()
+            if v.startswith("["):
+                return json.loads(v)
+            return [origin.strip() for origin in v.split(",") if origin.strip()]
+        if isinstance(v, list):
+            return v
+        return ["http://localhost:5173"]
 
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
-        case_sensitive=True,
         extra="ignore",
     )
 

@@ -1,1 +1,1 @@
-"""Repository package for database queries."""
+"""Data repositories."""

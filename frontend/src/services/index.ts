@@ -1,50 +1,58 @@
-import api from './api';
-import type { AuthTokens, User } from '../types';
+import { api } from './api';
+import type { MealType } from '../types';
 
 export const authService = {
   studentLogin: (username: string, password: string) =>
-    api.post<{ data: AuthTokens }>('/auth/student/login', { username, password }),
-
+    api.post('/auth/student/login', { username, password }),
   serverLogin: (username: string, password: string) =>
-    api.post<{ data: AuthTokens }>('/auth/server/login', { username, password }),
-
+    api.post('/auth/server/login', { username, password }),
   adminLogin: (username: string, password: string) =>
-    api.post<{ data: AuthTokens }>('/auth/admin/login', { username, password }),
-
-  refresh: (refresh_token: string) =>
-    api.post<{ data: AuthTokens }>('/auth/refresh', { refresh_token }),
-
-  logout: () => api.post('/auth/logout'),
-
-  me: () => api.get<{ data: User }>('/auth/me'),
+    api.post('/auth/admin/login', { username, password }),
+  getMe: () => api.get('/auth/me'),
+  logout: (refresh_token: string | null) => api.post('/auth/logout', { refresh_token }),
 };
 
 export const studentService = {
   getProfile: () => api.get('/student/profile'),
-  getTodayDinner: () => api.get('/student/dinner/today'),
-  generateToken: () => api.post('/student/dinner/token'),
-  getHistory: () => api.get('/student/dinner/history'),
+  getTodayMeals: () => api.get('/student/meals/today'),
+  generateMealQR: (mealType: MealType) => api.post(`/student/meals/${mealType}/qr`),
+  getHistory: () => api.get('/student/meals/history'),
 };
 
 export const serverService = {
   getDashboard: () => api.get('/server/dashboard'),
-  verifyToken: (raw_token: string) => api.post('/server/dinner/verify', { raw_token }),
-  approveToken: (token_id: number) => api.post('/server/dinner/approve', { token_id }),
-  getRecentServings: () => api.get('/server/recent-servings'),
+  verifyQR: (token: string) => api.post('/server/scan/verify', { token }),
+  approveQR: (token_id: number) => api.post('/server/scan/approve', { token_id }),
+  getRecentCollections: () => api.get('/server/recent-collections'),
 };
 
 export const adminService = {
   getDashboard: () => api.get('/admin/dashboard'),
-  listStudents: () => api.get('/admin/students'),
-  createStudent: (data: Record<string, string>) => api.post('/admin/students', data),
-  updateStudent: (id: number, data: Record<string, string>) => api.put(`/admin/students/${id}`, data),
+  listStudents: (params?: { search?: string; food_category?: string }) =>
+    api.get('/admin/students', { params }),
+  createStudent: (payload: Record<string, unknown>) => api.post('/admin/students', payload),
+  updateStudent: (id: number, payload: Record<string, unknown>) => api.put(`/admin/students/${id}`, payload),
   toggleStudentStatus: (id: number) => api.patch(`/admin/students/${id}/status`),
   listServers: () => api.get('/admin/servers'),
-  createServer: (data: Record<string, string>) => api.post('/admin/servers', data),
+  createServer: (payload: Record<string, unknown>) => api.post('/admin/servers', payload),
+  updateServer: (id: number, payload: Record<string, unknown>) => api.put(`/admin/servers/${id}`, payload),
   toggleServerStatus: (id: number) => api.patch(`/admin/servers/${id}/status`),
-  listSessions: () => api.get('/admin/dinner-sessions'),
-  createSession: (data: Record<string, string>) => api.post('/admin/dinner-sessions', data),
-  listServings: () => api.get('/admin/servings'),
-  listRejected: () => api.get('/admin/rejected-attempts'),
+  listMealConfigs: () => api.get('/admin/meal-configs'),
+  updateMealConfig: (mealType: MealType, payload: Record<string, unknown>) =>
+    api.put(`/admin/meal-configs/${mealType}`, payload),
+  listCollections: (params?: { meal_type?: string; session_date?: string }) =>
+    api.get('/admin/collections', { params }),
+  exportCollectionsCsv: async (params?: { meal_type?: string; session_date?: string }) => {
+    const res = await api.get('/admin/collections/export', { params, responseType: 'blob' });
+    const url = window.URL.createObjectURL(new Blob([res.data]));
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `fastavel_meals_report.csv`);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+  },
+  listRejectedAttempts: () => api.get('/admin/rejected-attempts'),
   listAuditLogs: () => api.get('/admin/audit-logs'),
 };

@@ -1,0 +1,441 @@
+import base64
+import hashlib
+import io
+
+import qrcode
+from fastapi import HTTPException, status
+from sqlalchemy import update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.models.meal import (
+    MEAL_LABELS,
+    MEAL_ORDER,
+    MealCollection,
+    MealSession,
+    MealToken,
+    TokenStatus,
+)
+from app.models.server import FoodServer
+from app.models.student import FoodCategory, Student
+from app.repositories.audit_repo import AuditRepository
+from app.repositories.meal_repo import MealRepository
+from app.utils.time_utils import (
+    combine_kolkata,
+    ensure_aware,
+    format_time_12h,
+    format_time_24h,
+    now_kolkata,
+    today_kolkata,
+)
+
+
+def _qr_to_base64_png(data: str) -> str:
+    qr = qrcode.QRCode(
+        version=1,
+        error_correction=qrcode.constants.ERROR_CORRECT_M,
+        box_size=10,
+        border=3,
+    )
+    qr.add_data(data)
+    qr.make(fit=True)
+    img = qr.make_image(fill_color="#0f172a", back_color="#ffffff")
+    buffer = io.BytesIO()
+    img.save(buffer, format="PNG")
+    buffer.seek(0)
+    return f"data:image/png;base64,{base64.b64encode(buffer.read()).decode('utf-8')}"
+
+
+def _menu_for_category(session: MealSession, food_category: str) -> str:
+    if food_category == FoodCategory.NON_VEG.value:
+        return session.non_veg_menu or session.veg_menu or "Standard Non-Veg Meal"
+    return session.veg_menu or "Standard Veg Meal"
+
+
+class MealService:
+    @staticmethod
+    def get_student_meals_dashboard(db: Session, student: Student) -> dict:
+        today = today_kolkata()
+        now_dt = now_kolkata()
+        now_t = now_dt.timetz().replace(tzinfo=None)
+        sessions = MealRepository.ensure_sessions_for_date(db, today)
+
+        cards = []
+        for s in sessions:
+            label = MEAL_LABELS.get(s.meal_type, s.meal_type.title())
+            collection = MealRepository.get_collection(db, student.id, s.id)
+            active_token = None if collection else MealRepository.get_active_token(db, student.id, s.id)
+
+            timing_display = f"{format_time_12h(s.start_time)} – {format_time_12h(s.end_time)}"
+            expires_dt = combine_kolkata(today, s.end_time)
+
+            if collection:
+                availability = "RECEIVED"
+                collection_status = "RECEIVED"
+                can_generate = False
+                status_label = "Received"
+                collected_aware = ensure_aware(collection.collected_at)
+                next_text = f"Collected at {format_time_12h(collected_aware.timetz().replace(tzinfo=None))}"
+            elif not s.is_enabled:
+                availability = "DISABLED"
+                collection_status = "DISABLED"
+                can_generate = False
+                status_label = "Disabled"
+                next_text = "Session currently disabled by Admin"
+            elif now_t < s.start_time:
+                availability = "NOT_AVAILABLE"
+                collection_status = "NOT_AVAILABLE"
+                can_generate = False
+                status_label = "Not Available"
+                next_text = f"Next available at {format_time_12h(s.start_time)}"
+            elif s.start_time <= now_t <= s.end_time:
+                availability = "AVAILABLE"
+                collection_status = "ACTIVE_QR" if active_token else "PENDING"
+                can_generate = bool(student.is_active)
+                status_label = "Available"
+                next_text = f"Open until {format_time_12h(s.end_time)}"
+            else:
+                availability = "EXPIRED"
+                collection_status = "EXPIRED"
+                can_generate = False
+                status_label = "Expired"
+                next_text = f"Expired • Next available tomorrow at {format_time_12h(s.start_time)}"
+
+            cards.append(
+                {
+                    "meal_type": s.meal_type,
+                    "meal_label": label,
+                    "session_id": s.id,
+                    "session_date": str(s.session_date),
+                    "start_time": format_time_24h(s.start_time),
+                    "end_time": format_time_24h(s.end_time),
+                    "timing_display": timing_display,
+                    "is_enabled": s.is_enabled,
+                    "veg_menu": s.veg_menu,
+                    "non_veg_menu": s.non_veg_menu,
+                    "assigned_menu": _menu_for_category(s, student.food_category),
+                    "availability": availability,
+                    "collection_status": collection_status,
+                    "can_generate_qr": can_generate,
+                    "status_label": status_label,
+                    "next_available_text": next_text,
+                    "collected_at": ensure_aware(collection.collected_at).isoformat() if collection else None,
+                    "session_expires_at": expires_dt.isoformat(),
+                    "active_token": (
+                        {
+                            "token_id": active_token.id,
+                            "expires_at": ensure_aware(active_token.expires_at).isoformat(),
+                            "generated_at": ensure_aware(active_token.generated_at).isoformat(),
+                        }
+                        if active_token
+                        else None
+                    ),
+                }
+            )
+
+        return {
+            "date": str(today),
+            "server_time_ist": now_dt.isoformat(),
+            "timezone": "Asia/Kolkata",
+            "meals": cards,
+        }
+
+    @staticmethod
+    def generate_meal_qr(
+        db: Session, student: Student, meal_type: str, user_id: int, ip_address: str | None
+    ) -> dict:
+        meal_type = meal_type.upper().strip()
+        if meal_type not in MEAL_ORDER:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={"code": "INVALID_MEAL_TYPE", "message": "Invalid meal type specified."},
+            )
+
+        meal_label = MEAL_LABELS[meal_type]
+        if not student.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={"code": "STUDENT_INACTIVE", "message": "Student account is inactive."},
+            )
+
+        today = today_kolkata()
+        now_dt = now_kolkata()
+        now_t = now_dt.timetz().replace(tzinfo=None)
+        session = MealRepository.get_session(db, today, meal_type)
+
+        if not session or not session.is_enabled:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={"code": "SESSION_DISABLED", "message": f"{meal_label} session is currently disabled."},
+            )
+
+        # Already collected check
+        existing = MealRepository.get_collection(db, student.id, session.id)
+        if existing:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "code": "MEAL_ALREADY_RECEIVED",
+                    "message": f"{meal_label} Already Received. Duplicate Collection Not Allowed.",
+                },
+            )
+
+        # Strict meal window check (no future generation, no expired generation)
+        if now_t < session.start_time:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "code": "SESSION_NOT_STARTED",
+                    "message": f"{meal_label} is not available yet. Next available at {format_time_12h(session.start_time)}.",
+                },
+            )
+        if now_t > session.end_time:
+            raise HTTPException(
+                status_code=status.HTTP_410_GONE,
+                detail={
+                    "code": "SESSION_EXPIRED",
+                    "message": f"{meal_label} timing ended at {format_time_12h(session.end_time)}. QR code has expired.",
+                },
+            )
+
+        expires_at = combine_kolkata(today, session.end_time)
+        token, raw_token = MealRepository.create_token(db, student.id, session.id, expires_at)
+
+        AuditRepository.log(
+            db=db,
+            action="MEAL_QR_GENERATED",
+            user_id=user_id,
+            entity_type="MealToken",
+            entity_id=str(token.id),
+            ip_address=ip_address,
+            metadata={"meal_type": meal_type, "student_id": student.student_id},
+        )
+
+        return {
+            "token_id": token.id,
+            "raw_token": raw_token,
+            "qr_image": _qr_to_base64_png(raw_token),
+            "meal_type": meal_type,
+            "meal_label": meal_label,
+            "food_category": student.food_category,
+            "session_date": str(today),
+            "timing_display": f"{format_time_12h(session.start_time)} – {format_time_12h(session.end_time)}",
+            "expires_at": ensure_aware(token.expires_at).isoformat(),
+            "generated_at": ensure_aware(token.generated_at).isoformat(),
+        }
+
+    @staticmethod
+    def _validate_token_for_serving(
+        db: Session, token: MealToken | None, server: FoodServer, user_id: int, ip_address: str | None, raw_prefix: str = ""
+    ) -> tuple[MealToken, Student, MealSession]:
+        def reject(code: str, http_status: int, message: str, tok: MealToken | None = None):
+            AuditRepository.log_rejected(
+                db=db,
+                reason=code,
+                detail=message,
+                token_id=tok.id if tok else None,
+                student_id=tok.student_id if tok else None,
+                server_id=server.id,
+                meal_type=tok.session.meal_type if tok and tok.session else None,
+                ip_address=ip_address,
+            )
+            AuditRepository.log(
+                db=db,
+                action="QR_SCAN_REJECTED",
+                user_id=user_id,
+                ip_address=ip_address,
+                metadata={"code": code, "prefix": raw_prefix},
+            )
+            raise HTTPException(status_code=http_status, detail={"code": code, "message": message})
+
+        # 2. QR code is authentic
+        if not token:
+            reject("INVALID_TOKEN", status.HTTP_404_NOT_FOUND, "Invalid QR Code. Token does not exist.")
+
+        student = token.student
+        session = token.session
+
+        # 1. Student account is active
+        if not student or not student.is_active or not student.user.is_active:
+            reject("STUDENT_INACTIVE", status.HTTP_403_FORBIDDEN, "Student account is inactive or suspended.", token)
+
+        # 6. Student has not already collected that meal (check USED / collection before expiry so duplicates report clearly)
+        existing_collection = MealRepository.get_collection(db, student.id, session.id)
+        if token.status == TokenStatus.USED.value or existing_collection is not None:
+            reject(
+                "MEAL_ALREADY_RECEIVED",
+                status.HTTP_409_CONFLICT,
+                "Meal Already Received. Duplicate Collection Not Allowed.",
+                token,
+            )
+
+        if token.status == TokenStatus.REVOKED.value:
+            reject(
+                "TOKEN_REVOKED",
+                status.HTTP_400_BAD_REQUEST,
+                "This QR code was replaced by a newer QR code. Please scan the latest QR.",
+                token,
+            )
+
+        today = today_kolkata()
+        now_dt = now_kolkata()
+        now_t = now_dt.timetz().replace(tzinfo=None)
+
+        # 4. QR code is valid for current date & 5b. not expired
+        if (
+            session.session_date != today
+            or token.status == TokenStatus.EXPIRED.value
+            or ensure_aware(token.expires_at) < now_dt
+            or now_t > session.end_time
+        ):
+            if token.status == TokenStatus.ACTIVE.value:
+                token.status = TokenStatus.EXPIRED.value
+                db.commit()
+            reject(
+                "QR_EXPIRED",
+                status.HTTP_410_GONE,
+                "QR Code Expired. Please Use The QR Code During The Correct Meal Timing.",
+                token,
+            )
+
+        # 3 & 5. QR code belongs to the correct active meal session right now
+        if not session.is_enabled or not (session.start_time <= now_t <= session.end_time):
+            reject(
+                "INVALID_MEAL_SESSION",
+                status.HTTP_400_BAD_REQUEST,
+                "Invalid Meal Token. This QR Code Is Not Valid For The Current Meal.",
+                token,
+            )
+
+        # 7. Student is eligible for selected food category
+        if student.food_category not in (FoodCategory.VEG.value, FoodCategory.NON_VEG.value):
+            reject("INVALID_FOOD_CATEGORY", status.HTTP_400_BAD_REQUEST, "Student food category is not configured.", token)
+
+        return token, student, session
+
+    @staticmethod
+    def verify_qr(
+        db: Session, raw_token: str, server: FoodServer, user_id: int, ip_address: str | None
+    ) -> dict:
+        clean = raw_token.strip()
+        token_hash = hashlib.sha256(clean.encode("utf-8")).hexdigest()
+        token = MealRepository.get_token_by_hash(db, token_hash)
+
+        token, student, session = MealService._validate_token_for_serving(
+            db, token, server, user_id, ip_address, raw_prefix=clean[:12]
+        )
+
+        meal_label = MEAL_LABELS.get(session.meal_type, session.meal_type.title())
+        AuditRepository.log(
+            db=db,
+            action="QR_VERIFIED",
+            user_id=user_id,
+            entity_type="MealToken",
+            entity_id=str(token.id),
+            ip_address=ip_address,
+            metadata={"student_id": student.student_id, "meal_type": session.meal_type},
+        )
+
+        return {
+            "token_id": token.id,
+            "student_id": student.student_id,
+            "student_name": student.name,
+            "department": student.department,
+            "hostel_name": student.hostel_name,
+            "food_category": student.food_category,
+            "meal_type": session.meal_type,
+            "meal_label": meal_label,
+            "timing_display": f"{format_time_12h(session.start_time)} – {format_time_12h(session.end_time)}",
+            "menu_item": _menu_for_category(session, student.food_category),
+            "session_date": str(session.session_date),
+            "token_status": token.status,
+        }
+
+    @staticmethod
+    def approve_qr(
+        db: Session, token_id: int, server: FoodServer, user_id: int, ip_address: str | None
+    ) -> dict:
+        token = MealRepository.get_token_by_id(db, token_id)
+        token, student, session = MealService._validate_token_for_serving(
+            db, token, server, user_id, ip_address, raw_prefix=f"id:{token_id}"
+        )
+
+        meal_label = MEAL_LABELS.get(session.meal_type, session.meal_type.title())
+        now_dt = now_kolkata()
+
+        try:
+            # Atomic conditional state transition to prevent race conditions
+            res = db.execute(
+                update(MealToken)
+                .where(MealToken.id == token.id, MealToken.status == TokenStatus.ACTIVE.value)
+                .values(
+                    status=TokenStatus.USED.value,
+                    used_at=now_dt,
+                    used_by_server_id=server.id,
+                )
+            )
+            if res.rowcount != 1:
+                db.rollback()
+                raise IntegrityError("Concurrent token usage", params=None, orig=Exception("Already used"))
+
+            collection = MealCollection(
+                student_id=student.id,
+                meal_session_id=session.id,
+                meal_type=session.meal_type,
+                food_category=student.food_category,
+                token_id=token.id,
+                server_id=server.id,
+                collected_at=now_dt,
+            )
+            db.add(collection)
+            db.commit()
+            db.refresh(collection)
+        except IntegrityError:
+            db.rollback()
+            AuditRepository.log_rejected(
+                db=db,
+                reason="MEAL_ALREADY_RECEIVED",
+                detail="Concurrent or duplicate meal redemption blocked by DB constraint.",
+                token_id=token.id,
+                student_id=student.id,
+                server_id=server.id,
+                meal_type=session.meal_type,
+                ip_address=ip_address,
+            )
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "code": "MEAL_ALREADY_RECEIVED",
+                    "message": "Meal Already Received. Duplicate Collection Not Allowed.",
+                },
+            )
+
+        AuditRepository.log(
+            db=db,
+            action="MEAL_APPROVED",
+            user_id=user_id,
+            entity_type="MealCollection",
+            entity_id=str(collection.id),
+            ip_address=ip_address,
+            metadata={
+                "student_id": student.student_id,
+                "meal_type": session.meal_type,
+                "food_category": student.food_category,
+                "server_code": server.server_code,
+            },
+        )
+
+        return {
+            "collection_id": collection.id,
+            "student_id": student.student_id,
+            "student_name": student.name,
+            "department": student.department,
+            "hostel_name": student.hostel_name,
+            "food_category": student.food_category,
+            "meal_type": session.meal_type,
+            "meal_label": meal_label,
+            "menu_item": _menu_for_category(session, student.food_category),
+            "collected_at": ensure_aware(collection.collected_at).isoformat(),
+            "server_name": server.name,
+            "message": f"{meal_label} Received Successfully",
+        }

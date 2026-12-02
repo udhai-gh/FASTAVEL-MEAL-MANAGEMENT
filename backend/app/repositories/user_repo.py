@@ -1,7 +1,9 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+
+from app.models.server import FoodServer
+from app.models.student import Student
 from app.models.user import User
-from app.utils.time_utils import now_kolkata
 
 
 class UserRepository:
@@ -14,7 +16,9 @@ class UserRepository:
         return db.scalar(select(User).where(User.username == username))
 
     @staticmethod
-    def update_last_login(db: Session, user: User) -> None:
-        user.last_login_at = now_kolkata()
-        db.add(user)
-        db.commit()
+    def get_student_by_user_id(db: Session, user_id: int) -> Student | None:
+        return db.scalar(select(Student).where(Student.user_id == user_id))
+
+    @staticmethod
+    def get_server_by_user_id(db: Session, user_id: int) -> FoodServer | None:
+        return db.scalar(select(FoodServer).where(FoodServer.user_id == user_id))

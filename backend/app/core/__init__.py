@@ -1,1 +1,1 @@
-"""Core module for configuration, database, and security."""
+"""Core configuration, database, and security modules."""

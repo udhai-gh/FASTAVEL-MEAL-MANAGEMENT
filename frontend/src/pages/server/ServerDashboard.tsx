@@ -1,96 +1,225 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { serverService } from '../../services';
-import { CheckCircle2, Clock, Scan, Users } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../../contexts/AuthContext';
+import { serverService } from '../../services';
+import { FoodCategoryBadge } from '../../components/FoodCategoryBadge';
+import { MealIcon, mealThemes } from '../../components/MealIcon';
+import {
+  CheckCircle2,
+  Clock,
+  Flame,
+  ScanLine,
+  Users,
+  Utensils,
+} from 'lucide-react';
+import type { ServerDashboardData } from '../../types';
 
 const ServerDashboard: React.FC = () => {
-  const { user } = useAuth();
-  const { data: dashData, isLoading } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: ['server-dashboard'],
-    queryFn: () => serverService.getDashboard().then((r) => r.data.data),
-    refetchInterval: 30000,
-  });
-  const { data: recentData } = useQuery({
-    queryKey: ['server-recent'],
-    queryFn: () => serverService.getRecentServings().then((r) => r.data.data as Array<Record<string, string>>),
-    refetchInterval: 15000,
+    queryFn: () => serverService.getDashboard().then((r) => r.data.data as ServerDashboardData),
+    refetchInterval: 8000,
   });
 
-  const dash = dashData as Record<string, unknown> | undefined;
-  const session = dash?.session as Record<string, string> | null | undefined;
+  if (isLoading || !data) {
+    return (
+      <div className="space-y-4">
+        <div className="h-36 rounded-3xl bg-white border border-slate-200 animate-pulse" />
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+          {[1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className="h-28 rounded-2xl bg-white border border-slate-200 animate-pulse" />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  const curr = data.current_session;
+  const theme = curr ? mealThemes[curr.meal_type] : null;
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Server Dashboard</h1>
-        <p className="text-slate-500 mt-1">Welcome, {user?.name}</p>
-      </div>
-
-      {/* Today Session */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-        <div className="flex items-center gap-2 mb-3">
-          <Clock className="w-4 h-4 text-slate-400" />
-          <span className="font-semibold text-slate-700 text-sm">Today's Session</span>
-        </div>
-        {isLoading ? (
-          <div className="animate-pulse h-8 bg-slate-100 rounded w-1/2" />
-        ) : session ? (
-          <div>
-            <p className="text-slate-700">
-              <span className="font-bold">{session.meal_type}</span> — {session.session_date}
-            </p>
-            <p className="text-slate-500 text-sm">{session.start_time} – {session.end_time}</p>
+      {/* Live Session Hero Card */}
+      <div
+        className={`rounded-3xl p-6 text-white shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-5 ${
+          curr && theme
+            ? `bg-gradient-to-br ${theme.gradient}`
+            : 'bg-gradient-to-br from-slate-800 to-slate-900'
+        }`}
+      >
+        <div className="space-y-2">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur text-xs font-bold">
+            <span className={`w-2 h-2 rounded-full ${curr ? 'bg-emerald-300 animate-pulse' : 'bg-amber-300'}`} />
+            {curr ? 'ACTIVE MEAL SESSION' : 'NO ACTIVE SESSION RIGHT NOW'}
           </div>
-        ) : (
-          <p className="text-slate-500 text-sm">No active dinner session today</p>
-        )}
-      </div>
-
-      {/* Stats */}
-      <div className="grid grid-cols-2 gap-4">
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 text-center">
-          <p className="text-3xl font-bold text-green-600">{String(dash?.total_served_today ?? '—')}</p>
-          <p className="text-slate-500 text-sm mt-1 flex items-center justify-center gap-1">
-            <CheckCircle2 className="w-3.5 h-3.5" /> Served Today
-          </p>
+          <div className="flex items-center gap-3">
+            {curr && <MealIcon mealType={curr.meal_type} className="w-8 h-8 text-white" />}
+            <div>
+              <h1 className="text-2xl sm:text-3xl font-extrabold">
+                {curr ? curr.meal_label : 'Counter Standby'}
+              </h1>
+              <p className="text-sm text-white/85 flex items-center gap-1.5 mt-0.5">
+                <Clock className="w-4 h-4" />
+                {curr
+                  ? curr.timing_display
+                  : data.next_session
+                  ? `Next: ${data.next_session.meal_label} (${data.next_session.timing_display})`
+                  : 'All meal sessions for today have concluded'}
+              </p>
+            </div>
+          </div>
         </div>
+
         <Link
           to="/server/scanner"
-          className="bg-blue-600 hover:bg-blue-700 rounded-2xl p-5 text-center flex flex-col items-center justify-center gap-2 transition-colors"
+          className="inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-2xl bg-white text-slate-900 font-extrabold text-sm shadow-lg hover:bg-slate-50 active:scale-[0.99] transition-all flex-shrink-0"
         >
-          <Scan className="w-7 h-7 text-white" />
-          <span className="text-white font-semibold text-sm">Open Scanner</span>
+          <ScanLine className="w-5 h-5 text-blue-600" />
+          Launch QR Scanner
         </Link>
       </div>
 
-      {/* Recent Servings */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm">
-        <div className="p-5 border-b border-slate-100 flex items-center gap-2">
-          <Users className="w-4 h-4 text-slate-400" />
-          <span className="font-semibold text-slate-700 text-sm">Recent Servings</span>
+      {/* Live Counter KPI Grid */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+        <MetricCard
+          label="Eligible Students"
+          value={data.total_eligible_students}
+          sub={`${data.eligible_veg_students} Veg • ${data.eligible_non_veg_students} Non-Veg`}
+          icon={<Users className="w-4 h-4 text-slate-600" />}
+          accent="bg-slate-100"
+        />
+        <MetricCard
+          label="Meals Distributed"
+          value={data.total_meals_distributed}
+          sub={curr ? curr.meal_label : 'Standby'}
+          icon={<CheckCircle2 className="w-4 h-4 text-emerald-600" />}
+          accent="bg-emerald-50"
+        />
+        <MetricCard
+          label="Remaining Meals"
+          value={data.remaining_meals}
+          sub="Expected in current slot"
+          icon={<Utensils className="w-4 h-4 text-amber-600" />}
+          accent="bg-amber-50"
+        />
+        <MetricCard
+          label="Veg Meals Served"
+          value={data.veg_meal_count}
+          sub={`of ${data.eligible_veg_students} Veg students`}
+          icon={<span className="w-3 h-3 rounded-full bg-emerald-600" />}
+          accent="bg-emerald-50"
+        />
+        <MetricCard
+          label="Non-Veg Meals Served"
+          value={data.non_veg_meal_count}
+          sub={`of ${data.eligible_non_veg_students} Non-Veg`}
+          icon={<Flame className="w-4 h-4 text-rose-600" />}
+          accent="bg-rose-50"
+        />
+      </div>
+
+      {/* Current Session Menu Split */}
+      {curr && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="bg-white rounded-2xl border border-emerald-200/80 p-4 shadow-sm">
+            <div className="flex items-center justify-between mb-2">
+              <FoodCategoryBadge category="VEG" size="sm" />
+              <span className="text-xs font-bold text-slate-500">{data.veg_meal_count} served</span>
+            </div>
+            <p className="text-sm font-medium text-slate-700">{curr.veg_menu || 'Standard Veg Menu'}</p>
+          </div>
+          <div className="bg-white rounded-2xl border border-rose-200/80 p-4 shadow-sm">
+            <div className="flex items-center justify-between mb-2">
+              <FoodCategoryBadge category="NON_VEG" size="sm" />
+              <span className="text-xs font-bold text-slate-500">{data.non_veg_meal_count} served</span>
+            </div>
+            <p className="text-sm font-medium text-slate-700">{curr.non_veg_menu || 'Standard Non-Veg Menu'}</p>
+          </div>
         </div>
-        {!recentData || recentData.length === 0 ? (
-          <div className="p-8 text-center text-slate-400 text-sm">No servings yet today</div>
-        ) : (
-          <div className="divide-y divide-slate-100">
-            {recentData.slice(0, 10).map((s) => (
-              <div key={s.serving_id} className="px-5 py-3 flex items-center justify-between">
-                <div>
-                  <p className="font-medium text-slate-800 text-sm">{s.student_name}</p>
-                  <p className="text-slate-500 text-xs">{s.student_id} · {s.hostel}</p>
+      )}
+
+      {/* Today's 4-Meal Breakdown + Recent Scans */}
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+        <div className="lg:col-span-2 bg-white rounded-3xl border border-slate-200/80 shadow-sm p-5 space-y-3">
+          <h2 className="text-sm font-extrabold text-slate-900">Today’s Meal Slots</h2>
+          <div className="space-y-2.5">
+            {data.today_breakdown.map((b) => (
+              <div
+                key={b.meal_type}
+                className={`p-3.5 rounded-2xl border flex items-center justify-between ${
+                  b.is_active_now ? 'bg-blue-50/70 border-blue-200' : 'bg-slate-50/70 border-slate-100'
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <div className={`w-9 h-9 rounded-xl ${mealThemes[b.meal_type].softBg} ${mealThemes[b.meal_type].iconColor} flex items-center justify-center`}>
+                    <MealIcon mealType={b.meal_type} className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-bold text-slate-900">{b.meal_label}</p>
+                    <p className="text-[11px] text-slate-500">{b.timing_display}</p>
+                  </div>
                 </div>
-                <span className="text-xs text-slate-400">
-                  {new Date(s.served_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
-                </span>
+                <div className="text-right">
+                  <p className="text-sm font-extrabold text-slate-900">{b.distributed}</p>
+                  <p className="text-[10px] font-semibold text-slate-500">
+                    {b.veg_count}V / {b.non_veg_count}NV
+                  </p>
+                </div>
               </div>
             ))}
           </div>
-        )}
+        </div>
+
+        <div className="lg:col-span-3 bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
+          <div className="p-5 border-b border-slate-100 flex items-center justify-between">
+            <h2 className="text-sm font-extrabold text-slate-900">Live Collection Feed</h2>
+            <span className="text-xs font-semibold text-slate-400">Auto-updating</span>
+          </div>
+          {data.recent_collections.length === 0 ? (
+            <div className="p-10 text-center text-sm text-slate-400">No meals scanned yet today.</div>
+          ) : (
+            <div className="divide-y divide-slate-100 max-h-96 overflow-y-auto">
+              {data.recent_collections.map((c) => (
+                <div key={c.collection_id} className="px-5 py-3.5 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <p className="text-sm font-bold text-slate-900 truncate">{c.student_name}</p>
+                      <FoodCategoryBadge category={c.food_category} size="sm" />
+                    </div>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      <span className="font-mono font-semibold">{c.student_id}</span> • {c.meal_label} • {c.hostel_name}
+                    </p>
+                  </div>
+                  <span className="text-xs font-mono font-semibold text-slate-400 flex-shrink-0">
+                    {new Date(c.collected_at).toLocaleTimeString('en-IN', {
+                      timeZone: 'Asia/Kolkata',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
 };
+
+const MetricCard: React.FC<{
+  label: string;
+  value: number;
+  sub: string;
+  icon: React.ReactNode;
+  accent: string;
+}> = ({ label, value, sub, icon, accent }) => (
+  <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
+    <div className={`w-8 h-8 rounded-xl ${accent} flex items-center justify-center mb-2.5`}>{icon}</div>
+    <p className="text-2xl font-extrabold text-slate-900">{value}</p>
+    <p className="text-xs font-bold text-slate-700 mt-0.5">{label}</p>
+    <p className="text-[11px] text-slate-400 mt-0.5 truncate">{sub}</p>
+  </div>
+);
 
 export default ServerDashboard;
