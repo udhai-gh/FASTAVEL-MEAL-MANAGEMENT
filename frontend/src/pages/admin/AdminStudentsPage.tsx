@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminService } from '../../services';
 import { FoodCategoryBadge } from '../../components/FoodCategoryBadge';
-import { Edit2, Plus, Search, ToggleLeft, ToggleRight, X } from 'lucide-react';
+import { AlertTriangle, Edit2, Plus, Search, ToggleLeft, ToggleRight, Trash2, X } from 'lucide-react';
 import type { AdminStudent, FoodCategory } from '../../types';
 
 const AdminStudentsPage: React.FC = () => {
@@ -11,6 +11,8 @@ const AdminStudentsPage: React.FC = () => {
   const [catFilter, setCatFilter] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<AdminStudent | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<AdminStudent | null>(null);
+  const [deleteError, setDeleteError] = useState('');
 
   const [form, setForm] = useState({
     student_id: '',
@@ -62,6 +64,22 @@ const AdminStudentsPage: React.FC = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-students'] });
       queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] });
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: number) => adminService.deleteStudent(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin-students'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-collections'] });
+      queryClient.invalidateQueries({ queryKey: ['server-dashboard'] });
+      setDeleteTarget(null);
+      setDeleteError('');
+    },
+    onError: (err: unknown) => {
+      const e = err as { response?: { data?: { error?: { message?: string } } } };
+      setDeleteError(e?.response?.data?.error?.message || 'Failed to delete student.');
     },
   });
 
@@ -189,6 +207,16 @@ const AdminStudentsPage: React.FC = () => {
                         ) : (
                           <ToggleLeft className="w-6 h-6 text-slate-400" />
                         )}
+                      </button>
+                      <button
+                        onClick={() => {
+                          setDeleteError('');
+                          setDeleteTarget(s);
+                        }}
+                        className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 transition-colors"
+                        title="Delete Student"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </td>
                   </tr>
@@ -321,6 +349,49 @@ const AdminStudentsPage: React.FC = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl p-6 space-y-4 animate-pop-in">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center flex-shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="flex-1">
+                <h2 className="text-lg font-extrabold text-slate-900">Delete Student Permanently?</h2>
+                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                  Are you sure you want to delete{' '}
+                  <span className="font-bold text-slate-900">{deleteTarget.name}</span> (
+                  <span className="font-mono font-bold text-slate-900">{deleteTarget.student_id}</span>)?
+                  This will permanently remove their account, QR tokens, and meal records.
+                </p>
+              </div>
+            </div>
+
+            {deleteError && <p className="text-xs font-semibold text-rose-600">{deleteError}</p>}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                disabled={deleteMutation.isPending}
+                className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => deleteMutation.mutate(deleteTarget.id)}
+                disabled={deleteMutation.isPending}
+                className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold disabled:opacity-60"
+              >
+                {deleteMutation.isPending ? 'Deleting...' : 'Delete Permanently'}
+              </button>
+            </div>
           </div>
         </div>
       )}

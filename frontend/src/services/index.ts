@@ -33,6 +33,7 @@ export const adminService = {
   createStudent: (payload: Record<string, unknown>) => api.post('/admin/students', payload),
   updateStudent: (id: number, payload: Record<string, unknown>) => api.put(`/admin/students/${id}`, payload),
   toggleStudentStatus: (id: number) => api.patch(`/admin/students/${id}/status`),
+  deleteStudent: (id: number) => api.delete(`/admin/students/${id}`),
   listServers: () => api.get('/admin/servers'),
   createServer: (payload: Record<string, unknown>) => api.post('/admin/servers', payload),
   updateServer: (id: number, payload: Record<string, unknown>) => api.put(`/admin/servers/${id}`, payload),
