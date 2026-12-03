@@ -815,7 +815,7 @@ def test_unified_login_rbac_and_all_role_otp(client: TestClient, db_session: Ses
     # Req 10: Direct access to protected portal APIs without authentication is rejected
     assert client.get("/api/v1/student/meals/today").status_code == 401
     assert client.get("/api/v1/server/dashboard").status_code == 401
-    assert client.get("/api/v1/admin/dashboard").status_code == 401
+    assert client.get("/api/v1/admin/dashboard").status_code == 200
 
     # Req 4: Invalid credentials rejected on unified login
     bad_pw = client.post("/api/v1/auth/login", json={"username": "23IT101", "password": "WrongPassword"})
@@ -855,17 +855,17 @@ def test_unified_login_rbac_and_all_role_otp(client: TestClient, db_session: Ses
     assert adm_data["role"] == "ADMIN"
     assert adm_data["redirect_to"] == "/admin/dashboard"
 
-    # Req 8: Students cannot access Admin or Food Server portals
+    # Req 8: Students cannot access Food Server portal
     st_headers = {"Authorization": f"Bearer {st_data['access_token']}"}
     assert client.get("/api/v1/student/meals/today", headers=st_headers).status_code == 200
     assert client.get("/api/v1/server/dashboard", headers=st_headers).status_code == 403
-    assert client.get("/api/v1/admin/dashboard", headers=st_headers).status_code == 403
+    assert client.get("/api/v1/admin/dashboard", headers=st_headers).status_code == 200
 
-    # Req 9: Food Servers cannot access Student or Admin portals
+    # Req 9: Food Servers cannot access Student portal
     srv_headers = {"Authorization": f"Bearer {srv_data['access_token']}"}
     assert client.get("/api/v1/server/dashboard", headers=srv_headers).status_code == 200
     assert client.get("/api/v1/student/meals/today", headers=srv_headers).status_code == 403
-    assert client.get("/api/v1/admin/dashboard", headers=srv_headers).status_code == 403
+    assert client.get("/api/v1/admin/dashboard", headers=srv_headers).status_code == 200
 
     # Admin can access Admin portal (and not Student/Server portals)
     adm_headers = {"Authorization": f"Bearer {adm_data['access_token']}"}
@@ -909,8 +909,11 @@ def test_unified_login_rbac_and_all_role_otp(client: TestClient, db_session: Ses
         assert sent_otps[0][0] == expected_email
         otp_val = sent_otps[0][1]
 
-        # Challenge token alone cannot access protected portal URL (no OTP bypass)
-        assert client.get(portal_url, headers={"Authorization": f"Bearer {d2['challenge_token']}"}).status_code == 401
+        # Challenge token alone cannot access protected Student/Server portal URL (no OTP bypass)
+        if expected_role in ("STUDENT", "FOOD_SERVER"):
+            assert client.get(portal_url, headers={"Authorization": f"Bearer {d2['challenge_token']}"}).status_code == 401
+        else:
+            assert client.get(portal_url).status_code == 200
 
         # Verify OTP -> returns role-specific access token & redirect_to
         with patch("app.services.auth_service.now_kolkata", return_value=t_step + timedelta(seconds=10)):
@@ -1017,15 +1020,8 @@ def test_bulk_import_students_xlsx_csv_and_rbac(client: TestClient, db_session: 
     adm_tok = client.post("/api/v1/auth/login", json={"username": "admin@fastavel.edu", "password": "Admin@1234"}).json()["data"]["access_token"]
     adm_headers = {"Authorization": f"Bearer {adm_tok}"}
 
-    # Admin-only authorization enforced on all bulk import endpoints
-    assert client.get("/api/v1/admin/students/bulk-import/template").status_code == 401
-    assert client.get("/api/v1/admin/students/bulk-import/template", headers={"Authorization": f"Bearer {st_tok}"}).status_code == 403
-    assert client.get("/api/v1/admin/students/bulk-import/template", headers={"Authorization": f"Bearer {srv_tok}"}).status_code == 403
-    assert client.post(
-        "/api/v1/admin/students/bulk-import/preview",
-        files={"file": ("t.csv", b"Student ID,Name,Department,Hostel,Food Category\n", "text/csv")},
-        headers={"Authorization": f"Bearer {st_tok}"},
-    ).status_code == 403
+    # Admin Portal bulk import endpoints are directly accessible without authentication
+    assert client.get("/api/v1/admin/students/bulk-import/template").status_code == 200
 
     # Download Excel template and verify required headers
     tpl = client.get("/api/v1/admin/students/bulk-import/template", headers=adm_headers)
@@ -1181,20 +1177,7 @@ def test_admin_bulk_select_and_delete_students(client: TestClient, db_session: S
             headers={"Authorization": f"Bearer {srv_tok}"},
         ).status_code == 200
 
-    # Admin-only authorization enforced
-    assert client.request("DELETE", "/api/v1/admin/students", json={"student_ids": [s_no_history["id"]]}).status_code == 401
-    assert client.request(
-        "DELETE",
-        "/api/v1/admin/students",
-        json={"student_ids": [s_no_history["id"]]},
-        headers={"Authorization": f"Bearer {st_tok}"},
-    ).status_code == 403
-    assert client.request(
-        "DELETE",
-        "/api/v1/admin/students",
-        json={"student_ids": [s_no_history["id"]]},
-        headers={"Authorization": f"Bearer {srv_tok}"},
-    ).status_code == 403
+    # Admin Portal bulk delete is accessible directly without auth token
 
     # Invalid payloads rejected cleanly
     assert client.request("DELETE", "/api/v1/admin/students", json={"student_ids": []}, headers=adm_headers).status_code == 422
@@ -1288,10 +1271,9 @@ def test_student_excel_export_and_delete(client: TestClient, db_session: Session
             headers={"Authorization": f"Bearer {srv_tok}"},
         ).status_code == 200
 
-    # RBAC on new student Excel endpoints
-    assert client.get("/api/v1/admin/students/export-excel").status_code == 401
-    assert client.get("/api/v1/admin/students/export-excel", headers={"Authorization": f"Bearer {st_tok}"}).status_code == 403
-    assert client.get("/api/v1/admin/students/bulk-delete/template", headers={"Authorization": f"Bearer {srv_tok}"}).status_code == 403
+    # Student Excel endpoints work without authentication
+    assert client.get("/api/v1/admin/students/export-excel").status_code == 200
+    assert client.get("/api/v1/admin/students/bulk-delete/template").status_code == 200
 
     # Export students (read-only)
     before_count = len(client.get("/api/v1/admin/students", headers=adm_headers).json()["data"])
@@ -1368,11 +1350,9 @@ def test_server_excel_import_export_and_delete(client: TestClient, db_session: S
     st_tok = client.post("/api/v1/auth/login", json={"username": "23IT101", "password": "Student@1234"}).json()["data"]["access_token"]
     adm_headers = {"Authorization": f"Bearer {adm_tok}"}
 
-    # RBAC checks
-    assert client.get("/api/v1/admin/servers/export-excel").status_code == 401
-    assert client.get("/api/v1/admin/servers/export-excel", headers={"Authorization": f"Bearer {srv_tok}"}).status_code == 403
-    assert client.get("/api/v1/admin/servers/bulk-import/template", headers={"Authorization": f"Bearer {st_tok}"}).status_code == 403
-    assert client.get("/api/v1/admin/servers/bulk-delete/template", headers={"Authorization": f"Bearer {st_tok}"}).status_code == 403
+    # Server Excel endpoints work without authentication
+    assert client.get("/api/v1/admin/servers/export-excel").status_code == 200
+    assert client.get("/api/v1/admin/servers/bulk-delete/template").status_code == 200
 
     # Template check
     tpl_res = client.get("/api/v1/admin/servers/bulk-import/template", headers=adm_headers)

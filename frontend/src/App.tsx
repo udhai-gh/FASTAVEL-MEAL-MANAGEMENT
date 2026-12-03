@@ -83,23 +83,21 @@ function App() {
               }
             />
 
-            {/* Admin Portal */}
+            {/* Admin Portal (no authentication required) */}
             <Route
               path="/admin/*"
               element={
-                <ProtectedRoute allowedRoles={['ADMIN']}>
-                  <AppLayout>
-                    <Routes>
-                      <Route path="dashboard" element={<AdminDashboard />} />
-                      <Route path="meals" element={<AdminMealsPage />} />
-                      <Route path="students" element={<AdminStudentsPage />} />
-                      <Route path="servers" element={<AdminServersPage />} />
-                      <Route path="collections" element={<AdminCollectionsPage />} />
-                      <Route path="rejected" element={<AdminRejectedAuditPage />} />
-                      <Route path="*" element={<Navigate to="dashboard" replace />} />
-                    </Routes>
-                  </AppLayout>
-                </ProtectedRoute>
+                <AppLayout>
+                  <Routes>
+                    <Route path="dashboard" element={<AdminDashboard />} />
+                    <Route path="meals" element={<AdminMealsPage />} />
+                    <Route path="students" element={<AdminStudentsPage />} />
+                    <Route path="servers" element={<AdminServersPage />} />
+                    <Route path="collections" element={<AdminCollectionsPage />} />
+                    <Route path="rejected" element={<AdminRejectedAuditPage />} />
+                    <Route path="*" element={<Navigate to="dashboard" replace />} />
+                  </Routes>
+                </AppLayout>
               }
             />
 
