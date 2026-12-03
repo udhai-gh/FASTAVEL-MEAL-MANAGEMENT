@@ -76,17 +76,44 @@ def _validate_active_user(db: Session, user: User | None) -> str:
 
 
 def _issue_tokens(user: User, display_name: str, extra: dict | None = None) -> dict:
-    data = {
+    data: dict = {
         "otp_required": False,
         "access_token": create_access_token(user.id, user.role, user.username),
         "refresh_token": create_refresh_token(user.id, user.role, user.username),
         "token_type": "bearer",
+        "user_id": user.id,
         "role": user.role,
         "username": user.username,
+        "email": user.email,
         "name": display_name,
+        "account_status": user.account_status,
+        "first_login_completed": user.first_login_completed,
+        "is_active": user.is_active,
         "redirect_to": _redirect_for_role(user.role),
         "expires_in_minutes": settings.ACCESS_TOKEN_EXPIRE_MINUTES,
     }
+    if user.role == UserRole.STUDENT.value and user.student:
+        st = user.student
+        data.update(
+            {
+                "student_id": st.student_id,
+                "email": st.email,
+                "department": st.department,
+                "hostel_name": st.hostel_name,
+                "food_category": st.food_category,
+                "first_login_completed": st.first_login_completed,
+                "account_status": st.account_status,
+            }
+        )
+    elif user.role == UserRole.FOOD_SERVER.value and user.food_server:
+        srv = user.food_server
+        data.update(
+            {
+                "server_code": srv.server_code,
+                "email": srv.email,
+                "counter_name": srv.counter_name,
+            }
+        )
     if extra:
         data.update(extra)
     return data
@@ -377,9 +404,12 @@ class AuthService:
         password_valid = False
         if user:
             if user.role == UserRole.STUDENT.value and user.student and user.student.password_hash:
-                password_valid = verify_password(password, user.student.password_hash) or verify_password(
-                    password, user.password_hash
-                )
+                if user.student.password_hash == user.password_hash:
+                    password_valid = verify_password(password, user.password_hash)
+                else:
+                    password_valid = verify_password(password, user.student.password_hash) or verify_password(
+                        password, user.password_hash
+                    )
             else:
                 password_valid = verify_password(password, user.password_hash)
 

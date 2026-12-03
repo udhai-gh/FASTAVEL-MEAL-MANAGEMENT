@@ -187,7 +187,6 @@ const LoginPage: React.FC = () => {
   const { user, login } = useAuth();
   const navigate = useNavigate();
   const stageRef = useRef<HTMLDivElement | null>(null);
-  const redirectTimerRef = useRef<number | null>(null);
 
   const [showPass, setShowPass] = useState(false);
   const [showNewPass, setShowNewPass] = useState(false);
@@ -220,14 +219,6 @@ const LoginPage: React.FC = () => {
   });
 
   const hasOtpChallenge = otpChallenge !== null;
-
-  useEffect(() => {
-    return () => {
-      if (redirectTimerRef.current) {
-        window.clearTimeout(redirectTimerRef.current);
-      }
-    };
-  }, []);
 
   // Live 1s countdown for OTP expiry (5 min) and resend cooldown (60s)
   useEffect(() => {
@@ -271,9 +262,7 @@ const LoginPage: React.FC = () => {
     setAuthSuccess(true);
     await login(tokens);
     const target = tokens.redirect_to || ROLE_PORTAL_REDIRECTS[tokens.role] || '/';
-    redirectTimerRef.current = window.setTimeout(() => {
-      navigate(target, { replace: true });
-    }, 450);
+    navigate(target, { replace: true });
   };
 
   const onLoginSubmit = async (data: LoginForm) => {
