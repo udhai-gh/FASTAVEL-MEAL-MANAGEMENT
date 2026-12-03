@@ -62,6 +62,11 @@ def get_current_student(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "PROFILE_NOT_FOUND", "message": "Student profile not found."},
         )
+    if not student.is_active or student.account_status != "ACTIVE":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"code": "STUDENT_INACTIVE", "message": "Student account is inactive."},
+        )
     return student
 
 

@@ -1,17 +1,17 @@
 import concurrent.futures
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
 import pytz
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.database import Base, get_db
 from app.core.security import hash_password
 from app.main import app
-from app.models import FoodCategory, FoodServer, Student, User, UserRole
+from app.models import FoodCategory, FoodServer, OTPVerification, Student, User, UserRole
 from app.repositories.meal_repo import MealRepository
 
 IST = pytz.timezone("Asia/Kolkata")
@@ -40,16 +40,21 @@ def _seed_entities(db: Session) -> dict:
     db.add_all([srv1, srv2])
 
     # Student (NON_VEG)
-    u_st = User(username="23IT101", password_hash=hash_password("Student@1234"), role=UserRole.STUDENT.value, is_active=True)
+    st_pw_hash = hash_password("Student@1234")
+    u_st = User(username="23IT101", password_hash=st_pw_hash, role=UserRole.STUDENT.value, is_active=True)
     db.add(u_st)
     db.flush()
     st = Student(
         user_id=u_st.id,
         student_id="23IT101",
+        email="23it101@fastavel.edu",
         name="Udhaya Kumar",
         department="Information Technology",
         hostel_name="Emerald Hostel",
         food_category=FoodCategory.NON_VEG.value,
+        password_hash=st_pw_hash,
+        first_login_completed=False,
+        account_status="ACTIVE",
         is_active=True,
     )
     db.add(st)
@@ -253,6 +258,7 @@ def test_admin_crud_meal_config_and_concurrent_redemption(client: TestClient, db
         "/api/v1/admin/students",
         json={
             "student_id": "24CS999",
+            "email": "24cs999@fastavel.edu",
             "name": "Test Student",
             "department": "CSE",
             "hostel_name": "Ruby Hostel",
@@ -348,17 +354,22 @@ def test_student_wise_independent_collection_statuses(client: TestClient, db_ses
         ("23IT102", "Student 102", FoodCategory.VEG.value),
         ("23IT103", "Student 103", FoodCategory.NON_VEG.value),
     ]:
-        u = User(username=sid, password_hash=hash_password("Student@1234"), role=UserRole.STUDENT.value, is_active=True)
+        pw_hash = hash_password("Student@1234")
+        u = User(username=sid, password_hash=pw_hash, role=UserRole.STUDENT.value, is_active=True)
         db_session.add(u)
         db_session.flush()
         db_session.add(
             Student(
                 user_id=u.id,
                 student_id=sid,
+                email=f"{sid.lower()}@fastavel.edu",
                 name=name,
                 department="IT",
                 hostel_name="Emerald Hostel",
                 food_category=cat,
+                password_hash=pw_hash,
+                first_login_completed=False,
+                account_status="ACTIVE",
                 is_active=True,
             )
         )
@@ -513,3 +524,233 @@ def test_admin_delete_server_and_rejected_report_with_student_id_and_time(client
     assert client.post("/api/v1/auth/server/login", json={"username": "server01", "password": "Server@1234"}).status_code == 401
     hist = client.get("/api/v1/student/meals/history", headers={"Authorization": f"Bearer {st_tok}"}).json()["data"]
     assert len(hist) == 1
+
+
+def test_student_first_login_and_second_login_otp_flow(client: TestClient, db_session: Session):
+    _seed_entities(db_session)
+
+    # Scenario 9a: Unauthenticated student dashboard access rejected
+    assert client.get("/api/v1/student/meals/today").status_code == 401
+    assert client.get("/api/v1/student/profile").status_code == 401
+
+    # Register a new student account (starts with first_login_completed=False)
+    reg = client.post(
+        "/api/v1/auth/student/register",
+        json={
+            "student_id": "24IT500",
+            "name": "Priya Dharshini",
+            "email": "priya.500@fastavel.edu",
+            "department": "IT",
+            "hostel_name": "Pearl Hostel",
+            "password": "MyPassword@99",
+        },
+    )
+    assert reg.status_code == 201
+    assert reg.json()["data"]["student_id"] == "24IT500"
+
+    # Scenario 1: First login succeeds without email OTP and persists first_login_completed=True
+    sent_otps: list[tuple[str, str]] = []
+
+    def _capture_email(to_email: str, otp: str) -> None:
+        sent_otps.append((to_email, otp))
+
+    with patch("app.services.auth_service.EmailService.send_otp_email", side_effect=_capture_email):
+        first_login = client.post("/api/v1/auth/student/login", json={"username": "24IT500", "password": "MyPassword@99"})
+    assert first_login.status_code == 200
+    first_data = first_login.json()["data"]
+    assert first_data["first_login"] is True
+    assert "access_token" in first_data
+    assert len(sent_otps) == 0  # No OTP sent on first login
+
+    db_session.expire_all()
+    student_row = db_session.scalar(select(Student).where(Student.student_id == "24IT500"))
+    assert student_row is not None
+    assert student_row.first_login_completed is True
+
+    prof = client.get("/api/v1/student/profile", headers={"Authorization": f"Bearer {first_data['access_token']}"})
+    assert prof.status_code == 200
+    assert prof.json()["data"]["email"] == "priya.500@fastavel.edu"
+
+    # Scenario 2: Second login requires OTP and does NOT issue dashboard access token yet
+    base_now = _ist_dt(8, 0)
+    with patch("app.services.auth_service.now_kolkata", return_value=base_now), \
+         patch("app.services.auth_service.EmailService.send_otp_email", side_effect=_capture_email):
+        second_login = client.post("/api/v1/auth/student/login", json={"username": "24IT500", "password": "MyPassword@99"})
+    assert second_login.status_code == 200
+    sec_data = second_login.json()["data"]
+    assert sec_data["otp_required"] is True
+    assert "access_token" not in sec_data
+    assert sec_data["challenge_token"]
+    assert len(sent_otps) == 1
+    assert sent_otps[0][0] == "priya.500@fastavel.edu"
+    otp_1 = sent_otps[0][1]
+    assert len(otp_1) == 6 and otp_1.isdigit()
+    # OTP is never exposed in API JSON response
+    assert otp_1 not in str(second_login.json())
+
+    # OTP is hashed in database (never plaintext)
+    otp_rows = db_session.scalars(
+        select(OTPVerification).where(OTPVerification.student_id == student_row.id).order_by(OTPVerification.otp_id.asc())
+    ).all()
+    assert len(otp_rows) == 1
+    assert otp_rows[0].otp_hash != otp_1
+
+    # Scenario 9b: Challenge token cannot bypass OTP verification to access dashboard
+    assert client.get(
+        "/api/v1/student/meals/today",
+        headers={"Authorization": f"Bearer {sec_data['challenge_token']}"},
+    ).status_code == 401
+
+    # Scenario 4a: Immediate resend is blocked by 60s cooldown
+    with patch("app.services.auth_service.now_kolkata", return_value=base_now + timedelta(seconds=10)):
+        cooldown_res = client.post("/api/v1/auth/student/resend-otp", json={"challenge_token": sec_data["challenge_token"]})
+    assert cooldown_res.status_code == 429
+
+    # Scenario 4b: Resend after 60s generates new OTP and invalidates previous OTP
+    after_cd = base_now + timedelta(seconds=65)
+    with patch("app.services.auth_service.now_kolkata", return_value=after_cd), \
+         patch("app.services.auth_service.EmailService.send_otp_email", side_effect=_capture_email):
+        resend_res = client.post("/api/v1/auth/student/resend-otp", json={"challenge_token": sec_data["challenge_token"]})
+    assert resend_res.status_code == 200
+    new_challenge = resend_res.json()["data"]["challenge_token"]
+    assert len(sent_otps) == 2
+    otp_2 = sent_otps[1][1]
+
+    # Previous OTP is invalidated and rejected even with correct otp_1
+    with patch("app.services.auth_service.now_kolkata", return_value=after_cd + timedelta(seconds=5)):
+        old_try = client.post(
+            "/api/v1/auth/student/verify-otp",
+            json={"challenge_token": sec_data["challenge_token"], "otp": otp_1},
+        )
+    assert old_try.status_code == 400
+
+    # Scenario 4c: Incorrect OTP increments attempts and locks after max attempts (5)
+    wrong_otp = "000000" if otp_2 != "000000" else "999999"
+    with patch("app.services.auth_service.now_kolkata", return_value=after_cd + timedelta(seconds=10)):
+        for attempt in range(4):
+            bad = client.post(
+                "/api/v1/auth/student/verify-otp",
+                json={"challenge_token": new_challenge, "otp": wrong_otp},
+            )
+            assert bad.status_code == 401
+        locked = client.post(
+            "/api/v1/auth/student/verify-otp",
+            json={"challenge_token": new_challenge, "otp": wrong_otp},
+        )
+        assert locked.status_code == 429
+
+    # Scenario 5: Expired OTP (> 5 minutes) is rejected
+    t_exp_login = after_cd + timedelta(seconds=70)
+    with patch("app.services.auth_service.now_kolkata", return_value=t_exp_login), \
+         patch("app.services.auth_service.EmailService.send_otp_email", side_effect=_capture_email):
+        login_3 = client.post("/api/v1/auth/student/login", json={"username": "24IT500", "password": "MyPassword@99"})
+    assert login_3.status_code == 200
+    ch_3 = login_3.json()["data"]["challenge_token"]
+    otp_3 = sent_otps[2][1]
+
+    with patch("app.services.auth_service.now_kolkata", return_value=t_exp_login + timedelta(minutes=5, seconds=5)):
+        expired_res = client.post("/api/v1/auth/student/verify-otp", json={"challenge_token": ch_3, "otp": otp_3})
+    assert expired_res.status_code == 410
+
+    # Scenario 3 & 6: Fresh OTP verifies once, then reuse is rejected
+    t_valid = t_exp_login + timedelta(minutes=6)
+    with patch("app.services.auth_service.now_kolkata", return_value=t_valid), \
+         patch("app.services.auth_service.EmailService.send_otp_email", side_effect=_capture_email):
+        login_4 = client.post("/api/v1/auth/student/login", json={"username": "24IT500", "password": "MyPassword@99"})
+    ch_4 = login_4.json()["data"]["challenge_token"]
+    otp_4 = sent_otps[3][1]
+
+    with patch("app.services.auth_service.now_kolkata", return_value=t_valid + timedelta(seconds=15)):
+        verified_res = client.post("/api/v1/auth/student/verify-otp", json={"challenge_token": ch_4, "otp": otp_4})
+        assert verified_res.status_code == 200
+        verified_tokens = verified_res.json()["data"]
+        assert verified_tokens["first_login"] is False
+        assert "access_token" in verified_tokens
+
+        # Reusing the same OTP fails
+        reuse_res = client.post("/api/v1/auth/student/verify-otp", json={"challenge_token": ch_4, "otp": otp_4})
+        assert reuse_res.status_code == 400
+
+    # Scenario 10: Existing Meal QR generation & server redemption continue working for OTP-authenticated student
+    srv_tok = client.post("/api/v1/auth/server/login", json={"username": "server01", "password": "Server@1234"}).json()["data"]["access_token"]
+    dt_8am = _ist_dt(8, 0)
+    with patch("app.services.meal_service.now_kolkata", return_value=dt_8am), \
+         patch("app.services.meal_service.today_kolkata", return_value=dt_8am.date()), \
+         patch("app.repositories.meal_repo.now_kolkata", return_value=dt_8am), \
+         patch("app.repositories.meal_repo.today_kolkata", return_value=dt_8am.date()):
+        qr = client.post(
+            "/api/v1/student/meals/BREAKFAST/qr",
+            headers={"Authorization": f"Bearer {verified_tokens['access_token']}"},
+        )
+        assert qr.status_code == 200
+        approve = client.post(
+            "/api/v1/server/scan/approve",
+            json={"token_id": qr.json()["data"]["token_id"]},
+            headers={"Authorization": f"Bearer {srv_tok}"},
+        )
+        assert approve.status_code == 200
+
+
+def test_duplicate_student_prevention_and_email_failure(client: TestClient, db_session: Session):
+    from app.services.email_service import EmailDeliveryError
+
+    _seed_entities(db_session)
+    adm_tok = client.post("/api/v1/auth/admin/login", json={"username": "admin@fastavel.edu", "password": "Admin@1234"}).json()["data"]["access_token"]
+    adm_headers = {"Authorization": f"Bearer {adm_tok}"}
+
+    # Scenario 7: Duplicate Student ID rejected (case-insensitive)
+    dup_id = client.post(
+        "/api/v1/auth/student/register",
+        json={
+            "student_id": "23it101",
+            "name": "Duplicate ID User",
+            "email": "brandnew@fastavel.edu",
+            "department": "IT",
+            "hostel_name": "Emerald Hostel",
+            "password": "Password@123",
+        },
+    )
+    assert dup_id.status_code == 409
+    assert dup_id.json()["error"]["message"] == "An account already exists with this Student ID or email address."
+
+    # Scenario 8: Duplicate Email rejected (case-insensitive)
+    dup_email = client.post(
+        "/api/v1/auth/student/register",
+        json={
+            "student_id": "24IT998",
+            "name": "Duplicate Email User",
+            "email": "23IT101@FASTAVEL.EDU",
+            "department": "IT",
+            "hostel_name": "Emerald Hostel",
+            "password": "Password@123",
+        },
+    )
+    assert dup_email.status_code == 409
+    assert dup_email.json()["error"]["message"] == "An account already exists with this Student ID or email address."
+
+    # Admin create also enforces duplicate Student ID & email
+    adm_dup_email = client.post(
+        "/api/v1/admin/students",
+        json={
+            "student_id": "24IT997",
+            "email": "23it101@fastavel.edu",
+            "name": "Admin Dup",
+            "department": "CSE",
+            "hostel_name": "Ruby Hostel",
+            "food_category": "VEG",
+            "password": "Password@123",
+        },
+        headers=adm_headers,
+    )
+    assert adm_dup_email.status_code == 409
+    assert adm_dup_email.json()["error"]["message"] == "An account already exists with this Student ID or email address."
+
+    # Email delivery failure returns 503 EMAIL_DELIVERY_FAILED on second login
+    first = client.post("/api/v1/auth/student/login", json={"username": "23IT101", "password": "Student@1234"})
+    assert first.status_code == 200
+
+    with patch("app.services.auth_service.EmailService.send_otp_email", side_effect=EmailDeliveryError("Email delivery failed.")):
+        second = client.post("/api/v1/auth/student/login", json={"username": "23IT101", "password": "Student@1234"})
+    assert second.status_code == 503
+    assert second.json()["error"]["code"] == "EMAIL_DELIVERY_FAILED"
+

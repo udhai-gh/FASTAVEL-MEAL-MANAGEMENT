@@ -1,4 +1,4 @@
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.server import FoodServer
@@ -18,6 +18,18 @@ class UserRepository:
     @staticmethod
     def get_student_by_user_id(db: Session, user_id: int) -> Student | None:
         return db.scalar(select(Student).where(Student.user_id == user_id))
+
+    @staticmethod
+    def get_student_by_student_id(db: Session, student_id: str) -> Student | None:
+        return db.scalar(
+            select(Student).where(func.upper(Student.student_id) == student_id.strip().upper())
+        )
+
+    @staticmethod
+    def get_student_by_email(db: Session, email: str) -> Student | None:
+        return db.scalar(
+            select(Student).where(func.lower(Student.email) == email.strip().lower())
+        )
 
     @staticmethod
     def get_server_by_user_id(db: Session, user_id: int) -> FoodServer | None:

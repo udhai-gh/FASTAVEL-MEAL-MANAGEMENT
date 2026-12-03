@@ -19,10 +19,13 @@ def get_student_profile(student: Student = Depends(get_current_student)):
         data={
             "id": student.id,
             "student_id": student.student_id,
+            "email": student.email,
             "name": student.name,
             "department": student.department,
             "hostel_name": student.hostel_name,
             "food_category": student.food_category,
+            "first_login_completed": student.first_login_completed,
+            "account_status": student.account_status,
             "is_active": student.is_active,
         },
         message="Student profile retrieved.",

@@ -1,9 +1,29 @@
 from pydantic import BaseModel, Field
 
+EMAIL_PATTERN = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+
 
 class LoginRequest(BaseModel):
     username: str = Field(..., min_length=1, max_length=80)
     password: str = Field(..., min_length=1, max_length=128)
+
+
+class StudentRegisterRequest(BaseModel):
+    student_id: str = Field(..., min_length=2, max_length=40)
+    name: str = Field(..., min_length=2, max_length=120)
+    email: str = Field(..., min_length=5, max_length=255, pattern=EMAIL_PATTERN)
+    department: str = Field(..., min_length=2, max_length=100)
+    hostel_name: str = Field(..., min_length=2, max_length=100)
+    password: str = Field(..., min_length=6, max_length=128)
+
+
+class OTPVerifyRequest(BaseModel):
+    challenge_token: str = Field(..., min_length=10)
+    otp: str = Field(..., min_length=6, max_length=6, pattern=r"^\d{6}$")
+
+
+class OTPResendRequest(BaseModel):
+    challenge_token: str = Field(..., min_length=10)
 
 
 class RefreshRequest(BaseModel):
