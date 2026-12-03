@@ -451,12 +451,12 @@ const LoginPage: React.FC = () => {
       ref={stageRef}
       onMouseMove={handleMouseMove}
       style={{ '--px': '0', '--py': '0' } as React.CSSProperties}
-      className="relative min-h-screen w-full overflow-x-hidden bg-[#060d18] text-white flex items-center justify-center p-4 sm:p-6 lg:p-10"
+      className="relative min-h-screen w-full overflow-x-hidden bg-[#0B0F14] text-[#F9FAFB] flex items-center justify-center p-4 sm:p-6 lg:p-10"
     >
       {/* ── ANIMATED BACKGROUND LAYERS ─────────────────────────────────────────────── */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden">
         {/* Base SaaS ambient mesh gradient */}
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,_rgba(16,185,129,0.16),_transparent_52%),radial-gradient(ellipse_at_bottom_right,_rgba(132,204,22,0.12),_transparent_48%),linear-gradient(165deg,_#060d18_0%,_#091728_55%,_#05111b_100%)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,_rgba(16,185,129,0.16),_transparent_52%),radial-gradient(ellipse_at_bottom_right,_rgba(52,211,153,0.11),_transparent_48%),linear-gradient(165deg,_#0B0F14_0%,_#111820_55%,_#0B0F14_100%)]" />
 
         {/* Subtle technical grid pattern */}
         <div
