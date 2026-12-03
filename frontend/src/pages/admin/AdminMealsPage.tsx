@@ -192,8 +192,6 @@ const WeeklyMealTimetableSection: React.FC = () => {
   const queryClient = useQueryClient();
   const [grid, setGrid] = useState<GridState>({});
   const [activeCells, setActiveCells] = useState<Record<string, boolean>>({});
-  const [addDay, setAddDay] = useState<number>(0);
-  const [addMeal, setAddMeal] = useState<MealType>('BREAKFAST');
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -332,43 +330,6 @@ const WeeklyMealTimetableSection: React.FC = () => {
           </button>
         </div>
       </div>
-
-      {/* Add Dish for Specific Day & Meal Time */}
-      {data && (
-        <div className="px-5 py-3.5 border-b border-[#263442] bg-[#151D27] flex flex-wrap items-center gap-2.5">
-          <span className="text-xs font-bold text-[#9CA3AF]">Add dish for:</span>
-          <select
-            value={addDay}
-            onChange={(e) => setAddDay(Number(e.target.value))}
-            className="px-3 py-1.5 rounded-xl border border-[#263442] bg-[#1B2633] text-[#F9FAFB] text-xs font-semibold focus:outline-none focus:border-[#10B981]"
-          >
-            {data.days.map((d) => (
-              <option key={d.day_of_week} value={d.day_of_week}>
-                {d.day_name}
-              </option>
-            ))}
-          </select>
-          <select
-            value={addMeal}
-            onChange={(e) => setAddMeal(e.target.value as MealType)}
-            className="px-3 py-1.5 rounded-xl border border-[#263442] bg-[#1B2633] text-[#F9FAFB] text-xs font-semibold focus:outline-none focus:border-[#10B981]"
-          >
-            {MEAL_COLS.map((c) => (
-              <option key={c.key} value={c.key}>
-                {c.label}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={() => activateCell(addDay, addMeal)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-[#34D399] text-xs font-bold transition-colors"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            Add Dish
-          </button>
-        </div>
-      )}
 
       {(statusMsg || errorMsg) && (
         <div
