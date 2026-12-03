@@ -46,6 +46,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     queryClient.clear();
     localStorage.setItem('fastavel_access_token', tokens.access_token);
     localStorage.setItem('fastavel_refresh_token', tokens.refresh_token);
+    const tokRecord = tokens as unknown as Partial<UserProfile>;
+    if (tokRecord.user_id && tokRecord.role) {
+      setUser(tokRecord as UserProfile);
+      return;
+    }
     const res = await authService.getMe();
     setUser(res.data.data as UserProfile);
   }, [queryClient]);
