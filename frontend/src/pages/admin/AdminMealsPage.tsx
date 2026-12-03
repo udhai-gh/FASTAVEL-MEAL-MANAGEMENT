@@ -118,28 +118,44 @@ const MealEditorCard: React.FC<{ item: MealConfigItem }> = ({ item }) => {
         </div>
 
         {/* Menus */}
-        <div className="space-y-3">
+        {item.meal_type === 'SNACKS' ? (
           <div>
-            <label className="block text-xs font-bold text-[#34D399] mb-1.5">Veg Daily Menu</label>
+            <label className="block text-xs font-bold text-amber-400 mb-1.5">Snacks Menu</label>
             <textarea
               rows={2}
               value={vegMenu}
-              onChange={(e) => setVegMenu(e.target.value)}
-              placeholder="e.g. Chapati, Paneer Butter Masala, Jeera Rice"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-emerald-500/30 bg-[#1B2633] text-[#F9FAFB] placeholder-[#9CA3AF]/50 text-sm focus:outline-none focus:border-[#10B981] focus:ring-2 focus:ring-[#10B981]/25"
+              onChange={(e) => {
+                setVegMenu(e.target.value);
+                setNonVegMenu(e.target.value);
+              }}
+              placeholder="e.g. Samosa, Mint Chutney, Tea/Milk"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-amber-500/30 bg-[#1B2633] text-[#F9FAFB] placeholder-[#9CA3AF]/50 text-sm focus:outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-500/25"
             />
           </div>
-          <div>
-            <label className="block text-xs font-bold text-rose-400 mb-1.5">Non-Veg Daily Menu</label>
-            <textarea
-              rows={2}
-              value={nonVegMenu}
-              onChange={(e) => setNonVegMenu(e.target.value)}
-              placeholder="e.g. Chapati, Chicken Curry, Jeera Rice, Boiled Egg"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-rose-500/30 bg-[#1B2633] text-[#F9FAFB] placeholder-[#9CA3AF]/50 text-sm focus:outline-none focus:border-rose-400 focus:ring-2 focus:ring-rose-500/25"
-            />
+        ) : (
+          <div className="space-y-3">
+            <div>
+              <label className="block text-xs font-bold text-[#34D399] mb-1.5">Veg Daily Menu</label>
+              <textarea
+                rows={2}
+                value={vegMenu}
+                onChange={(e) => setVegMenu(e.target.value)}
+                placeholder="e.g. Chapati, Paneer Butter Masala, Jeera Rice"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-emerald-500/30 bg-[#1B2633] text-[#F9FAFB] placeholder-[#9CA3AF]/50 text-sm focus:outline-none focus:border-[#10B981] focus:ring-2 focus:ring-[#10B981]/25"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-rose-400 mb-1.5">Non-Veg Daily Menu</label>
+              <textarea
+                rows={2}
+                value={nonVegMenu}
+                onChange={(e) => setNonVegMenu(e.target.value)}
+                placeholder="e.g. Chapati, Chicken Curry, Jeera Rice, Boiled Egg"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-rose-500/30 bg-[#1B2633] text-[#F9FAFB] placeholder-[#9CA3AF]/50 text-sm focus:outline-none focus:border-rose-400 focus:ring-2 focus:ring-rose-500/25"
+              />
+            </div>
           </div>
-        </div>
+        )}
 
         {errMsg && <p className="text-xs font-semibold text-red-400">{errMsg}</p>}
 
@@ -330,6 +346,32 @@ const WeeklyMealTimetableSection: React.FC = () => {
                   </td>
                   {MEAL_COLS.map((col) => {
                     const val = grid[cellKey(day.day_of_week, col.key)] || { veg_dish: '', non_veg_dish: '' };
+                    if (col.key === 'SNACKS') {
+                      const snackVal = val.veg_dish || val.non_veg_dish;
+                      return (
+                        <td key={col.key} className="px-3 py-3 align-top">
+                          <div>
+                            <label className="block text-[10px] font-bold text-amber-400 uppercase mb-1">
+                              Snacks
+                            </label>
+                            <input
+                              type="text"
+                              value={snackVal}
+                              onChange={(e) => {
+                                const nextVal = e.target.value;
+                                const key = cellKey(day.day_of_week, col.key);
+                                setGrid((prev) => ({
+                                  ...prev,
+                                  [key]: { veg_dish: nextVal, non_veg_dish: nextVal },
+                                }));
+                              }}
+                              placeholder="e.g. Samosa & Tea"
+                              className="w-full px-2.5 py-1.5 rounded-lg border border-amber-500/30 bg-[#1B2633] text-[#F9FAFB] placeholder-[#9CA3AF]/45 text-xs focus:outline-none focus:border-amber-400"
+                            />
+                          </div>
+                        </td>
+                      );
+                    }
                     return (
                       <td key={col.key} className="px-3 py-3 align-top space-y-2">
                         <div>

@@ -299,7 +299,9 @@ const StudentDashboard: React.FC = () => {
                     <div className="flex items-center justify-between mb-1">
                       <span className="text-[11px] font-bold uppercase tracking-wider text-[#9CA3AF] flex items-center gap-1">
                         <Utensils className="w-3 h-3 text-[#10B981]" />
-                        Today’s {user?.food_category === 'NON_VEG' ? 'Non-Veg' : 'Veg'} Menu
+                        {meal.meal_type === 'SNACKS'
+                          ? 'Today’s Snacks'
+                          : `Today’s ${user?.food_category === 'NON_VEG' ? 'Non-Veg' : 'Veg'} Menu`}
                       </span>
                     </div>
                     <p
