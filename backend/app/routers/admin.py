@@ -2,7 +2,7 @@ import csv
 import io
 from datetime import date, time
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
@@ -36,6 +36,7 @@ from app.schemas.admin import (
 )
 from app.schemas.common import APIResponse
 from app.schemas.meal import MealConfigUpdateRequest
+from app.services.bulk_import_service import BulkImportService
 from app.utils.time_utils import (
     current_time_kolkata,
     ensure_aware,
@@ -448,6 +449,41 @@ def delete_student(
     return APIResponse(
         data={"id": student_db_id, "student_id": student_code},
         message=f"Student {student_code} deleted permanently.",
+    )
+
+
+@router.get("/students/bulk-import/template")
+def download_student_bulk_template(admin: User = Depends(get_current_admin)):
+    xlsx_bytes = BulkImportService.build_excel_template()
+    return StreamingResponse(
+        io.BytesIO(xlsx_bytes),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="fastavel_students_template.xlsx"'},
+    )
+
+
+@router.post("/students/bulk-import/preview", response_model=APIResponse[dict])
+async def preview_student_bulk_import(
+    file: UploadFile = File(...),
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    content = await file.read()
+    data = BulkImportService.build_preview_response(db, content, file.filename or "upload.xlsx")
+    return APIResponse(data=data, message="Spreadsheet validated for preview.")
+
+
+@router.post("/students/bulk-import/commit", response_model=APIResponse[dict])
+async def commit_student_bulk_import(
+    file: UploadFile = File(...),
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    content = await file.read()
+    data = BulkImportService.commit_import(db, content, file.filename or "upload.xlsx", admin)
+    return APIResponse(
+        data=data,
+        message=f"Imported {data['imported_count']} student(s); skipped {data['skipped_count']} row(s).",
     )
 
 

@@ -56,6 +56,33 @@ export const adminService = {
   updateStudent: (id: number, payload: Record<string, unknown>) => api.put(`/admin/students/${id}`, payload),
   toggleStudentStatus: (id: number) => api.patch(`/admin/students/${id}/status`),
   deleteStudent: (id: number) => api.delete(`/admin/students/${id}`),
+  downloadStudentTemplate: async () => {
+    const res = await api.get('/admin/students/bulk-import/template', { responseType: 'blob' });
+    const url = window.URL.createObjectURL(new Blob([res.data]));
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', 'fastavel_students_template.xlsx');
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+  },
+  previewBulkImportStudents: (file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return api.post('/admin/students/bulk-import/preview', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 120000,
+    });
+  },
+  commitBulkImportStudents: (file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return api.post('/admin/students/bulk-import/commit', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 120000,
+    });
+  },
   listServers: () => api.get('/admin/servers'),
   createServer: (payload: Record<string, unknown>) => api.post('/admin/servers', payload),
   updateServer: (id: number, payload: Record<string, unknown>) => api.put(`/admin/servers/${id}`, payload),

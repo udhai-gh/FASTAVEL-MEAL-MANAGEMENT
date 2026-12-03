@@ -1006,4 +1006,133 @@ def test_student_kce_email_format_and_duplicate_guard(client: TestClient, db_ses
     assert dup.json()["error"]["message"] == "An account already exists with this Student ID or email address."
 
 
+def test_bulk_import_students_xlsx_csv_and_rbac(client: TestClient, db_session: Session):
+    import io
+    from openpyxl import Workbook, load_workbook
+
+    _seed_entities(db_session)
+
+    st_tok = client.post("/api/v1/auth/login", json={"username": "23IT101", "password": "Student@1234"}).json()["data"]["access_token"]
+    srv_tok = client.post("/api/v1/auth/login", json={"username": "server01", "password": "Server@1234"}).json()["data"]["access_token"]
+    adm_tok = client.post("/api/v1/auth/login", json={"username": "admin@fastavel.edu", "password": "Admin@1234"}).json()["data"]["access_token"]
+    adm_headers = {"Authorization": f"Bearer {adm_tok}"}
+
+    # Admin-only authorization enforced on all bulk import endpoints
+    assert client.get("/api/v1/admin/students/bulk-import/template").status_code == 401
+    assert client.get("/api/v1/admin/students/bulk-import/template", headers={"Authorization": f"Bearer {st_tok}"}).status_code == 403
+    assert client.get("/api/v1/admin/students/bulk-import/template", headers={"Authorization": f"Bearer {srv_tok}"}).status_code == 403
+    assert client.post(
+        "/api/v1/admin/students/bulk-import/preview",
+        files={"file": ("t.csv", b"Student ID,Name,Department,Hostel,Food Category\n", "text/csv")},
+        headers={"Authorization": f"Bearer {st_tok}"},
+    ).status_code == 403
+
+    # Download Excel template and verify required headers
+    tpl = client.get("/api/v1/admin/students/bulk-import/template", headers=adm_headers)
+    assert tpl.status_code == 200
+    assert "spreadsheetml.sheet" in tpl.headers["content-type"]
+    wb_tpl = load_workbook(io.BytesIO(tpl.content))
+    headers_row = [cell.value for cell in wb_tpl.active[1]]
+    assert headers_row == ["Student ID", "Name", "Department", "Hostel", "Food Category"]
+
+    # CSV upload with valid rows (incl. whitespace trimming, NON-VEG normalization, ignored Role column),
+    # invalid rows (missing field, bad food category), and duplicates (existing DB + in-file duplicate)
+    csv_payload = (
+        "Student ID,Name,Department,Hostel,Food Category,Role\n"
+        "  717825f401  ,  Ananya   S  , IT , H BLOCK , non-veg , ADMIN\n"
+        "717825F402,Vikram R,CSE,Emerald Hostel,VEG,FOOD_SERVER\n"
+        "23IT101,Existing Student,IT,Emerald Hostel,VEG,\n"
+        "717825F401,Duplicate In File,IT,H BLOCK,VEG,\n"
+        "717825F403,,CSE,Ruby Hostel,VEG,\n"
+        "717825F404,Bad Cat,CSE,Ruby Hostel,EGG,\n"
+    ).encode("utf-8")
+
+    prev = client.post(
+        "/api/v1/admin/students/bulk-import/preview",
+        files={"file": ("students.csv", csv_payload, "text/csv")},
+        headers=adm_headers,
+    )
+    assert prev.status_code == 200
+    pd = prev.json()["data"]
+    assert pd["total_rows"] == 6
+    assert pd["valid_count"] == 2
+    assert pd["duplicate_count"] == 2
+    assert pd["invalid_count"] == 2
+    assert pd["skipped_count"] == 4
+    assert pd["preview_rows"][0]["student_id"] == "717825F401"
+    assert pd["preview_rows"][0]["name"] == "Ananya S"
+    assert pd["preview_rows"][0]["email"] == "717825F401@kce.ac.in"
+    assert pd["preview_rows"][0]["food_category"] == "NON_VEG"
+    assert pd["preview_rows"][0]["status"] == "valid"
+
+    # Commit valid rows only in safe transaction
+    commit = client.post(
+        "/api/v1/admin/students/bulk-import/commit",
+        files={"file": ("students.csv", csv_payload, "text/csv")},
+        headers=adm_headers,
+    )
+    assert commit.status_code == 200
+    cd = commit.json()["data"]
+    assert cd["imported_count"] == 2
+    assert cd["skipped_count"] == 4
+    assert [r["row_number"] for r in cd["skipped_rows"]] == [4, 5, 6, 7]
+
+    # Imported student has STUDENT role (not ADMIN/FOOD_SERVER), first_login_completed=False, and StudentID@kce.ac.in
+    imported_login = client.post(
+        "/api/v1/auth/login",
+        json={"username": "717825F401", "password": cd["default_password"]},
+    )
+    assert imported_login.status_code == 200
+    login_data = imported_login.json()["data"]
+    assert login_data["role"] == "STUDENT"
+    assert login_data["redirect_to"] == "/student/dashboard"
+    assert login_data["first_login"] is True
+    prof = client.get("/api/v1/student/profile", headers={"Authorization": f"Bearer {login_data['access_token']}"})
+    assert prof.status_code == 200
+    assert prof.json()["data"]["email"] == "717825F401@kce.ac.in"
+
+    # Large .xlsx batch (600 rows > PREVIEW_ROW_LIMIT & COMMIT_BATCH_SIZE) imports cleanly without freezing/errors
+    wb_big = Workbook()
+    ws_big = wb_big.active
+    ws_big.append(["Student ID", "Name", "Department", "Hostel", "Food Category"])
+    for i in range(1, 601):
+        ws_big.append([f"25BULK{i:04d}", f"Bulk Student {i}", "CSE", "Emerald Hostel", "VEG" if i % 2 == 0 else "NON-VEG"])
+    buf_big = io.BytesIO()
+    wb_big.save(buf_big)
+    xlsx_bytes = buf_big.getvalue()
+
+    big_prev = client.post(
+        "/api/v1/admin/students/bulk-import/preview",
+        files={
+            "file": (
+                "large.xlsx",
+                xlsx_bytes,
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        },
+        headers=adm_headers,
+    )
+    assert big_prev.status_code == 200
+    assert big_prev.json()["data"]["total_rows"] == 600
+    assert big_prev.json()["data"]["valid_count"] == 600
+    assert big_prev.json()["data"]["preview_truncated"] is True
+    assert len(big_prev.json()["data"]["preview_rows"]) == 500
+
+    big_commit = client.post(
+        "/api/v1/admin/students/bulk-import/commit",
+        files={
+            "file": (
+                "large.xlsx",
+                xlsx_bytes,
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        },
+        headers=adm_headers,
+    )
+    assert big_commit.status_code == 200
+    assert big_commit.json()["data"]["imported_count"] == 600
+    assert big_commit.json()["data"]["skipped_count"] == 0
+
+
+
 
