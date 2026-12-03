@@ -570,8 +570,13 @@ class MealService:
                 )
                 db.add(cell)
                 existing[(item.day_of_week, item.meal_type)] = cell
-            cell.veg_dish = item.veg_dish.strip()
-            cell.non_veg_dish = item.non_veg_dish.strip()
+            if item.meal_type == "SNACKS":
+                snack_dish = (item.veg_dish or item.non_veg_dish).strip()
+                cell.veg_dish = snack_dish
+                cell.non_veg_dish = snack_dish
+            else:
+                cell.veg_dish = item.veg_dish.strip()
+                cell.non_veg_dish = item.non_veg_dish.strip()
             cell.updated_at = now_dt
 
         if publish:
