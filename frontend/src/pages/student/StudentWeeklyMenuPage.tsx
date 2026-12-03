@@ -65,82 +65,70 @@ const StudentWeeklyMenuPage: React.FC = () => {
       <div className="bg-[#151D27] rounded-3xl border border-[#263442] shadow-lg overflow-hidden">
         {isLoading || !data ? (
           <div className="p-10 text-center text-sm text-[#9CA3AF]">Loading your weekly meal timetable...</div>
-        ) : (() => {
-          const visibleColumns = MEAL_COLUMNS.filter((col) =>
-            data.days.some((d) => d.meals[col.key]?.is_scheduled)
-          );
-          if (visibleColumns.length === 0) {
-            return (
-              <div className="p-10 text-center text-sm text-[#9CA3AF]">
-                No weekly dishes scheduled yet.
-              </div>
-            );
-          }
-          return (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm border-collapse">
-                <thead>
-                  <tr className="bg-[#111820] border-b border-[#263442]">
-                    <th className="text-left px-5 py-4 text-[11px] font-bold text-[#9CA3AF] uppercase tracking-wider w-40">
-                      Day
-                    </th>
-                    {visibleColumns.map((col) => (
-                      <th
-                        key={col.key}
-                        className="text-left px-5 py-4 text-[11px] font-bold text-[#9CA3AF] uppercase tracking-wider min-w-[180px]"
-                      >
-                        {col.label}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#263442]">
-                  {data.days.map((day) => (
-                    <tr
-                      key={day.day_of_week}
-                      className={`transition-colors ${
-                        day.is_today
-                          ? 'bg-emerald-500/10'
-                          : 'hover:bg-[#1B2633]/50'
-                      }`}
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm border-collapse">
+              <thead>
+                <tr className="bg-[#111820] border-b border-[#263442]">
+                  <th className="text-left px-5 py-4 text-[11px] font-bold text-[#9CA3AF] uppercase tracking-wider w-40">
+                    Day
+                  </th>
+                  {MEAL_COLUMNS.map((col) => (
+                    <th
+                      key={col.key}
+                      className="text-left px-5 py-4 text-[11px] font-bold text-[#9CA3AF] uppercase tracking-wider min-w-[180px]"
                     >
-                      <td className="px-5 py-4 align-top">
-                        <div className="flex items-center gap-2">
-                          <span className={`font-bold ${day.is_today ? 'text-[#34D399]' : 'text-[#F9FAFB]'}`}>
-                            {day.day_name}
-                          </span>
-                          {day.is_today && (
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-[#34D399] text-[10px] font-extrabold uppercase">
-                              Today
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      {visibleColumns.map((col) => {
-                        const cell = day.meals[col.key];
-                        const scheduled = cell?.is_scheduled;
-                        return (
-                          <td key={col.key} className="px-5 py-4 align-top">
-                            {scheduled ? (
-                              <div className="flex items-start gap-2">
-                                <UtensilsCrossed className="w-3.5 h-3.5 text-[#10B981] flex-shrink-0 mt-0.5" />
-                                <span className="text-xs sm:text-sm font-medium text-[#F9FAFB] leading-relaxed">
-                                  {cell.dish}
-                                </span>
-                              </div>
-                            ) : (
-                              <span className="text-xs italic text-[#9CA3AF]/70">Not scheduled</span>
-                            )}
-                          </td>
-                        );
-                      })}
-                    </tr>
+                      {col.label}
+                    </th>
                   ))}
-                </tbody>
-              </table>
-            </div>
-          );
-        })()}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#263442]">
+                {data.days.map((day) => (
+                  <tr
+                    key={day.day_of_week}
+                    className={`transition-colors ${
+                      day.is_today
+                        ? 'bg-emerald-500/10'
+                        : 'hover:bg-[#1B2633]/50'
+                    }`}
+                  >
+                    <td className="px-5 py-4 align-top">
+                      <div className="flex items-center gap-2">
+                        <span className={`font-bold ${day.is_today ? 'text-[#34D399]' : 'text-[#F9FAFB]'}`}>
+                          {day.day_name}
+                        </span>
+                        {day.is_today && (
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-[#34D399] text-[10px] font-extrabold uppercase">
+                            Today
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    {MEAL_COLUMNS.map((col) => {
+                      const cell = day.meals[col.key];
+                      const scheduled = cell?.is_scheduled;
+                      return (
+                        <td key={col.key} className="px-5 py-4 align-top">
+                          {scheduled ? (
+                            <div className="flex items-start gap-2">
+                              <UtensilsCrossed className="w-3.5 h-3.5 text-[#10B981] flex-shrink-0 mt-0.5" />
+                              <span className="text-xs sm:text-sm font-medium text-[#F9FAFB] leading-relaxed">
+                                {cell.dish}
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="text-xs italic text-[#9CA3AF]/70">Not scheduled</span>
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );
