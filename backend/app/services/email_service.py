@@ -11,11 +11,8 @@ class EmailDeliveryError(Exception):
 
 class EmailService:
     @staticmethod
-    def send_otp_email(recipient_email: str, otp: str) -> None:
-        """
-        Send a 6-digit login verification OTP via SMTP using environment configuration.
-        Never logs or exposes the OTP value.
-        """
+    def _send_email(recipient_email: str, subject: str, body: str) -> None:
+        """Send an email via SMTP using environment configuration without logging sensitive OTPs."""
         host = settings.SMTP_HOST.strip()
         username = settings.SMTP_USERNAME.strip()
         password = settings.SMTP_PASSWORD
@@ -27,13 +24,10 @@ class EmailService:
             )
 
         msg = EmailMessage()
-        msg["Subject"] = "Fastavel Meal Management - Login Verification"
+        msg["Subject"] = subject
         msg["From"] = f"{settings.SMTP_FROM_NAME} <{from_email}>"
         msg["To"] = recipient_email
-        msg.set_content(
-            f"Your login verification OTP is: {otp}\n\n"
-            f"This OTP is valid for {settings.OTP_EXPIRY_MINUTES} minutes. Do not share it with anyone.\n"
-        )
+        msg.set_content(body)
 
         try:
             context = ssl.create_default_context()
@@ -53,5 +47,29 @@ class EmailService:
                     server.send_message(msg)
         except Exception as exc:
             raise EmailDeliveryError(
-                "Email delivery failure: Unable to send login verification OTP."
+                "Email delivery failure: Unable to send verification email."
             ) from exc
+
+    @staticmethod
+    def send_otp_email(recipient_email: str, otp: str) -> None:
+        """Send a 6-digit login verification OTP via SMTP."""
+        EmailService._send_email(
+            recipient_email=recipient_email,
+            subject="Fastavel Meal Management - Login Verification",
+            body=(
+                f"Your login verification OTP is: {otp}\n\n"
+                f"This OTP is valid for {settings.OTP_EXPIRY_MINUTES} minutes. Do not share it with anyone.\n"
+            ),
+        )
+
+    @staticmethod
+    def send_password_reset_otp_email(recipient_email: str, otp: str) -> None:
+        """Send a 6-digit password reset OTP via SMTP."""
+        EmailService._send_email(
+            recipient_email=recipient_email,
+            subject="Fastavel Meal Management - Password Reset Verification",
+            body=(
+                f"Your password reset verification OTP is: {otp}\n\n"
+                f"This OTP is valid for {settings.OTP_EXPIRY_MINUTES} minutes. Do not share it with anyone.\n"
+            ),
+        )

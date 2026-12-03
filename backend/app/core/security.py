@@ -82,13 +82,14 @@ def create_refresh_token(user_id: int, role: str, username: str) -> str:
     return jwt.encode(payload, settings.JWT_REFRESH_SECRET, algorithm="HS256")
 
 
-def create_otp_challenge_token(user_id: int, student_db_id: int, otp_id: int) -> str:
+def create_otp_challenge_token(user_id: int, role: str, otp_id: int, purpose: str = "LOGIN") -> str:
     """Short-lived challenge token bound to a specific OTP verification record (never contains the OTP)."""
     now = datetime.now(timezone.utc)
     payload = {
         "sub": str(user_id),
-        "student_db_id": student_db_id,
+        "role": role,
         "otp_id": otp_id,
+        "purpose": purpose,
         "type": "otp_challenge",
         "jti": uuid.uuid4().hex,
         "iat": now,

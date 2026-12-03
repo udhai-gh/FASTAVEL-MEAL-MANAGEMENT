@@ -2,6 +2,16 @@ import { api } from './api';
 import type { MealType } from '../types';
 
 export const authService = {
+  login: (username: string, password: string) =>
+    api.post('/auth/login', { username, password }),
+  verifyOtp: (challenge_token: string, otp: string) =>
+    api.post('/auth/verify-otp', { challenge_token, otp }),
+  resendOtp: (challenge_token: string) =>
+    api.post('/auth/resend-otp', { challenge_token }),
+  forgotPassword: (username: string) =>
+    api.post('/auth/forgot-password', { username }),
+  resetPassword: (challenge_token: string, otp: string, new_password: string) =>
+    api.post('/auth/reset-password', { challenge_token, otp, new_password }),
   studentLogin: (username: string, password: string) =>
     api.post('/auth/student/login', { username, password }),
   studentRegister: (payload: {

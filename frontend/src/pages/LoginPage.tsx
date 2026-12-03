@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -9,135 +9,83 @@ import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
-  ChefHat,
   Clock,
   Eye,
   EyeOff,
-  GraduationCap,
   KeyRound,
+  Lock,
   Mail,
   RefreshCw,
-  ShieldCheck,
-  Sparkles,
-  UserPlus,
+  User as UserIcon,
   UtensilsCrossed,
 } from 'lucide-react';
-import type { AuthTokens } from '../types';
+import type { AuthTokens, UserRole } from '../types';
 
 const loginSchema = z.object({
-  username: z.string().min(1, 'Please enter your ID or username'),
+  username: z.string().trim().min(1, 'Username is required'),
   password: z.string().min(1, 'Password is required'),
-  portal: z.enum(['student', 'server', 'admin']),
-});
-
-const registerSchema = z.object({
-  student_id: z.string().min(2, 'Student ID is required'),
-  name: z.string().min(2, 'Full name is required'),
-  email: z.string().email('Enter a valid email address'),
-  department: z.string().min(2, 'Department is required'),
-  hostel_name: z.string().min(2, 'Hostel name is required'),
-  password: z.string().min(6, 'Password must be at least 6 characters'),
 });
 
 type LoginForm = z.infer<typeof loginSchema>;
-type RegisterForm = z.infer<typeof registerSchema>;
 
-const portalMeta = {
-  student: {
-    label: 'Student',
-    title: 'Student Portal',
-    subtitle: 'Access your daily meal slots & QR passes',
-    usernameLabel: 'Student ID',
-    placeholder: 'e.g. 23IT101',
-    icon: <GraduationCap className="w-4 h-4" />,
-    accent: 'from-emerald-500 to-teal-600',
-    ring: 'focus:ring-emerald-500',
-    btn: 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/20',
-    demoUser: '23IT101',
-    demoPass: 'Student@1234',
-  },
-  server: {
-    label: 'Food Server',
-    title: 'Food Server Portal',
-    subtitle: 'Scan QR passes & track live meal counts',
-    usernameLabel: 'Server Code',
-    placeholder: 'e.g. server01',
-    icon: <ChefHat className="w-4 h-4" />,
-    accent: 'from-blue-600 to-indigo-600',
-    ring: 'focus:ring-blue-500',
-    btn: 'bg-blue-600 hover:bg-blue-700 shadow-blue-600/20',
-    demoUser: 'server01',
-    demoPass: 'Server@1234',
-  },
-  admin: {
-    label: 'Admin',
-    title: 'Admin Console',
-    subtitle: 'Manage timings, Veg/Non-Veg menus & students',
-    usernameLabel: 'Admin Email / Username',
-    placeholder: 'admin@fastavel.edu',
-    icon: <ShieldCheck className="w-4 h-4" />,
-    accent: 'from-violet-600 to-purple-700',
-    ring: 'focus:ring-violet-500',
-    btn: 'bg-violet-600 hover:bg-violet-700 shadow-violet-600/20',
-    demoUser: 'admin@fastavel.edu',
-    demoPass: 'Admin@1234',
-  },
+const ROLE_PORTAL_REDIRECTS: Record<UserRole, string> = {
+  STUDENT: '/student/dashboard',
+  FOOD_SERVER: '/server/dashboard',
+  ADMIN: '/admin/dashboard',
+};
+
+const ROLE_LABELS: Record<UserRole, string> = {
+  STUDENT: 'Student Portal',
+  FOOD_SERVER: 'Food Server Portal',
+  ADMIN: 'Admin Portal',
 };
 
 interface OtpChallengeState {
   challengeToken: string;
-  studentId: string;
+  username: string;
+  role?: UserRole;
   maskedEmail: string;
   expiresLeft: number;
   cooldownLeft: number;
 }
 
 const LoginPage: React.FC = () => {
-  const { login } = useAuth();
+  const { user, login } = useAuth();
   const navigate = useNavigate();
+
   const [showPass, setShowPass] = useState(false);
+  const [showNewPass, setShowNewPass] = useState(false);
   const [serverError, setServerError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
-  const [studentMode, setStudentMode] = useState<'login' | 'register'>('login');
+
+  // Active sub-screen state: login | otp | forgot_request | forgot_verify
+  const [viewMode, setViewMode] = useState<'login' | 'otp' | 'forgot_request' | 'forgot_verify'>('login');
   const [otpChallenge, setOtpChallenge] = useState<OtpChallengeState | null>(null);
   const [otpInput, setOtpInput] = useState('');
   const [otpSubmitting, setOtpSubmitting] = useState(false);
   const [resending, setResending] = useState(false);
 
+  // Forgot Password state
+  const [forgotIdentifier, setForgotIdentifier] = useState('');
+  const [forgotLoading, setForgotLoading] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [resetSubmitting, setResetSubmitting] = useState(false);
+
   const {
     register,
     handleSubmit,
-    watch,
     setValue,
     formState: { errors, isSubmitting },
   } = useForm<LoginForm>({
     resolver: zodResolver(loginSchema),
-    defaultValues: { portal: 'student', username: '', password: '' },
+    defaultValues: { username: '', password: '' },
   });
 
-  const {
-    register: regField,
-    handleSubmit: handleRegisterSubmit,
-    reset: resetRegisterForm,
-    formState: { errors: regErrors, isSubmitting: isRegistering },
-  } = useForm<RegisterForm>({
-    resolver: zodResolver(registerSchema),
-    defaultValues: {
-      student_id: '',
-      name: '',
-      email: '',
-      department: '',
-      hostel_name: '',
-      password: '',
-    },
-  });
-
-  const portal = watch('portal');
-  const meta = portalMeta[portal];
+  const hasOtpChallenge = otpChallenge !== null;
 
   // Live 1s countdown for OTP expiry (5 min) and resend cooldown (60s)
   useEffect(() => {
-    if (!otpChallenge) return;
+    if (!hasOtpChallenge) return;
     const id = setInterval(() => {
       setOtpChallenge((prev) => {
         if (!prev) return null;
@@ -149,48 +97,37 @@ const LoginPage: React.FC = () => {
       });
     }, 1000);
     return () => clearInterval(id);
-  }, [otpChallenge !== null]);
+  }, [hasOtpChallenge]);
 
-  const fillDemo = () => {
-    setValue('username', meta.demoUser);
-    setValue('password', meta.demoPass);
-    setServerError('');
-    setSuccessMsg('');
-  };
+  // Redirect authenticated users directly to their assigned portal
+  if (user && viewMode === 'login') {
+    return <Navigate to={ROLE_PORTAL_REDIRECTS[user.role] || '/'} replace />;
+  }
 
   const completeAuthenticatedLogin = async (tokens: AuthTokens) => {
     await login(tokens);
-    const redirects: Record<string, string> = {
-      STUDENT: '/student/dashboard',
-      FOOD_SERVER: '/server/dashboard',
-      ADMIN: '/admin/dashboard',
-    };
-    navigate(redirects[tokens.role] || '/');
+    const target = tokens.redirect_to || ROLE_PORTAL_REDIRECTS[tokens.role] || '/';
+    navigate(target, { replace: true });
   };
 
-  const onSubmit = async (data: LoginForm) => {
+  const onLoginSubmit = async (data: LoginForm) => {
     setServerError('');
     setSuccessMsg('');
     try {
-      const fn =
-        data.portal === 'student'
-          ? authService.studentLogin
-          : data.portal === 'server'
-          ? authService.serverLogin
-          : authService.adminLogin;
-
-      const res = await fn(data.username, data.password);
+      const res = await authService.login(data.username, data.password);
       const payload = res.data.data as AuthTokens;
 
       if (payload.otp_required && payload.challenge_token) {
         setOtpInput('');
         setOtpChallenge({
           challengeToken: payload.challenge_token,
-          studentId: payload.student_id || data.username.toUpperCase(),
+          username: payload.username || data.username,
+          role: payload.role,
           maskedEmail: payload.masked_email || 'your registered email',
           expiresLeft: payload.expires_in_seconds ?? 300,
           cooldownLeft: payload.cooldown_seconds ?? 60,
         });
+        setViewMode('otp');
         setSuccessMsg(payload.message || 'OTP sent successfully.');
         return;
       }
@@ -198,7 +135,7 @@ const LoginPage: React.FC = () => {
       await completeAuthenticatedLogin(payload);
     } catch (err: unknown) {
       const e = err as { response?: { data?: { error?: { message?: string } } } };
-      setServerError(e?.response?.data?.error?.message || 'Sign in failed. Please check your credentials.');
+      setServerError(e?.response?.data?.error?.message || 'Invalid username or password.');
     }
   };
 
@@ -214,7 +151,7 @@ const LoginPage: React.FC = () => {
 
     setOtpSubmitting(true);
     try {
-      const res = await authService.verifyStudentOtp(otpChallenge.challengeToken, otpInput.trim());
+      const res = await authService.verifyOtp(otpChallenge.challengeToken, otpInput.trim());
       const tokens = res.data.data as AuthTokens;
       await completeAuthenticatedLogin(tokens);
     } catch (err: unknown) {
@@ -231,12 +168,13 @@ const LoginPage: React.FC = () => {
     setSuccessMsg('');
     setResending(true);
     try {
-      const res = await authService.resendStudentOtp(otpChallenge.challengeToken);
+      const res = await authService.resendOtp(otpChallenge.challengeToken);
       const payload = res.data.data as AuthTokens;
       setOtpInput('');
       setOtpChallenge({
         challengeToken: payload.challenge_token || otpChallenge.challengeToken,
-        studentId: payload.student_id || otpChallenge.studentId,
+        username: payload.username || otpChallenge.username,
+        role: payload.role || otpChallenge.role,
         maskedEmail: payload.masked_email || otpChallenge.maskedEmail,
         expiresLeft: payload.expires_in_seconds ?? 300,
         cooldownLeft: payload.cooldown_seconds ?? 60,
@@ -250,20 +188,82 @@ const LoginPage: React.FC = () => {
     }
   };
 
-  const onRegisterSubmit = async (data: RegisterForm) => {
+  const onForgotRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
     setServerError('');
     setSuccessMsg('');
-    try {
-      await authService.studentRegister(data);
-      resetRegisterForm();
-      setStudentMode('login');
-      setValue('username', data.student_id.trim().toUpperCase());
-      setValue('password', '');
-      setSuccessMsg('Account registered! Sign in now (first-time login skips OTP).');
-    } catch (err: unknown) {
-      const e = err as { response?: { data?: { error?: { message?: string } } } };
-      setServerError(e?.response?.data?.error?.message || 'Registration failed.');
+    if (!forgotIdentifier.trim()) {
+      setServerError('Please enter your username or registered email address.');
+      return;
     }
+
+    setForgotLoading(true);
+    try {
+      const res = await authService.forgotPassword(forgotIdentifier.trim());
+      const payload = res.data.data as AuthTokens;
+      setOtpInput('');
+      setNewPassword('');
+      setOtpChallenge({
+        challengeToken: payload.challenge_token || '',
+        username: payload.username || forgotIdentifier.trim(),
+        maskedEmail: payload.masked_email || 'your registered email',
+        expiresLeft: payload.expires_in_seconds ?? 300,
+        cooldownLeft: payload.cooldown_seconds ?? 60,
+      });
+      setViewMode('forgot_verify');
+      setSuccessMsg(payload.message || 'Password reset OTP sent to your registered email.');
+    } catch (err: unknown) {
+      const ex = err as { response?: { data?: { error?: { message?: string } } } };
+      setServerError(ex?.response?.data?.error?.message || 'Unable to process password reset request.');
+    } finally {
+      setForgotLoading(false);
+    }
+  };
+
+  const onResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!otpChallenge) return;
+    setServerError('');
+    setSuccessMsg('');
+    if (!/^\d{6}$/.test(otpInput.trim())) {
+      setServerError('Please enter the 6-digit numeric OTP.');
+      return;
+    }
+    if (newPassword.length < 6) {
+      setServerError('New password must be at least 6 characters.');
+      return;
+    }
+
+    setResetSubmitting(true);
+    try {
+      const res = await authService.resetPassword(
+        otpChallenge.challengeToken,
+        otpInput.trim(),
+        newPassword
+      );
+      const resetUsername = res.data.data?.username || otpChallenge.username;
+      setOtpChallenge(null);
+      setOtpInput('');
+      setNewPassword('');
+      setViewMode('login');
+      setValue('username', resetUsername);
+      setValue('password', '');
+      setSuccessMsg('Password updated successfully. You can now log in.');
+    } catch (err: unknown) {
+      const ex = err as { response?: { data?: { error?: { message?: string } } } };
+      setServerError(ex?.response?.data?.error?.message || 'Unable to reset password.');
+    } finally {
+      setResetSubmitting(false);
+    }
+  };
+
+  const resetToLogin = () => {
+    setViewMode('login');
+    setOtpChallenge(null);
+    setOtpInput('');
+    setNewPassword('');
+    setServerError('');
+    setSuccessMsg('');
   };
 
   const formatCountdown = (sec: number) => {
@@ -273,23 +273,23 @@ const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-emerald-50/40 to-teal-50/50 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-emerald-50/40 to-teal-50/50 flex items-center justify-center p-4 sm:p-6">
       <div className="w-full max-w-md animate-pop-in">
-        {/* Brand Header */}
+        {/* Application Header */}
         <div className="text-center mb-7">
-          <div className={`inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-br ${meta.accent} shadow-lg mb-4 transition-all duration-300`}>
+          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 shadow-lg shadow-emerald-600/20 mb-4">
             <UtensilsCrossed className="w-7 h-7 text-white" />
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
             Fastavel Meal Management
           </h1>
-          <p className="text-slate-500 text-sm mt-1">Smart Hostel Food Distribution & QR Verification</p>
+          <p className="text-slate-500 text-sm mt-1">Sign in to access your hostel meal portal</p>
         </div>
 
         {/* Auth Card */}
-        <div className="bg-white rounded-3xl shadow-xl shadow-slate-200/60 border border-slate-200/80 p-6 sm:p-8">
-          {/* OTP Verification Screen (Second & Subsequent Student Logins) */}
-          {otpChallenge ? (
+        <div className="bg-white rounded-3xl shadow-xl shadow-slate-200/60 border border-slate-200/80 p-6 sm:p-8 transition-all duration-300">
+          {viewMode === 'otp' && otpChallenge ? (
+            /* ── EMAIL OTP VERIFICATION (ALL ROLES, 2ND+ LOGIN) ────────────────────── */
             <div className="space-y-5 animate-pop-in">
               <div className="flex items-center gap-3">
                 <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center flex-shrink-0">
@@ -298,18 +298,25 @@ const LoginPage: React.FC = () => {
                 <div>
                   <h2 className="text-lg font-bold text-slate-900">Email OTP Verification</h2>
                   <p className="text-xs text-slate-500">
-                    Student ID <span className="font-mono font-bold text-slate-700">{otpChallenge.studentId}</span>
+                    <span className="font-mono font-bold text-slate-700">{otpChallenge.username}</span>
+                    {otpChallenge.role && (
+                      <span className="ml-1.5 text-emerald-700 font-semibold">
+                        ({ROLE_LABELS[otpChallenge.role]})
+                      </span>
+                    )}
                   </p>
                 </div>
               </div>
 
               <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70 flex items-center justify-between gap-2 text-xs">
-                <span className="inline-flex items-center gap-1.5 text-slate-600">
-                  <Mail className="w-3.5 h-3.5 text-emerald-600" />
-                  Sent to <span className="font-semibold text-slate-800">{otpChallenge.maskedEmail}</span>
+                <span className="inline-flex items-center gap-1.5 text-slate-600 truncate">
+                  <Mail className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
+                  <span className="truncate">
+                    Sent to <span className="font-semibold text-slate-800">{otpChallenge.maskedEmail}</span>
+                  </span>
                 </span>
                 <span
-                  className={`inline-flex items-center gap-1 font-mono font-bold px-2 py-0.5 rounded-md ${
+                  className={`inline-flex items-center gap-1 font-mono font-bold px-2 py-0.5 rounded-md flex-shrink-0 ${
                     otpChallenge.expiresLeft === 0
                       ? 'bg-rose-100 text-rose-700'
                       : 'bg-emerald-100 text-emerald-700'
@@ -354,21 +361,23 @@ const LoginPage: React.FC = () => {
                 <button
                   type="submit"
                   disabled={otpSubmitting || otpChallenge.expiresLeft === 0}
-                  className="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-lg shadow-emerald-600/20 transition-all disabled:opacity-50"
+                  className="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-lg shadow-emerald-600/20 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
                 >
-                  {otpSubmitting ? 'Verifying OTP...' : 'Verify & Access Dashboard'}
+                  {otpSubmitting ? (
+                    <>
+                      <span className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />
+                      Verifying OTP...
+                    </>
+                  ) : (
+                    'Verify & Continue'
+                  )}
                 </button>
               </form>
 
               <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
                 <button
                   type="button"
-                  onClick={() => {
-                    setOtpChallenge(null);
-                    setOtpInput('');
-                    setServerError('');
-                    setSuccessMsg('');
-                  }}
+                  onClick={resetToLogin}
                   className="inline-flex items-center gap-1 font-semibold text-slate-500 hover:text-slate-800"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
@@ -390,245 +399,266 @@ const LoginPage: React.FC = () => {
                 </button>
               </div>
             </div>
-          ) : (
-            <>
-              {/* Role Switcher */}
-              <div className="grid grid-cols-3 rounded-2xl bg-slate-100 p-1 mb-6 gap-1">
-                {(['student', 'server', 'admin'] as const).map((key) => {
-                  const active = portal === key;
-                  return (
-                    <label
-                      key={key}
-                      className="cursor-pointer"
-                      onClick={() => {
-                        setServerError('');
-                        setSuccessMsg('');
-                        if (key !== 'student') setStudentMode('login');
-                      }}
-                    >
-                      <input {...register('portal')} type="radio" value={key} className="sr-only" />
-                      <div
-                        className={`flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl text-xs font-bold transition-all ${
-                          active
-                            ? 'bg-white text-slate-900 shadow-sm'
-                            : 'text-slate-500 hover:text-slate-800'
-                        }`}
-                      >
-                        {portalMeta[key].icon}
-                        <span>{portalMeta[key].label}</span>
-                      </div>
-                    </label>
-                  );
-                })}
+          ) : viewMode === 'forgot_request' ? (
+            /* ── FORGOT PASSWORD STEP 1 ────────────────────────────────────────────── */
+            <div className="space-y-5 animate-pop-in">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Forgot Password</h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Enter your username or registered email to receive a 6-digit verification code.
+                </p>
               </div>
 
-              {portal === 'student' && studentMode === 'register' ? (
-                <>
-                  <div className="mb-5 flex items-center justify-between">
-                    <div>
-                      <h2 className="text-lg font-bold text-slate-900">Student Registration</h2>
-                      <p className="text-xs text-slate-500 mt-0.5">Unique Student ID & Email required</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setStudentMode('login');
-                        setServerError('');
-                      }}
-                      className="text-xs font-bold text-emerald-700 hover:underline"
-                    >
-                      Back to Sign In
-                    </button>
+              <form onSubmit={onForgotRequest} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                    Username or Email
+                  </label>
+                  <input
+                    type="text"
+                    value={forgotIdentifier}
+                    onChange={(e) => setForgotIdentifier(e.target.value)}
+                    placeholder="Enter username or email"
+                    autoFocus
+                    className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50/70 text-slate-900 placeholder-slate-400 text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition"
+                  />
+                </div>
+
+                {serverError && (
+                  <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+                    <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                    <span>{serverError}</span>
                   </div>
+                )}
 
-                  <form onSubmit={handleRegisterSubmit(onRegisterSubmit)} className="space-y-3">
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Student ID</label>
-                        <input
-                          {...regField('student_id')}
-                          placeholder="24IT101"
-                          className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-mono focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                        />
-                        {regErrors.student_id && <p className="text-rose-500 text-[11px] mt-0.5">{regErrors.student_id.message}</p>}
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Full Name</label>
-                        <input
-                          {...regField('name')}
-                          placeholder="Full Name"
-                          className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                        />
-                        {regErrors.name && <p className="text-rose-500 text-[11px] mt-0.5">{regErrors.name.message}</p>}
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Email Address</label>
-                      <input
-                        {...regField('email')}
-                        type="email"
-                        placeholder="student@college.edu"
-                        className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                      />
-                      {regErrors.email && <p className="text-rose-500 text-[11px] mt-0.5">{regErrors.email.message}</p>}
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Department</label>
-                        <input
-                          {...regField('department')}
-                          placeholder="CSE / IT"
-                          className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                        />
-                        {regErrors.department && <p className="text-rose-500 text-[11px] mt-0.5">{regErrors.department.message}</p>}
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Hostel Name</label>
-                        <input
-                          {...regField('hostel_name')}
-                          placeholder="Emerald Hostel"
-                          className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                        />
-                        {regErrors.hostel_name && <p className="text-rose-500 text-[11px] mt-0.5">{regErrors.hostel_name.message}</p>}
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Password</label>
-                      <input
-                        {...regField('password')}
-                        type="password"
-                        placeholder="Minimum 6 characters"
-                        className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                      />
-                      {regErrors.password && <p className="text-rose-500 text-[11px] mt-0.5">{regErrors.password.message}</p>}
-                    </div>
-
-                    {serverError && (
-                      <div className="flex items-start gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
-                        <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
-                        <span>{serverError}</span>
-                      </div>
-                    )}
-
-                    <button
-                      type="submit"
-                      disabled={isRegistering}
-                      className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-lg shadow-emerald-600/20 disabled:opacity-60"
-                    >
-                      {isRegistering ? 'Creating Account...' : 'Create Student Account'}
-                    </button>
-                  </form>
-                </>
-              ) : (
-                <>
-                  <div className="mb-5">
-                    <h2 className="text-lg font-bold text-slate-900">{meta.title}</h2>
-                    <p className="text-xs text-slate-500 mt-0.5">{meta.subtitle}</p>
-                  </div>
-
-                  {successMsg && (
-                    <div className="mb-4 flex items-start gap-2 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-medium">
-                      <CheckCircle2 className="w-4 h-4 flex-shrink-0 mt-0.5" />
-                      <span>{successMsg}</span>
-                    </div>
+                <button
+                  type="submit"
+                  disabled={forgotLoading}
+                  className="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-lg shadow-emerald-600/20 transition-all disabled:opacity-60 flex items-center justify-center gap-2"
+                >
+                  {forgotLoading ? (
+                    <>
+                      <span className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />
+                      Sending OTP...
+                    </>
+                  ) : (
+                    'Send Verification OTP'
                   )}
+                </button>
+              </form>
 
-                  <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-                    <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-                        {meta.usernameLabel}
-                      </label>
-                      <input
-                        {...register('username')}
-                        type="text"
-                        placeholder={meta.placeholder}
-                        autoComplete="username"
-                        className={`w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50/70 text-slate-900 placeholder-slate-400 text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 ${meta.ring} focus:border-transparent transition`}
-                      />
-                      {errors.username && <p className="text-rose-500 text-xs mt-1">{errors.username.message}</p>}
-                    </div>
+              <div className="pt-2 border-t border-slate-100 text-xs">
+                <button
+                  type="button"
+                  onClick={resetToLogin}
+                  className="inline-flex items-center gap-1 font-semibold text-slate-500 hover:text-slate-800"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  Back to Login
+                </button>
+              </div>
+            </div>
+          ) : viewMode === 'forgot_verify' && otpChallenge ? (
+            /* ── FORGOT PASSWORD STEP 2: OTP + NEW PASSWORD ────────────────────────── */
+            <div className="space-y-5 animate-pop-in">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Reset Password</h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Enter the OTP sent to <span className="font-semibold text-slate-700">{otpChallenge.maskedEmail}</span>
+                </p>
+              </div>
 
-                    <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-                        Password
-                      </label>
-                      <div className="relative">
-                        <input
-                          {...register('password')}
-                          type={showPass ? 'text' : 'password'}
-                          placeholder="Enter your password"
-                          autoComplete="current-password"
-                          className={`w-full px-4 py-3 pr-11 rounded-xl border border-slate-200 bg-slate-50/70 text-slate-900 placeholder-slate-400 text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 ${meta.ring} focus:border-transparent transition`}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowPass((v) => !v)}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
-                          aria-label="Toggle password visibility"
-                        >
-                          {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                        </button>
-                      </div>
-                      {errors.password && <p className="text-rose-500 text-xs mt-1">{errors.password.message}</p>}
-                    </div>
+              {successMsg && (
+                <div className="flex items-start gap-2 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-medium">
+                  <CheckCircle2 className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                  <span>{successMsg}</span>
+                </div>
+              )}
 
-                    {serverError && (
-                      <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
-                        <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
-                        <span>{serverError}</span>
-                      </div>
-                    )}
+              <form onSubmit={onResetPassword} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                    6-Digit OTP
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={otpInput}
+                    onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="••••••"
+                    className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50/70 text-center font-mono text-lg font-extrabold tracking-[0.4em] text-slate-900 placeholder-slate-300 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
 
-                    <button
-                      type="submit"
-                      disabled={isSubmitting}
-                      className={`w-full py-3.5 rounded-xl text-white font-bold text-sm shadow-lg transition-all disabled:opacity-60 flex items-center justify-center gap-2 ${meta.btn}`}
-                    >
-                      {isSubmitting ? (
-                        <>
-                          <span className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />
-                          Signing in...
-                        </>
-                      ) : (
-                        `Sign In as ${meta.label}`
-                      )}
-                    </button>
-                  </form>
-
-                  {/* Footer: Register link (for students) + Quick Demo Fill */}
-                  <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between gap-2">
-                    {portal === 'student' ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setStudentMode('register');
-                          setServerError('');
-                          setSuccessMsg('');
-                        }}
-                        className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 hover:text-emerald-800"
-                      >
-                        <UserPlus className="w-3.5 h-3.5" />
-                        Register Student
-                      </button>
-                    ) : (
-                      <div className="text-[11px] text-slate-500">
-                        Demo: <span className="font-mono font-semibold text-slate-700">{meta.demoUser}</span>
-                      </div>
-                    )}
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                    New Password
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showNewPass ? 'text' : 'password'}
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="Minimum 6 characters"
+                      className="w-full px-4 py-3 pr-11 rounded-xl border border-slate-200 bg-slate-50/70 text-slate-900 placeholder-slate-400 text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
                     <button
                       type="button"
-                      onClick={fillDemo}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold transition-colors"
+                      onClick={() => setShowNewPass((v) => !v)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
+                      aria-label="Toggle new password visibility"
                     >
-                      <Sparkles className="w-3 h-3 text-emerald-600" />
-                      Fill Demo
+                      {showNewPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
                   </div>
-                </>
+                </div>
+
+                {serverError && (
+                  <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+                    <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                    <span>{serverError}</span>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={resetSubmitting || otpChallenge.expiresLeft === 0}
+                  className="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-lg shadow-emerald-600/20 transition-all disabled:opacity-60 flex items-center justify-center gap-2"
+                >
+                  {resetSubmitting ? (
+                    <>
+                      <span className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />
+                      Resetting Password...
+                    </>
+                  ) : (
+                    'Reset Password'
+                  )}
+                </button>
+              </form>
+
+              <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
+                <button
+                  type="button"
+                  onClick={resetToLogin}
+                  className="inline-flex items-center gap-1 font-semibold text-slate-500 hover:text-slate-800"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  Back to Login
+                </button>
+                <button
+                  type="button"
+                  onClick={onResendOtp}
+                  disabled={otpChallenge.cooldownLeft > 0 || resending}
+                  className="inline-flex items-center gap-1.5 font-bold text-emerald-700 hover:text-emerald-800 disabled:text-slate-400"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${resending ? 'animate-spin' : ''}`} />
+                  {otpChallenge.cooldownLeft > 0
+                    ? `Resend OTP in ${otpChallenge.cooldownLeft}s`
+                    : resending
+                    ? 'Sending...'
+                    : 'Resend OTP'}
+                </button>
+              </div>
+            </div>
+          ) : (
+            /* ── UNIFIED LOGIN VIEW (USERNAME, PASSWORD, FORGOT PASSWORD, LOGIN) ──── */
+            <>
+              {successMsg && (
+                <div className="mb-4 flex items-start gap-2 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-medium">
+                  <CheckCircle2 className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                  <span>{successMsg}</span>
+                </div>
               )}
+
+              <form onSubmit={handleSubmit(onLoginSubmit)} className="space-y-4">
+                <div>
+                  <label
+                    htmlFor="login-username"
+                    className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5"
+                  >
+                    Username
+                  </label>
+                  <div className="relative">
+                    <UserIcon className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      id="login-username"
+                      {...register('username')}
+                      type="text"
+                      placeholder="Enter your username"
+                      autoComplete="username"
+                      className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 bg-slate-50/70 text-slate-900 placeholder-slate-400 text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition"
+                    />
+                  </div>
+                  {errors.username && <p className="text-rose-500 text-xs mt-1">{errors.username.message}</p>}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="login-password"
+                    className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5"
+                  >
+                    Password
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      id="login-password"
+                      {...register('password')}
+                      type={showPass ? 'text' : 'password'}
+                      placeholder="Enter your password"
+                      autoComplete="current-password"
+                      className="w-full pl-10 pr-11 py-3 rounded-xl border border-slate-200 bg-slate-50/70 text-slate-900 placeholder-slate-400 text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPass((v) => !v)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
+                      aria-label={showPass ? 'Hide password' : 'Show password'}
+                    >
+                      {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                  {errors.password && <p className="text-rose-500 text-xs mt-1">{errors.password.message}</p>}
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setServerError('');
+                      setSuccessMsg('');
+                      setForgotIdentifier('');
+                      setViewMode('forgot_request');
+                    }}
+                    className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 hover:underline transition-colors"
+                  >
+                    Forgot Password?
+                  </button>
+                </div>
+
+                {serverError && (
+                  <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+                    <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                    <span>{serverError}</span>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-lg shadow-emerald-600/20 transition-all disabled:opacity-60 flex items-center justify-center gap-2"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <span className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />
+                      Signing in...
+                    </>
+                  ) : (
+                    'Login'
+                  )}
+                </button>
+              </form>
             </>
           )}
         </div>
