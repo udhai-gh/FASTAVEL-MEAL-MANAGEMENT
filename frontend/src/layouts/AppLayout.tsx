@@ -78,10 +78,14 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const istClock = useKolkataClock();
 
-  const items = user ? navByRole[user.role] || [] : [];
+  const isServerRoute = location.pathname.startsWith('/server');
+  const effectiveRole: UserRole | undefined = isServerRoute ? 'FOOD_SERVER' : user?.role;
+  const items = effectiveRole ? navByRole[effectiveRole] || [] : [];
 
   const handleLogout = () => {
-    logout();
+    if (user) {
+      logout();
+    }
     navigate('/login');
   };
 
@@ -104,20 +108,28 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
         </div>
 
         {/* User Profile Card */}
-        {user && (
+        {(user || isServerRoute) && (
           <div className="p-4 mx-3 mt-4 rounded-2xl bg-[#151D27] border border-[#263442]">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <p className="text-sm font-bold text-[#F9FAFB] truncate">{user.name}</p>
-                <p className="text-xs font-mono text-[#9CA3AF] truncate mt-0.5">{user.username}</p>
+                <p className="text-sm font-bold text-[#F9FAFB] truncate">
+                  {isServerRoute && user?.role !== 'FOOD_SERVER'
+                    ? 'Food Server Portal'
+                    : user?.name || 'Food Server Portal'}
+                </p>
+                <p className="text-xs font-mono text-[#9CA3AF] truncate mt-0.5">
+                  {isServerRoute && user?.role !== 'FOOD_SERVER'
+                    ? 'Direct Access'
+                    : user?.username || 'Direct Access'}
+                </p>
               </div>
-              {user.food_category && <FoodCategoryBadge category={user.food_category} size="sm" />}
+              {user?.food_category && !isServerRoute && <FoodCategoryBadge category={user.food_category} size="sm" />}
             </div>
             <div className="mt-2.5 flex items-center justify-between text-[11px]">
               <span className="px-2 py-0.5 rounded-md bg-[#1B2633] border border-[#263442] font-semibold text-[#34D399]">
-                {user.role.replace('_', ' ')}
+                {(effectiveRole || 'FOOD_SERVER').replace('_', ' ')}
               </span>
-              {user.hostel_name && (
+              {user?.hostel_name && !isServerRoute && (
                 <span className="text-[#9CA3AF] truncate max-w-[110px]">{user.hostel_name}</span>
               )}
             </div>
@@ -159,7 +171,7 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
             className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-red-400 hover:bg-red-500/10 border border-transparent hover:border-red-500/25 transition-all"
           >
             <LogOut className="w-4 h-4" />
-            Sign Out
+            {user ? 'Sign Out' : 'Login Page'}
           </button>
         </div>
       </aside>
@@ -239,7 +251,7 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
               className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-red-400 bg-red-500/10 border border-red-500/25"
             >
               <LogOut className="w-4 h-4" />
-              Sign Out
+              {user ? 'Sign Out' : 'Login Page'}
             </button>
           </div>
         </div>
@@ -251,7 +263,7 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
       </main>
 
       {/* Mobile Thumb-Friendly Bottom Bar for Student & Food Server */}
-      {user && user.role !== 'ADMIN' && (
+      {effectiveRole && effectiveRole !== 'ADMIN' && (
         <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-[#111820]/95 backdrop-blur-md border-t border-[#263442] px-3 py-1.5 flex items-center justify-around">
           {items.map((item) => {
             const active = location.pathname === item.to;

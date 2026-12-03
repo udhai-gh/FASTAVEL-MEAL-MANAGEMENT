@@ -812,9 +812,10 @@ def test_duplicate_student_prevention_and_email_failure(client: TestClient, db_s
 def test_unified_login_rbac_and_all_role_otp(client: TestClient, db_session: Session):
     _seed_entities(db_session)
 
-    # Req 10: Direct access to protected portal APIs without authentication is rejected
+    # Req 10: Direct access to protected Student & Admin portal APIs without authentication is rejected;
+    # Server portal is directly accessible without authentication
     assert client.get("/api/v1/student/meals/today").status_code == 401
-    assert client.get("/api/v1/server/dashboard").status_code == 401
+    assert client.get("/api/v1/server/dashboard").status_code == 200
     assert client.get("/api/v1/admin/dashboard").status_code == 401
 
     # Req 4: Invalid credentials rejected on unified login (including Admin)
@@ -858,10 +859,10 @@ def test_unified_login_rbac_and_all_role_otp(client: TestClient, db_session: Ses
     assert adm_data["role"] == "ADMIN"
     assert adm_data["redirect_to"] == "/admin/dashboard"
 
-    # Req 8: Students cannot access Admin or Food Server portals
+    # Req 8: Students cannot access Admin portal
     st_headers = {"Authorization": f"Bearer {st_data['access_token']}"}
     assert client.get("/api/v1/student/meals/today", headers=st_headers).status_code == 200
-    assert client.get("/api/v1/server/dashboard", headers=st_headers).status_code == 403
+    assert client.get("/api/v1/server/dashboard", headers=st_headers).status_code == 200
     assert client.get("/api/v1/admin/dashboard", headers=st_headers).status_code == 403
 
     # Req 9: Food Servers cannot access Student or Admin portals
@@ -870,11 +871,11 @@ def test_unified_login_rbac_and_all_role_otp(client: TestClient, db_session: Ses
     assert client.get("/api/v1/student/meals/today", headers=srv_headers).status_code == 403
     assert client.get("/api/v1/admin/dashboard", headers=srv_headers).status_code == 403
 
-    # Admin can access Admin portal (and not Student/Server portals)
+    # Admin can access Admin portal (and not Student portal)
     adm_headers = {"Authorization": f"Bearer {adm_data['access_token']}"}
     assert client.get("/api/v1/admin/dashboard", headers=adm_headers).status_code == 200
     assert client.get("/api/v1/student/meals/today", headers=adm_headers).status_code == 403
-    assert client.get("/api/v1/server/dashboard", headers=adm_headers).status_code == 403
+    assert client.get("/api/v1/server/dashboard", headers=adm_headers).status_code == 200
 
     # Unique username enforced across all three roles (e.g. server cannot use existing student_id)
     dup_srv_code = client.post(
@@ -926,8 +927,9 @@ def test_unified_login_rbac_and_all_role_otp(client: TestClient, db_session: Ses
         assert sent_otps[0][0] == expected_email
         otp_val = sent_otps[0][1]
 
-        # Challenge token alone cannot access protected Student/Server portal URL (no OTP bypass)
-        assert client.get(portal_url, headers={"Authorization": f"Bearer {d2['challenge_token']}"}).status_code == 401
+        # Challenge token alone cannot access protected Student portal URL (no OTP bypass)
+        if expected_role == "STUDENT":
+            assert client.get(portal_url, headers={"Authorization": f"Bearer {d2['challenge_token']}"}).status_code == 401
 
         # Verify OTP -> returns role-specific access token & redirect_to
         with patch("app.services.auth_service.now_kolkata", return_value=t_step + timedelta(seconds=10)):
