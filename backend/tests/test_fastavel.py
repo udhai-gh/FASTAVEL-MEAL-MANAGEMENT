@@ -1605,8 +1605,20 @@ def test_weekly_meal_timetable_veg_and_non_veg_students(client: TestClient, db_s
     nv_lunch = next(m for m in nv_today if m["meal_type"] == "LUNCH")
     nv_dinner = next(m for m in nv_today if m["meal_type"] == "DINNER")
     assert veg_lunch["assigned_menu"] == "Paneer"
+    assert veg_lunch["can_generate_qr"] is True
     assert nv_lunch["assigned_menu"] == "Chicken Gravy"
+    assert nv_lunch["can_generate_qr"] is True
     assert nv_dinner["assigned_menu"] == "Not scheduled"
+    assert nv_dinner["can_generate_qr"] is False
+
+    # QR generation blocked when meal is Not scheduled (even during dinner window), allowed when available & scheduled
+    monday_dinner_ist = IST.localize(datetime(2026, 6, 15, 20, 0, 0))
+    with patch("app.services.meal_service.now_kolkata", return_value=monday_dinner_ist), \
+         patch("app.services.meal_service.today_kolkata", return_value=monday_dinner_ist.date()), \
+         patch("app.repositories.meal_repo.now_kolkata", return_value=monday_dinner_ist), \
+         patch("app.repositories.meal_repo.today_kolkata", return_value=monday_dinner_ist.date()):
+        assert client.post("/api/v1/student/meals/DINNER/qr", headers=non_veg_headers).status_code == 400
+        assert client.post("/api/v1/student/meals/DINNER/qr", headers=veg_headers).status_code == 200
 
     # Admin updates Monday Lunch Veg to "Kadai Paneer" & publishes -> Student Dashboard & Weekly Menu update immediately
     entries[1]["veg_dish"] = "Kadai Paneer"
