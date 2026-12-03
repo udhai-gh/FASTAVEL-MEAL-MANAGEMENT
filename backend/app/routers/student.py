@@ -41,6 +41,15 @@ def get_today_meals(
     return APIResponse(data=data, message="Today's meal status retrieved.")
 
 
+@router.get("/weekly-menu", response_model=APIResponse[dict])
+def get_student_weekly_menu(
+    student: Student = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    data = MealService.get_student_weekly_menu(db, student)
+    return APIResponse(data=data, message="Weekly meal menu retrieved.")
+
+
 @router.post("/meals/{meal_type}/qr", response_model=APIResponse[dict])
 def generate_meal_qr(
     meal_type: str,

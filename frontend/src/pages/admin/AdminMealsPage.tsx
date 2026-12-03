@@ -2,8 +2,15 @@ import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminService } from '../../services';
 import { MealIcon, mealThemes } from '../../components/MealIcon';
-import { CheckCircle2, Clock, Save } from 'lucide-react';
-import type { MealConfigItem, MealType } from '../../types';
+import { CalendarDays, CheckCircle2, Clock, Save, Send } from 'lucide-react';
+import type { MealConfigItem, MealType, WeeklyTimetableAdminData } from '../../types';
+
+const MEAL_COLS: Array<{ key: MealType; label: string }> = [
+  { key: 'BREAKFAST', label: 'Breakfast' },
+  { key: 'LUNCH', label: 'Lunch' },
+  { key: 'SNACKS', label: 'Snacks' },
+  { key: 'DINNER', label: 'Dinner' },
+];
 
 const MealEditorCard: React.FC<{ item: MealConfigItem }> = ({ item }) => {
   const queryClient = useQueryClient();
@@ -159,6 +166,209 @@ const MealEditorCard: React.FC<{ item: MealConfigItem }> = ({ item }) => {
   );
 };
 
+type GridState = Record<string, { veg_dish: string; non_veg_dish: string }>;
+
+function cellKey(dayOfWeek: number, mealType: MealType) {
+  return `${dayOfWeek}_${mealType}`;
+}
+
+const WeeklyMealTimetableSection: React.FC = () => {
+  const queryClient = useQueryClient();
+  const [grid, setGrid] = useState<GridState>({});
+  const [statusMsg, setStatusMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const { data, isLoading } = useQuery({
+    queryKey: ['admin-weekly-timetable'],
+    queryFn: () => adminService.getWeeklyTimetable().then((r) => r.data.data as WeeklyTimetableAdminData),
+  });
+
+  useEffect(() => {
+    if (!data) return;
+    const next: GridState = {};
+    for (const day of data.days) {
+      for (const col of MEAL_COLS) {
+        const cell = day.meals[col.key];
+        next[cellKey(day.day_of_week, col.key)] = {
+          veg_dish: cell?.veg_dish ?? '',
+          non_veg_dish: cell?.non_veg_dish ?? '',
+        };
+      }
+    }
+    setGrid(next);
+  }, [data]);
+
+  const saveMutation = useMutation({
+    mutationFn: (publish: boolean) => {
+      const entries = (data?.days ?? []).flatMap((day) =>
+        MEAL_COLS.map((col) => {
+          const val = grid[cellKey(day.day_of_week, col.key)] || { veg_dish: '', non_veg_dish: '' };
+          return {
+            day_of_week: day.day_of_week,
+            meal_type: col.key,
+            veg_dish: val.veg_dish,
+            non_veg_dish: val.non_veg_dish,
+          };
+        })
+      );
+      return adminService.saveWeeklyTimetable({ entries, publish });
+    },
+    onSuccess: (res) => {
+      setErrorMsg('');
+      setStatusMsg(res.data?.message || 'Weekly timetable updated.');
+      queryClient.invalidateQueries({ queryKey: ['admin-weekly-timetable'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-meal-configs'] });
+      queryClient.invalidateQueries({ queryKey: ['student-weekly-menu'] });
+      queryClient.invalidateQueries({ queryKey: ['student-meals-today'] });
+      setTimeout(() => setStatusMsg(''), 3500);
+    },
+    onError: (err: unknown) => {
+      const e = err as { response?: { data?: { error?: { message?: string } } } };
+      setErrorMsg(e?.response?.data?.error?.message || 'Failed to save weekly timetable.');
+    },
+  });
+
+  const updateCell = (dayOfWeek: number, mealType: MealType, field: 'veg_dish' | 'non_veg_dish', value: string) => {
+    const key = cellKey(dayOfWeek, mealType);
+    setGrid((prev) => ({
+      ...prev,
+      [key]: {
+        veg_dish: prev[key]?.veg_dish ?? '',
+        non_veg_dish: prev[key]?.non_veg_dish ?? '',
+        [field]: value,
+      },
+    }));
+  };
+
+  return (
+    <div className="bg-[#151D27] rounded-3xl border border-[#263442] shadow-lg overflow-hidden">
+      <div className="p-5 sm:p-6 border-b border-[#263442] bg-[#111820] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-2xl bg-emerald-500/15 border border-emerald-500/35 text-[#34D399] flex items-center justify-center flex-shrink-0">
+            <CalendarDays className="w-5 h-5" />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="text-lg font-extrabold text-[#F9FAFB]">Weekly Meal Timetable (Monday – Sunday)</h2>
+              {data?.is_published ? (
+                <span className="px-2.5 py-0.5 rounded-full bg-[#22C55E]/15 border border-[#22C55E]/35 text-[#22C55E] text-[10px] font-bold uppercase">
+                  Published
+                </span>
+              ) : (
+                <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-[#F59E0B] text-[10px] font-bold uppercase">
+                  Draft
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-[#9CA3AF] mt-0.5">
+              Enter separate Veg Dish and Non-Veg Dish for each day and meal. Publishing updates Students’ My Weekly
+              Menu and Today’s Meals cards.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => saveMutation.mutate(false)}
+            disabled={saveMutation.isPending || isLoading}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#1B2633] hover:bg-[#233142] border border-[#263442] text-[#F9FAFB] text-xs font-bold transition-colors disabled:opacity-50"
+          >
+            <Save className="w-3.5 h-3.5" />
+            Save Draft
+          </button>
+          <button
+            type="button"
+            onClick={() => saveMutation.mutate(true)}
+            disabled={saveMutation.isPending || isLoading}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] hover:brightness-110 text-slate-950 text-xs font-extrabold shadow-lg shadow-emerald-950/40 disabled:opacity-50"
+          >
+            <Send className="w-3.5 h-3.5" />
+            {saveMutation.isPending ? 'Publishing...' : 'Save & Publish Timetable'}
+          </button>
+        </div>
+      </div>
+
+      {(statusMsg || errorMsg) && (
+        <div
+          className={`mx-5 mt-4 p-3.5 rounded-2xl border text-xs font-semibold flex items-center gap-2 ${
+            errorMsg
+              ? 'bg-red-500/10 border-red-500/35 text-red-400'
+              : 'bg-[#22C55E]/10 border-[#22C55E]/35 text-[#34D399]'
+          }`}
+        >
+          <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
+          <span>{errorMsg || statusMsg}</span>
+        </div>
+      )}
+
+      {isLoading || !data ? (
+        <div className="p-8 text-center text-sm text-[#9CA3AF]">Loading weekly timetable...</div>
+      ) : (
+        <div className="overflow-x-auto p-4 sm:p-5">
+          <table className="w-full text-xs border-collapse">
+            <thead>
+              <tr className="bg-[#111820] border-b border-[#263442]">
+                <th className="text-left px-3.5 py-3 text-[11px] font-bold text-[#9CA3AF] uppercase tracking-wider w-32">
+                  Day
+                </th>
+                {MEAL_COLS.map((col) => (
+                  <th
+                    key={col.key}
+                    className="text-left px-3 py-3 text-[11px] font-bold text-[#9CA3AF] uppercase tracking-wider min-w-[210px]"
+                  >
+                    {col.label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#263442]">
+              {data.days.map((day) => (
+                <tr key={day.day_of_week} className="hover:bg-[#1B2633]/35">
+                  <td className="px-3.5 py-3.5 align-top font-bold text-sm text-[#F9FAFB] whitespace-nowrap">
+                    {day.day_name}
+                  </td>
+                  {MEAL_COLS.map((col) => {
+                    const val = grid[cellKey(day.day_of_week, col.key)] || { veg_dish: '', non_veg_dish: '' };
+                    return (
+                      <td key={col.key} className="px-3 py-3 align-top space-y-2">
+                        <div>
+                          <label className="block text-[10px] font-bold text-[#34D399] uppercase mb-1">
+                            Veg Dish
+                          </label>
+                          <input
+                            type="text"
+                            value={val.veg_dish}
+                            onChange={(e) => updateCell(day.day_of_week, col.key, 'veg_dish', e.target.value)}
+                            placeholder="e.g. Paneer"
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-500/30 bg-[#1B2633] text-[#F9FAFB] placeholder-[#9CA3AF]/45 text-xs focus:outline-none focus:border-[#10B981]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold text-rose-400 uppercase mb-1">
+                            Non-Veg Dish
+                          </label>
+                          <input
+                            type="text"
+                            value={val.non_veg_dish}
+                            onChange={(e) => updateCell(day.day_of_week, col.key, 'non_veg_dish', e.target.value)}
+                            placeholder="e.g. Chicken Gravy"
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-rose-500/30 bg-[#1B2633] text-[#F9FAFB] placeholder-[#9CA3AF]/45 text-xs focus:outline-none focus:border-rose-400"
+                          />
+                        </div>
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+};
+
 const AdminMealsPage: React.FC = () => {
   const { data, isLoading } = useQuery({
     queryKey: ['admin-meal-configs'],
@@ -168,11 +378,14 @@ const AdminMealsPage: React.FC = () => {
   return (
     <div className="space-y-6 animate-fade-slide-up">
       <div>
-        <h1 className="text-2xl font-extrabold text-[#F9FAFB]">Meal Sessions & Daily Menus</h1>
+        <h1 className="text-2xl font-extrabold text-[#F9FAFB]">Meal Sessions & Weekly Timetable</h1>
         <p className="text-xs text-[#9CA3AF] mt-1">
-          Configure Breakfast, Lunch, Snacks, and Dinner timings (Asia/Kolkata) and set Veg / Non-Veg menus
+          Configure Breakfast, Lunch, Snacks, and Dinner timings (Asia/Kolkata) and publish the 7-day Veg / Non-Veg
+          meal timetable
         </p>
       </div>
+
+      <WeeklyMealTimetableSection />
 
       {isLoading || !data ? (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

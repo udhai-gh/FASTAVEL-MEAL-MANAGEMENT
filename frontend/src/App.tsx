@@ -6,6 +6,7 @@ import AppLayout from './layouts/AppLayout';
 
 import LoginPage from './pages/LoginPage';
 import StudentDashboard from './pages/student/StudentDashboard';
+import StudentWeeklyMenuPage from './pages/student/StudentWeeklyMenuPage';
 import StudentHistoryPage from './pages/student/StudentHistoryPage';
 import StudentProfilePage from './pages/student/StudentProfilePage';
 import ServerDashboard from './pages/server/ServerDashboard';
@@ -57,6 +58,7 @@ function App() {
                   <AppLayout>
                     <Routes>
                       <Route path="dashboard" element={<StudentDashboard />} />
+                      <Route path="weekly-menu" element={<StudentWeeklyMenuPage />} />
                       <Route path="history" element={<StudentHistoryPage />} />
                       <Route path="profile" element={<StudentProfilePage />} />
                       <Route path="*" element={<Navigate to="dashboard" replace />} />

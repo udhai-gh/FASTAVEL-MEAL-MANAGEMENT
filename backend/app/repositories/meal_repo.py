@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.models.meal import (
     MEAL_ORDER,
+    WEEKDAY_NAMES,
     MealCollection,
     MealSession,
     MealSessionConfig,
@@ -16,6 +17,7 @@ from app.models.meal import (
     MealTransactionStatus,
     MealType,
     TokenStatus,
+    WeeklyMenuEntry,
 )
 from app.models.student import Student
 from app.utils.time_utils import (
@@ -336,3 +338,37 @@ class MealRepository:
                 .order_by(Student.student_id.asc())
             ).all()
         )
+
+    @staticmethod
+    def ensure_weekly_menu_entries(db: Session) -> list[WeeklyMenuEntry]:
+        """Ensure all 28 (Monday..Sunday x Breakfast..Dinner) weekly timetable cells exist."""
+        existing = {
+            (row.day_of_week, row.meal_type): row
+            for row in db.scalars(select(WeeklyMenuEntry)).all()
+        }
+        created = False
+        for day_idx, _day_name in WEEKDAY_NAMES:
+            for meal_type in MEAL_ORDER:
+                if (day_idx, meal_type) not in existing:
+                    entry = WeeklyMenuEntry(
+                        day_of_week=day_idx,
+                        meal_type=meal_type,
+                        veg_dish="",
+                        non_veg_dish="",
+                        is_published=False,
+                        published_at=None,
+                    )
+                    db.add(entry)
+                    existing[(day_idx, meal_type)] = entry
+                    created = True
+        if created:
+            try:
+                db.commit()
+            except IntegrityError:
+                db.rollback()
+        return [
+            existing[(day_idx, meal_type)]
+            for day_idx, _ in WEEKDAY_NAMES
+            for meal_type in MEAL_ORDER
+        ]
+

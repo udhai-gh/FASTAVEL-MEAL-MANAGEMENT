@@ -6,6 +6,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Integer,
     String,
     Text,
     Time,
@@ -163,3 +164,34 @@ class MealTransaction(Base):
     student: Mapped["Student"] = relationship("Student")
     session: Mapped["MealSession"] = relationship("MealSession")
     server: Mapped["FoodServer | None"] = relationship("FoodServer")
+
+
+WEEKDAY_NAMES: list[tuple[int, str]] = [
+    (0, "Monday"),
+    (1, "Tuesday"),
+    (2, "Wednesday"),
+    (3, "Thursday"),
+    (4, "Friday"),
+    (5, "Saturday"),
+    (6, "Sunday"),
+]
+
+
+class WeeklyMenuEntry(Base):
+    """Weekly meal timetable cell storing separate Veg & Non-Veg dishes per weekday and meal."""
+    __tablename__ = "weekly_menu_entries"
+    __table_args__ = (
+        UniqueConstraint("day_of_week", "meal_type", name="uq_weekly_day_meal"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    day_of_week: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
+    meal_type: Mapped[str] = mapped_column(String(20), index=True, nullable=False)
+    veg_dish: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    non_veg_dish: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    is_published: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=now_kolkata, onupdate=now_kolkata, nullable=False
+    )
+

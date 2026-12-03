@@ -15,3 +15,16 @@ class MealConfigUpdateRequest(BaseModel):
     is_enabled: bool = True
     veg_menu: str = Field(default="", max_length=1000)
     non_veg_menu: str = Field(default="", max_length=1000)
+
+
+class WeeklyMenuCellInput(BaseModel):
+    day_of_week: int = Field(..., ge=0, le=6)
+    meal_type: str = Field(..., pattern=r"^(BREAKFAST|LUNCH|SNACKS|DINNER)$")
+    veg_dish: str = Field(default="", max_length=500)
+    non_veg_dish: str = Field(default="", max_length=500)
+
+
+class WeeklyTimetableSaveRequest(BaseModel):
+    entries: list[WeeklyMenuCellInput] = Field(..., min_length=1, max_length=28)
+    publish: bool = True
+

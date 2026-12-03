@@ -4,6 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { FoodCategoryBadge } from '../components/FoodCategoryBadge';
 import {
   CalendarClock,
+  CalendarDays,
   ClipboardList,
   Clock,
   History,
@@ -30,6 +31,7 @@ interface NavItem {
 const navByRole: Record<UserRole, NavItem[]> = {
   STUDENT: [
     { to: '/student/dashboard', label: 'Today’s Meals', shortLabel: 'Meals', icon: <LayoutDashboard className="w-4 h-4" /> },
+    { to: '/student/weekly-menu', label: 'My Weekly Menu', shortLabel: 'Menu', icon: <CalendarDays className="w-4 h-4" /> },
     { to: '/student/history', label: 'Meal History', shortLabel: 'History', icon: <History className="w-4 h-4" /> },
     { to: '/student/profile', label: 'My Profile', shortLabel: 'Profile', icon: <User className="w-4 h-4" /> },
   ],

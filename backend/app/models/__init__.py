@@ -4,6 +4,7 @@ from app.models.auth_otp import OTPVerification
 from app.models.meal import (
     MEAL_LABELS,
     MEAL_ORDER,
+    WEEKDAY_NAMES,
     MealCollection,
     MealSession,
     MealSessionConfig,
@@ -12,6 +13,7 @@ from app.models.meal import (
     MealTransactionStatus,
     MealType,
     TokenStatus,
+    WeeklyMenuEntry,
 )
 from app.models.server import FoodServer
 from app.models.student import AccountStatus, FoodCategory, Student
@@ -20,6 +22,7 @@ from app.models.user import User, UserRole
 __all__ = [
     "MEAL_LABELS",
     "MEAL_ORDER",
+    "WEEKDAY_NAMES",
     "AccountStatus",
     "AuditLog",
     "Base",
@@ -39,4 +42,5 @@ __all__ = [
     "TokenStatus",
     "User",
     "UserRole",
+    "WeeklyMenuEntry",
 ]

@@ -36,8 +36,9 @@ from app.schemas.admin import (
     StudentUpdateRequest,
 )
 from app.schemas.common import APIResponse
-from app.schemas.meal import MealConfigUpdateRequest
+from app.schemas.meal import MealConfigUpdateRequest, WeeklyTimetableSaveRequest
 from app.services.bulk_import_service import BulkImportService, ServerExcelService
+from app.services.meal_service import MealService
 from app.utils.time_utils import (
     current_time_kolkata,
     ensure_aware,
@@ -1037,6 +1038,27 @@ def update_meal_config(
         },
         message=f"{cfg.display_name} session updated successfully.",
     )
+
+
+@router.get("/weekly-timetable", response_model=APIResponse[dict])
+def get_weekly_timetable(admin: User = Depends(get_current_admin), db: Session = Depends(get_db)):
+    data = MealService.get_admin_weekly_timetable(db)
+    return APIResponse(data=data, message="Weekly meal timetable retrieved.")
+
+
+@router.put("/weekly-timetable", response_model=APIResponse[dict])
+def save_weekly_timetable(
+    req: WeeklyTimetableSaveRequest,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    data = MealService.save_weekly_timetable(db, req.entries, req.publish, admin.id)
+    msg = (
+        "Weekly meal timetable saved and published."
+        if req.publish
+        else "Weekly meal timetable draft saved."
+    )
+    return APIResponse(data=data, message=msg)
 
 
 # ─── COLLECTIONS, REJECTED ATTEMPTS, AUDIT LOGS & EXPORT ──────────────────────
