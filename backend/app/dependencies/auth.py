@@ -1,6 +1,5 @@
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -84,16 +83,5 @@ def get_current_server(
     return server
 
 
-def get_current_admin(db: Session = Depends(get_db)) -> User:
-    admin = db.scalar(
-        select(User).where(
-            User.role == UserRole.ADMIN.value,
-            User.is_active.is_(True),
-        )
-    )
-    if not admin:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={"code": "ADMIN_NOT_FOUND", "message": "Active admin account not found."},
-        )
-    return admin
+def get_current_admin(user: User = Depends(require_role(UserRole.ADMIN))) -> User:
+    return user

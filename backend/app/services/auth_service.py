@@ -371,6 +371,8 @@ class AuthService:
         if not user and (expected_role is None or expected_role == UserRole.STUDENT.value):
             student_match = UserRepository.get_student_by_student_id(db, clean_username)
             user = student_match.user if student_match else None
+        if not user:
+            user = UserRepository.get_by_email_ci(db, clean_username)
 
         password_valid = False
         if user:
@@ -416,17 +418,18 @@ class AuthService:
             bool(user.student and user.student.first_login_completed)
         )
 
-        # First-time login: allow direct sign-in without OTP across all roles, then mark completed
-        if not first_login_done:
-            user.first_login_completed = True
-            if user.role == UserRole.STUDENT.value and user.student:
-                user.student.first_login_completed = True
+        # Admins never require email OTP; Students & Food Servers skip OTP only on first login
+        if user.role == UserRole.ADMIN.value or not first_login_done:
+            if not first_login_done:
+                user.first_login_completed = True
+                if user.role == UserRole.STUDENT.value and user.student:
+                    user.student.first_login_completed = True
             user.last_login_at = now_kolkata()
             db.commit()
 
             AuditRepository.log(
                 db=db,
-                action="LOGIN_SUCCESS_FIRST_LOGIN",
+                action="LOGIN_SUCCESS_FIRST_LOGIN" if not first_login_done else "LOGIN_SUCCESS",
                 user_id=user.id,
                 entity_type="User",
                 entity_id=str(user.id),
@@ -434,9 +437,9 @@ class AuthService:
                 user_agent=user_agent,
                 metadata={"role": user.role, "username": user.username},
             )
-            return _issue_tokens(user, display_name, extra={"first_login": True})
+            return _issue_tokens(user, display_name, extra={"first_login": not first_login_done})
 
-        # Second & subsequent logins: send 6-digit OTP to registered email (all roles)
+        # Second & subsequent logins for Student & Food Server: send 6-digit OTP to registered email
         otp_rec, challenge_token = _create_and_send_otp(db, user, purpose="LOGIN")
         AuditRepository.log(
             db=db,
