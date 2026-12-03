@@ -244,3 +244,40 @@ export interface MealConfigItem {
   veg_menu: string;
   non_veg_menu: string;
 }
+
+export interface BulkImportRow {
+  row_number: number;
+  student_id: string;
+  name: string;
+  department: string;
+  hostel_name: string;
+  food_category: string;
+  email: string;
+  status: 'valid' | 'invalid' | 'duplicate';
+  reason: string | null;
+}
+
+export interface BulkImportPreviewResponse {
+  filename: string;
+  total_rows: number;
+  valid_count: number;
+  invalid_count: number;
+  duplicate_count: number;
+  skipped_count: number;
+  preview_truncated: boolean;
+  preview_limit: number;
+  preview_rows: BulkImportRow[];
+  rejected_rows: BulkImportRow[];
+}
+
+export interface BulkImportCommitResponse {
+  filename: string;
+  total_rows: number;
+  imported_count: number;
+  valid_count: number;
+  invalid_count: number;
+  duplicate_count: number;
+  skipped_count: number;
+  default_password: string;
+  skipped_rows: BulkImportRow[];
+}

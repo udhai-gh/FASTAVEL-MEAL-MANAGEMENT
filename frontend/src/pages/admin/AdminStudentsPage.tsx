@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminService } from '../../services';
 import { FoodCategoryBadge } from '../../components/FoodCategoryBadge';
-import { AlertTriangle, Edit2, Plus, Search, ToggleLeft, ToggleRight, Trash2, X } from 'lucide-react';
+import BulkImportStudentsModal from '../../components/BulkImportStudentsModal';
+import { AlertTriangle, Edit2, FileSpreadsheet, Plus, Search, ToggleLeft, ToggleRight, Trash2, X } from 'lucide-react';
 import type { AdminStudent, FoodCategory } from '../../types';
 
 const AdminStudentsPage: React.FC = () => {
@@ -10,6 +11,7 @@ const AdminStudentsPage: React.FC = () => {
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
+  const [bulkOpen, setBulkOpen] = useState(false);
   const [editing, setEditing] = useState<AdminStudent | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AdminStudent | null>(null);
   const [deleteError, setDeleteError] = useState('');
@@ -124,13 +126,22 @@ const AdminStudentsPage: React.FC = () => {
             Add/edit students, assign Veg or Non-Veg category, and manage credentials
           </p>
         </div>
-        <button
-          onClick={openCreate}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] hover:brightness-110 text-slate-950 text-xs font-bold shadow-lg shadow-emerald-950/40 self-start sm:self-auto"
-        >
-          <Plus className="w-4 h-4" />
-          Add Student
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+          <button
+            onClick={() => setBulkOpen(true)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#1B2633] hover:bg-[#233142] border border-[#263442] text-[#34D399] text-xs font-bold transition-colors"
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            Bulk Import Students
+          </button>
+          <button
+            onClick={openCreate}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] hover:brightness-110 text-slate-950 text-xs font-bold shadow-lg shadow-emerald-950/40"
+          >
+            <Plus className="w-4 h-4" />
+            Add Student
+          </button>
+        </div>
       </div>
 
       {/* Filters */}
@@ -430,6 +441,15 @@ const AdminStudentsPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      <BulkImportStudentsModal
+        open={bulkOpen}
+        onClose={() => setBulkOpen(false)}
+        onImported={() => {
+          queryClient.invalidateQueries({ queryKey: ['admin-students'] });
+          queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] });
+        }}
+      />
     </div>
   );
 };
