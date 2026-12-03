@@ -281,14 +281,14 @@ const AdminStudentsPage: React.FC = () => {
                     value={form.student_id}
                     onChange={(e) => {
                       const val = e.target.value;
-                      const formattedSid = val.trim().toUpperCase();
+                      const lowerSid = val.trim().toLowerCase();
                       setForm((f) => ({
                         ...f,
                         student_id: val,
-                        email: formattedSid ? `${formattedSid}@kce.ac.in` : '',
+                        email: lowerSid ? `${lowerSid}@kce.ac.in` : '',
                       }));
                     }}
-                    placeholder="e.g. 717825F253"
+                    placeholder="e.g. 717825F255"
                     className="fv-input font-mono"
                   />
                 </div>
@@ -312,7 +312,7 @@ const AdminStudentsPage: React.FC = () => {
                   type="email"
                   value={form.email}
                   onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-                  placeholder="717825F253@kce.ac.in"
+                  placeholder="717825f255@kce.ac.in"
                   className="fv-input"
                 />
               </div>

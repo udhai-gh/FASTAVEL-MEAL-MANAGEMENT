@@ -45,12 +45,8 @@ class UserRepository:
 
     @staticmethod
     def format_student_email(student_id: str, provided_email: str | None = None) -> str:
-        """Default to studentID@kce.ac.in and preserve exact studentID casing when matching that format."""
-        sid = student_id.strip().upper()
-        default_email = f"{sid}@kce.ac.in"
+        """Default to lowercase studentid@kce.ac.in (e.g. 717825F255 -> 717825f255@kce.ac.in)."""
+        default_email = f"{student_id.strip().lower()}@kce.ac.in"
         if not provided_email or not provided_email.strip():
             return default_email
-        cleaned = provided_email.strip()
-        if cleaned.lower() == default_email.lower():
-            return default_email
-        return cleaned.lower()
+        return provided_email.strip().lower()

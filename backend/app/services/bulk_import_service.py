@@ -272,7 +272,9 @@ class BulkImportService:
             hostel = raw["hostel_name"]
             raw_cat = raw["food_category"]
             norm_cat = _normalize_food_category(raw_cat) if raw_cat else None
-            generated_email = f"{sid}@kce.ac.in" if sid and STUDENT_ID_PATTERN.match(sid) else ""
+            generated_email = (
+                UserRepository.format_student_email(sid) if sid and STUDENT_ID_PATTERN.match(sid) else ""
+            )
 
             errors: list[str] = []
             if not sid_raw:
