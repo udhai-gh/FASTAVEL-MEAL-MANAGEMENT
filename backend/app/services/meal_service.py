@@ -101,6 +101,19 @@ class MealService:
             timing_display = f"{format_time_12h(s.start_time)} – {format_time_12h(s.end_time)}"
             expires_dt = combine_kolkata(today, s.end_time)
 
+            if has_published_timetable:
+                weekly_cell = today_weekly_entries.get(s.meal_type)
+                raw_dish = (
+                    (weekly_cell.non_veg_dish if student.food_category == FoodCategory.NON_VEG.value else weekly_cell.veg_dish).strip()
+                    if weekly_cell
+                    else ""
+                )
+                is_meal_scheduled = bool(raw_dish)
+                assigned_menu = raw_dish or "Not scheduled"
+            else:
+                is_meal_scheduled = True
+                assigned_menu = _menu_for_category(s, student.food_category)
+
             if is_received:
                 availability = "RECEIVED"
                 collection_status = "RECEIVED"
@@ -117,6 +130,12 @@ class MealService:
                 can_generate = False
                 status_label = "Disabled"
                 next_text = "Session currently disabled by Admin"
+            elif not is_meal_scheduled:
+                availability = "NOT_AVAILABLE"
+                collection_status = "NOT_SCHEDULED"
+                can_generate = False
+                status_label = "Not Scheduled"
+                next_text = "Not scheduled for today"
             elif now_t < s.start_time:
                 availability = "NOT_AVAILABLE"
                 collection_status = "NOT_AVAILABLE"
@@ -135,17 +154,6 @@ class MealService:
                 can_generate = False
                 status_label = "Expired"
                 next_text = f"Expired • Next available tomorrow at {format_time_12h(s.start_time)}"
-
-            if has_published_timetable:
-                weekly_cell = today_weekly_entries.get(s.meal_type)
-                raw_dish = (
-                    (weekly_cell.non_veg_dish if student.food_category == FoodCategory.NON_VEG.value else weekly_cell.veg_dish).strip()
-                    if weekly_cell
-                    else ""
-                )
-                assigned_menu = raw_dish or "Not scheduled"
-            else:
-                assigned_menu = _menu_for_category(s, student.food_category)
 
             cards.append(
                 {
@@ -215,6 +223,35 @@ class MealService:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail={"code": "SESSION_DISABLED", "message": f"{meal_label} session is currently disabled."},
             )
+
+        WeeklyMenuEntry.__table__.create(bind=db.get_bind(), checkfirst=True)
+        has_published_timetable = (
+            db.scalar(
+                select(WeeklyMenuEntry.id).where(WeeklyMenuEntry.is_published.is_(True)).limit(1)
+            )
+            is not None
+        )
+        if has_published_timetable:
+            weekly_cell = db.scalar(
+                select(WeeklyMenuEntry).where(
+                    WeeklyMenuEntry.day_of_week == today.weekday(),
+                    WeeklyMenuEntry.meal_type == meal_type,
+                    WeeklyMenuEntry.is_published.is_(True),
+                )
+            )
+            raw_dish = (
+                (weekly_cell.non_veg_dish if student.food_category == FoodCategory.NON_VEG.value else weekly_cell.veg_dish).strip()
+                if weekly_cell
+                else ""
+            )
+            if not raw_dish:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail={
+                        "code": "MEAL_NOT_SCHEDULED",
+                        "message": f"{meal_label} is not scheduled for today.",
+                    },
+                )
 
         # Already collected check
         existing = MealRepository.get_collection(db, student.id, session.id)
