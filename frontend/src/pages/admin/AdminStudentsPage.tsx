@@ -96,7 +96,10 @@ const AdminStudentsPage: React.FC = () => {
         if (form.password.trim()) payload.password = form.password.trim();
         return adminService.updateStudent(editing.id, payload);
       }
-      return adminService.createStudent(form);
+      return adminService.createStudent({
+        ...form,
+        password: form.password.trim() || undefined,
+      });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-students'] });
@@ -653,14 +656,17 @@ const AdminStudentsPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-[#9CA3AF] mb-1">
-                  {editing ? 'Reset Password (optional)' : 'Initial Password'}
+                  {editing ? 'Reset Password (optional)' : 'Initial Password (optional)'}
                 </label>
                 <input
-                  required={!editing}
                   type="password"
                   value={form.password}
                   onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
-                  placeholder={editing ? 'Leave blank to keep unchanged' : 'Minimum 6 characters'}
+                  placeholder={
+                    editing
+                      ? 'Leave blank to keep unchanged'
+                      : 'Leave blank for last 6 digits of Student ID (e.g. 25F201)'
+                  }
                   className="fv-input"
                 />
               </div>

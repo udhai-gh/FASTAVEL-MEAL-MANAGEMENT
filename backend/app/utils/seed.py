@@ -82,7 +82,8 @@ def seed() -> None:
             ("23AD104", "23ad104@kce.ac.in", "Karthik S", "AI & Data Science", "Ruby Hostel", FoodCategory.NON_VEG.value),
         ]
         for sid, email, name, dept, hostel, cat in students:
-            pw_hash = hash_password("Student@1234")
+            initial_pw = sid[-6:]
+            pw_hash = hash_password(initial_pw)
             u = User(
                 username=sid,
                 email=email,
@@ -109,7 +110,7 @@ def seed() -> None:
                     is_active=True,
                 )
             )
-            print(f"  [+] Student: {sid} ({email}) / Student@1234 ({name} - {cat})")
+            print(f"  [+] Student: {sid} ({email}) / {initial_pw} ({name} - {cat})")
 
         db.commit()
         print("\n[SUCCESS] Fastavel seed complete!")

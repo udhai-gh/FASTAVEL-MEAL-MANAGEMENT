@@ -207,7 +207,8 @@ def create_student(
             },
         )
 
-    pw_hash = hash_password(req.password)
+    initial_password = (req.password or "").strip() or sid[-6:]
+    pw_hash = hash_password(initial_password)
     try:
         user = User(
             username=sid,

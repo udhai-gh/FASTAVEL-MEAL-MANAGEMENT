@@ -10,7 +10,17 @@ class StudentCreateRequest(BaseModel):
     department: str = Field(..., min_length=2, max_length=100)
     hostel_name: str = Field(..., min_length=2, max_length=100)
     food_category: str = Field(..., pattern=r"^(VEG|NON_VEG)$")
-    password: str = Field(..., min_length=6, max_length=128)
+    password: str | None = Field(default=None, max_length=128)
+
+    @field_validator("password")
+    @classmethod
+    def validate_optional_password(cls, v: str | None) -> str | None:
+        if v is None or not v.strip():
+            return None
+        clean = v.strip()
+        if len(clean) < 6:
+            raise ValueError("Password must be at least 6 characters when provided.")
+        return clean
 
 
 class StudentUpdateRequest(BaseModel):
