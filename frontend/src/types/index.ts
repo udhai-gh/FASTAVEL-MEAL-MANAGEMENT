@@ -281,3 +281,14 @@ export interface BulkImportCommitResponse {
   default_password: string;
   skipped_rows: BulkImportRow[];
 }
+
+export interface BulkDeleteStudentsResponse {
+  requested_count: number;
+  deleted_count: number;
+  deactivated_count: number;
+  missing_ids: number[];
+  deleted_ids: number[];
+  deactivated_ids: number[];
+  deleted_student_codes: string[];
+  deactivated_student_codes: string[];
+}

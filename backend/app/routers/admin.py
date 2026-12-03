@@ -31,6 +31,7 @@ from app.repositories.user_repo import UserRepository
 from app.schemas.admin import (
     ServerCreateRequest,
     ServerUpdateRequest,
+    StudentBulkDeleteRequest,
     StudentCreateRequest,
     StudentUpdateRequest,
 )
@@ -395,24 +396,9 @@ def toggle_student_status(
     )
 
 
-@router.delete("/students/{student_db_id}", response_model=APIResponse[dict])
-def delete_student(
-    student_db_id: int,
-    admin: User = Depends(get_current_admin),
-    db: Session = Depends(get_db),
-):
-    student = db.scalar(select(Student).where(Student.id == student_db_id))
-    if not student:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={"code": "NOT_FOUND", "message": "Student not found."},
-        )
-
-    student_code = student.student_id
-    student_name = student.name
+def _purge_student_records(db: Session, student: Student) -> None:
+    """Permanently remove a student and dependent non-collection rows in FK-safe order."""
     user_id = student.user_id
-
-    # Clean dependent rows in foreign-key-safe order (meal_collections.token_id uses RESTRICT)
     token_ids = list(db.scalars(select(MealToken.id).where(MealToken.student_id == student.id)).all())
     if token_ids:
         db.execute(
@@ -435,6 +421,119 @@ def delete_student(
     db.execute(delete(MealToken).where(MealToken.student_id == student.id))
     db.execute(delete(Student).where(Student.id == student.id))
     db.execute(delete(User).where(User.id == user_id))
+
+
+@router.delete("/students", response_model=APIResponse[dict])
+def bulk_delete_students(
+    req: StudentBulkDeleteRequest,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    unique_ids = req.student_ids
+    students = db.scalars(select(Student).where(Student.id.in_(unique_ids))).all()
+    if not students:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "NOT_FOUND", "message": "None of the selected students were found."},
+        )
+
+    students_by_id = {s.id: s for s in students}
+    missing_ids = [sid for sid in unique_ids if sid not in students_by_id]
+
+    students_with_collections = set(
+        db.scalars(
+            select(MealCollection.student_id)
+            .where(MealCollection.student_id.in_(list(students_by_id.keys())))
+            .distinct()
+        ).all()
+    )
+
+    deleted_ids: list[int] = []
+    deleted_codes: list[str] = []
+    deactivated_ids: list[int] = []
+    deactivated_codes: list[str] = []
+
+    try:
+        for sid in unique_ids:
+            student = students_by_id.get(sid)
+            if not student:
+                continue
+            if student.id in students_with_collections:
+                student.is_active = False
+                student.account_status = AccountStatus.INACTIVE.value
+                student.user.is_active = False
+                student.user.account_status = AccountStatus.INACTIVE.value
+                deactivated_ids.append(student.id)
+                deactivated_codes.append(student.student_id)
+            else:
+                deleted_ids.append(student.id)
+                deleted_codes.append(student.student_id)
+                _purge_student_records(db, student)
+
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={
+                "code": "BULK_DELETE_FAILED",
+                "message": "Unable to complete bulk student deletion. No changes were saved.",
+            },
+        ) from exc
+
+    AuditRepository.log(
+        db=db,
+        action="STUDENTS_BULK_DELETED",
+        user_id=admin.id,
+        entity_type="Student",
+        metadata={
+            "deleted_ids": deleted_ids,
+            "deleted_codes": deleted_codes,
+            "deactivated_ids": deactivated_ids,
+            "deactivated_codes": deactivated_codes,
+            "missing_ids": missing_ids,
+        },
+    )
+
+    parts: list[str] = []
+    if deleted_ids:
+        parts.append(f"{len(deleted_ids)} permanently deleted")
+    if deactivated_ids:
+        parts.append(f"{len(deactivated_ids)} deactivated (meal collection history preserved)")
+    if missing_ids:
+        parts.append(f"{len(missing_ids)} not found")
+
+    return APIResponse(
+        data={
+            "requested_count": len(unique_ids),
+            "deleted_count": len(deleted_ids),
+            "deactivated_count": len(deactivated_ids),
+            "missing_ids": missing_ids,
+            "deleted_ids": deleted_ids,
+            "deactivated_ids": deactivated_ids,
+            "deleted_student_codes": deleted_codes,
+            "deactivated_student_codes": deactivated_codes,
+        },
+        message="Selected students processed: " + ", ".join(parts) + ".",
+    )
+
+
+@router.delete("/students/{student_db_id}", response_model=APIResponse[dict])
+def delete_student(
+    student_db_id: int,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    student = db.scalar(select(Student).where(Student.id == student_db_id))
+    if not student:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "NOT_FOUND", "message": "Student not found."},
+        )
+
+    student_code = student.student_id
+    student_name = student.name
+    _purge_student_records(db, student)
     db.commit()
 
     AuditRepository.log(

@@ -56,6 +56,8 @@ export const adminService = {
   updateStudent: (id: number, payload: Record<string, unknown>) => api.put(`/admin/students/${id}`, payload),
   toggleStudentStatus: (id: number) => api.patch(`/admin/students/${id}/status`),
   deleteStudent: (id: number) => api.delete(`/admin/students/${id}`),
+  bulkDeleteStudents: (studentIds: number[]) =>
+    api.delete('/admin/students', { data: { student_ids: studentIds } }),
   downloadStudentTemplate: async () => {
     const res = await api.get('/admin/students/bulk-import/template', { responseType: 'blob' });
     const url = window.URL.createObjectURL(new Blob([res.data]));

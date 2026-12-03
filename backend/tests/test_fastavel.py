@@ -1134,5 +1134,106 @@ def test_bulk_import_students_xlsx_csv_and_rbac(client: TestClient, db_session: 
     assert big_commit.json()["data"]["skipped_count"] == 0
 
 
+def test_admin_bulk_select_and_delete_students(client: TestClient, db_session: Session):
+    _seed_entities(db_session)
+
+    st_tok = client.post("/api/v1/auth/login", json={"username": "23IT101", "password": "Student@1234"}).json()["data"]["access_token"]
+    srv_tok = client.post("/api/v1/auth/login", json={"username": "server01", "password": "Server@1234"}).json()["data"]["access_token"]
+    adm_tok = client.post("/api/v1/auth/login", json={"username": "admin@fastavel.edu", "password": "Admin@1234"}).json()["data"]["access_token"]
+    adm_headers = {"Authorization": f"Bearer {adm_tok}"}
+
+    # Create two additional students (one will stay unselected, one selected without meal history)
+    s_no_history = client.post(
+        "/api/v1/admin/students",
+        json={
+            "student_id": "24DEL001",
+            "name": "No History Student",
+            "department": "CSE",
+            "hostel_name": "Ruby Hostel",
+            "food_category": "VEG",
+            "password": "Student@1234",
+        },
+        headers=adm_headers,
+    ).json()["data"]
+    s_unselected = client.post(
+        "/api/v1/admin/students",
+        json={
+            "student_id": "24KEEP01",
+            "name": "Keep Student",
+            "department": "IT",
+            "hostel_name": "Pearl Hostel",
+            "food_category": "NON_VEG",
+            "password": "Student@1234",
+        },
+        headers=adm_headers,
+    ).json()["data"]
+
+    # Give seeded 23IT101 a verified meal collection record
+    dt_8am = _ist_dt(8, 0)
+    with patch("app.services.meal_service.now_kolkata", return_value=dt_8am), \
+         patch("app.services.meal_service.today_kolkata", return_value=dt_8am.date()), \
+         patch("app.repositories.meal_repo.now_kolkata", return_value=dt_8am), \
+         patch("app.repositories.meal_repo.today_kolkata", return_value=dt_8am.date()):
+        qr = client.post("/api/v1/student/meals/BREAKFAST/qr", headers={"Authorization": f"Bearer {st_tok}"}).json()["data"]
+        assert client.post(
+            "/api/v1/server/scan/approve",
+            json={"token_id": qr["token_id"]},
+            headers={"Authorization": f"Bearer {srv_tok}"},
+        ).status_code == 200
+
+    # Admin-only authorization enforced
+    assert client.request("DELETE", "/api/v1/admin/students", json={"student_ids": [s_no_history["id"]]}).status_code == 401
+    assert client.request(
+        "DELETE",
+        "/api/v1/admin/students",
+        json={"student_ids": [s_no_history["id"]]},
+        headers={"Authorization": f"Bearer {st_tok}"},
+    ).status_code == 403
+    assert client.request(
+        "DELETE",
+        "/api/v1/admin/students",
+        json={"student_ids": [s_no_history["id"]]},
+        headers={"Authorization": f"Bearer {srv_tok}"},
+    ).status_code == 403
+
+    # Invalid payloads rejected cleanly
+    assert client.request("DELETE", "/api/v1/admin/students", json={"student_ids": []}, headers=adm_headers).status_code == 422
+    assert client.request("DELETE", "/api/v1/admin/students", json={"student_ids": [-5]}, headers=adm_headers).status_code == 422
+    assert client.request("DELETE", "/api/v1/admin/students", json={"student_ids": [999999]}, headers=adm_headers).status_code == 404
+
+    students_list = client.get("/api/v1/admin/students", headers=adm_headers).json()["data"]
+    seeded_id = next(s["id"] for s in students_list if s["student_id"] == "23IT101")
+
+    # Select seeded (has meal collection) + s_no_history (no history) + duplicate ID + non-existent ID
+    res = client.request(
+        "DELETE",
+        "/api/v1/admin/students",
+        json={"student_ids": [seeded_id, s_no_history["id"], s_no_history["id"], 888888]},
+        headers=adm_headers,
+    )
+    assert res.status_code == 200
+    d = res.json()["data"]
+    assert d["requested_count"] == 3  # deduplicated
+    assert d["deleted_count"] == 1
+    assert d["deactivated_count"] == 1
+    assert d["deleted_ids"] == [s_no_history["id"]]
+    assert d["deactivated_ids"] == [seeded_id]
+    assert d["missing_ids"] == [888888]
+
+    # Verify post-state:
+    after_list = client.get("/api/v1/admin/students", headers=adm_headers).json()["data"]
+    after_by_code = {s["student_id"]: s for s in after_list}
+    # 1) No-history student was permanently deleted
+    assert "24DEL001" not in after_by_code
+    # 2) Student with meal collection history was soft-deactivated (records preserved!)
+    assert after_by_code["23IT101"]["is_active"] is False
+    assert after_by_code["23IT101"]["account_status"] == "INACTIVE"
+    collections = client.get("/api/v1/admin/collections", headers=adm_headers).json()["data"]
+    assert any(c["student_id"] == "23IT101" for c in collections)
+    # 3) Unselected student remains untouched & active
+    assert after_by_code[s_unselected["student_id"]]["is_active"] is True
+
+
+
 
 
