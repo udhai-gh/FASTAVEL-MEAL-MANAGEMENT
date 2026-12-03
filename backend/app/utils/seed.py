@@ -23,7 +23,7 @@ def seed() -> None:
         MealRepository.ensure_default_configs(db)
         MealRepository.ensure_sessions_for_date(db)
 
-        if db.query(User).filter(User.username == "admin@fastavel.edu").first():
+        if db.query(User).filter(User.role == UserRole.ADMIN.value).first():
             print("[INFO] Seed data already exists. Skipping user creation.")
             return
 
@@ -31,9 +31,9 @@ def seed() -> None:
 
         # Admin
         admin_user = User(
-            username="admin@fastavel.edu",
+            username="udhaya_084",
             email="udhayadurai.0804@gmail.com",
-            password_hash=hash_password("Admin@1234"),
+            password_hash=hash_password("Udhaya@255"),
             role=UserRole.ADMIN.value,
             account_status=AccountStatus.ACTIVE.value,
             first_login_completed=False,
@@ -41,7 +41,7 @@ def seed() -> None:
         )
         db.add(admin_user)
         db.flush()
-        print("  [+] Admin: admin@fastavel.edu (email: udhayadurai.0804@gmail.com) / Admin@1234")
+        print("  [+] Admin: udhaya_084 (email: udhayadurai.0804@gmail.com) / Udhaya@255")
 
         # Food Servers
         servers = [
