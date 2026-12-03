@@ -74,12 +74,12 @@ def seed() -> None:
 
         # Students (Veg & Non-Veg mix across departments and hostels)
         students = [
-            ("23IT101", "23it101@student.fastavel.edu", "Udhaya Kumar", "Information Technology", "Emerald Hostel", FoodCategory.NON_VEG.value),
-            ("23IT102", "23it102@student.fastavel.edu", "Arun Prakash", "Information Technology", "Emerald Hostel", FoodCategory.VEG.value),
-            ("23CS101", "23cs101@student.fastavel.edu", "Deepika R", "Computer Science", "Sapphire Hostel", FoodCategory.VEG.value),
-            ("23EC105", "23ec105@student.fastavel.edu", "Mohammed Rafi", "Electronics & Comm", "Emerald Hostel", FoodCategory.NON_VEG.value),
-            ("23ME110", "23me110@student.fastavel.edu", "Priya Devi", "Mechanical Engg", "Sapphire Hostel", FoodCategory.VEG.value),
-            ("23AD104", "23ad104@student.fastavel.edu", "Karthik S", "AI & Data Science", "Ruby Hostel", FoodCategory.NON_VEG.value),
+            ("23IT101", "23IT101@kce.ac.in", "Udhaya Kumar", "Information Technology", "Emerald Hostel", FoodCategory.NON_VEG.value),
+            ("23IT102", "23IT102@kce.ac.in", "Arun Prakash", "Information Technology", "Emerald Hostel", FoodCategory.VEG.value),
+            ("23CS101", "23CS101@kce.ac.in", "Deepika R", "Computer Science", "Sapphire Hostel", FoodCategory.VEG.value),
+            ("23EC105", "23EC105@kce.ac.in", "Mohammed Rafi", "Electronics & Comm", "Emerald Hostel", FoodCategory.NON_VEG.value),
+            ("23ME110", "23ME110@kce.ac.in", "Priya Devi", "Mechanical Engg", "Sapphire Hostel", FoodCategory.VEG.value),
+            ("23AD104", "23AD104@kce.ac.in", "Karthik S", "AI & Data Science", "Ruby Hostel", FoodCategory.NON_VEG.value),
         ]
         for sid, email, name, dept, hostel, cat in students:
             pw_hash = hash_password("Student@1234")

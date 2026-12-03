@@ -268,8 +268,16 @@ const AdminStudentsPage: React.FC = () => {
                   <input
                     required
                     value={form.student_id}
-                    onChange={(e) => setForm((f) => ({ ...f, student_id: e.target.value }))}
-                    placeholder="e.g. 24CS108"
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      const formattedSid = val.trim().toUpperCase();
+                      setForm((f) => ({
+                        ...f,
+                        student_id: val,
+                        email: formattedSid ? `${formattedSid}@kce.ac.in` : '',
+                      }));
+                    }}
+                    placeholder="e.g. 717825F253"
                     className="fv-input font-mono"
                   />
                 </div>
@@ -293,7 +301,7 @@ const AdminStudentsPage: React.FC = () => {
                   type="email"
                   value={form.email}
                   onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-                  placeholder="student@college.edu"
+                  placeholder="717825F253@kce.ac.in"
                   className="fv-input"
                 />
               </div>

@@ -42,3 +42,15 @@ class UserRepository:
     @staticmethod
     def get_server_by_user_id(db: Session, user_id: int) -> FoodServer | None:
         return db.scalar(select(FoodServer).where(FoodServer.user_id == user_id))
+
+    @staticmethod
+    def format_student_email(student_id: str, provided_email: str | None = None) -> str:
+        """Default to studentID@kce.ac.in and preserve exact studentID casing when matching that format."""
+        sid = student_id.strip().upper()
+        default_email = f"{sid}@kce.ac.in"
+        if not provided_email or not provided_email.strip():
+            return default_email
+        cleaned = provided_email.strip()
+        if cleaned.lower() == default_email.lower():
+            return default_email
+        return cleaned.lower()

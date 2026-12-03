@@ -274,14 +274,14 @@ class AuthService:
         db: Session,
         student_id: str,
         name: str,
-        email: str,
+        email: str | None,
         department: str,
         hostel_name: str,
         password: str,
         ip_address: str | None = None,
     ) -> dict:
         sid = student_id.strip().upper()
-        clean_email = email.strip().lower()
+        clean_email = UserRepository.format_student_email(sid, email)
 
         if (
             UserRepository.get_by_username_ci(db, sid)

@@ -189,7 +189,7 @@ def create_student(
     db: Session = Depends(get_db),
 ):
     sid = req.student_id.strip().upper()
-    clean_email = req.email.strip().lower()
+    clean_email = UserRepository.format_student_email(sid, req.email)
     if (
         UserRepository.get_by_username_ci(db, sid)
         or UserRepository.get_by_email_ci(db, clean_email)
@@ -285,7 +285,7 @@ def update_student(
         )
 
     if req.email is not None:
-        clean_email = req.email.strip().lower()
+        clean_email = UserRepository.format_student_email(student.student_id, req.email)
         existing_user_email = UserRepository.get_by_email_ci(db, clean_email)
         existing_email_owner = UserRepository.get_student_by_email(db, clean_email)
         if (existing_user_email and existing_user_email.id != student.user_id) or (

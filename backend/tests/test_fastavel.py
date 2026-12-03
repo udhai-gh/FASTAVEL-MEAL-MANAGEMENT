@@ -961,3 +961,49 @@ def test_unified_login_rbac_and_all_role_otp(client: TestClient, db_session: Ses
     assert relogin.json()["data"]["otp_required"] is True
 
 
+def test_student_kce_email_format_and_duplicate_guard(client: TestClient, db_session: Session):
+    _seed_entities(db_session)
+    adm_tok = client.post("/api/v1/auth/login", json={"username": "admin@fastavel.edu", "password": "Admin@1234"}).json()["data"]["access_token"]
+    adm_headers = {"Authorization": f"Bearer {adm_tok}"}
+
+    # Creating a student without explicit email automatically assigns studentID@kce.ac.in
+    created = client.post(
+        "/api/v1/admin/students",
+        json={
+            "student_id": "717825f253",
+            "name": "Sundar R",
+            "department": "IT",
+            "hostel_name": "H BLOCK",
+            "food_category": "NON_VEG",
+            "password": "Student@1234",
+        },
+        headers=adm_headers,
+    )
+    assert created.status_code == 201
+    st_data = created.json()["data"]
+    assert st_data["student_id"] == "717825F253"
+    assert st_data["email"] == "717825F253@kce.ac.in"
+    assert st_data["name"] == "Sundar R"
+    assert st_data["department"] == "IT"
+    assert st_data["hostel_name"] == "H BLOCK"
+    assert st_data["food_category"] == "NON_VEG"
+
+    # Creating another student whose email collides with 717825F253@kce.ac.in (case-insensitive) is blocked
+    dup = client.post(
+        "/api/v1/admin/students",
+        json={
+            "student_id": "717825F299",
+            "email": "717825f253@kce.ac.in",
+            "name": "Other Student",
+            "department": "IT",
+            "hostel_name": "H BLOCK",
+            "food_category": "VEG",
+            "password": "Student@1234",
+        },
+        headers=adm_headers,
+    )
+    assert dup.status_code == 409
+    assert dup.json()["error"]["message"] == "An account already exists with this Student ID or email address."
+
+
+
