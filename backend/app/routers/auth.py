@@ -5,15 +5,17 @@ from app.core.database import get_db
 from app.dependencies.auth import get_current_user
 from app.models.user import User, UserRole
 from app.schemas.auth import (
+    ForgotPasswordRequest,
     LoginRequest,
     LogoutRequest,
     OTPResendRequest,
     OTPVerifyRequest,
     RefreshRequest,
+    ResetPasswordRequest,
     StudentRegisterRequest,
 )
 from app.schemas.common import APIResponse
-from app.services.auth_service import AuthService
+from app.services.auth_service import AuthService, _redirect_for_role
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -22,6 +24,43 @@ def _client_info(request: Request) -> tuple[str | None, str | None]:
     ip = request.client.host if request.client else None
     ua = request.headers.get("user-agent")
     return ip, ua
+
+
+@router.post("/login", response_model=APIResponse[dict])
+def unified_login(req: LoginRequest, request: Request, db: Session = Depends(get_db)):
+    """Unified login endpoint for Student, Food Server, and Admin; role is resolved exclusively from DB."""
+    ip, ua = _client_info(request)
+    data = AuthService.authenticate(db, req.username, req.password, expected_role=None, ip_address=ip, user_agent=ua)
+    msg = data.get("message") or "Login successful."
+    return APIResponse(data=data, message=msg)
+
+
+@router.post("/verify-otp", response_model=APIResponse[dict])
+def unified_verify_otp(req: OTPVerifyRequest, request: Request, db: Session = Depends(get_db)):
+    ip, ua = _client_info(request)
+    data = AuthService.verify_otp(db, req.challenge_token, req.otp, ip, ua)
+    return APIResponse(data=data, message="OTP verified. Login successful.")
+
+
+@router.post("/resend-otp", response_model=APIResponse[dict])
+def unified_resend_otp(req: OTPResendRequest, request: Request, db: Session = Depends(get_db)):
+    ip, ua = _client_info(request)
+    data = AuthService.resend_otp(db, req.challenge_token, ip, ua)
+    return APIResponse(data=data, message="OTP sent successfully.")
+
+
+@router.post("/forgot-password", response_model=APIResponse[dict])
+def forgot_password(req: ForgotPasswordRequest, request: Request, db: Session = Depends(get_db)):
+    ip, ua = _client_info(request)
+    data = AuthService.request_password_reset(db, req.username, ip, ua)
+    return APIResponse(data=data, message="Password reset OTP sent successfully.")
+
+
+@router.post("/reset-password", response_model=APIResponse[dict])
+def reset_password(req: ResetPasswordRequest, request: Request, db: Session = Depends(get_db)):
+    ip, ua = _client_info(request)
+    data = AuthService.reset_password(db, req.challenge_token, req.otp, req.new_password, ip, ua)
+    return APIResponse(data=data, message="Password reset successful. Please log in with your new password.")
 
 
 @router.post("/student/register", response_model=APIResponse[dict], status_code=status.HTTP_201_CREATED)
@@ -51,14 +90,14 @@ def student_login(req: LoginRequest, request: Request, db: Session = Depends(get
 @router.post("/student/verify-otp", response_model=APIResponse[dict])
 def student_verify_otp(req: OTPVerifyRequest, request: Request, db: Session = Depends(get_db)):
     ip, ua = _client_info(request)
-    data = AuthService.verify_student_otp(db, req.challenge_token, req.otp, ip, ua)
+    data = AuthService.verify_otp(db, req.challenge_token, req.otp, ip, ua)
     return APIResponse(data=data, message="OTP verified. Login successful.")
 
 
 @router.post("/student/resend-otp", response_model=APIResponse[dict])
 def student_resend_otp(req: OTPResendRequest, request: Request, db: Session = Depends(get_db)):
     ip, ua = _client_info(request)
-    data = AuthService.resend_student_otp(db, req.challenge_token, ip, ua)
+    data = AuthService.resend_otp(db, req.challenge_token, ip, ua)
     return APIResponse(data=data, message="OTP sent successfully.")
 
 
@@ -66,14 +105,16 @@ def student_resend_otp(req: OTPResendRequest, request: Request, db: Session = De
 def server_login(req: LoginRequest, request: Request, db: Session = Depends(get_db)):
     ip, ua = _client_info(request)
     data = AuthService.authenticate(db, req.username, req.password, UserRole.FOOD_SERVER.value, ip, ua)
-    return APIResponse(data=data, message="Food server login successful.")
+    msg = data.get("message") or "Food server login successful."
+    return APIResponse(data=data, message=msg)
 
 
 @router.post("/admin/login", response_model=APIResponse[dict])
 def admin_login(req: LoginRequest, request: Request, db: Session = Depends(get_db)):
     ip, ua = _client_info(request)
     data = AuthService.authenticate(db, req.username, req.password, UserRole.ADMIN.value, ip, ua)
-    return APIResponse(data=data, message="Admin login successful.")
+    msg = data.get("message") or "Admin login successful."
+    return APIResponse(data=data, message=msg)
 
 
 @router.post("/refresh", response_model=APIResponse[dict])
@@ -93,9 +134,13 @@ def get_me(user: User = Depends(get_current_user)):
     profile: dict = {
         "user_id": user.id,
         "username": user.username,
+        "email": user.email,
         "role": user.role,
+        "account_status": user.account_status,
+        "first_login_completed": user.first_login_completed,
         "is_active": user.is_active,
         "name": user.username,
+        "redirect_to": _redirect_for_role(user.role),
     }
     if user.role == UserRole.STUDENT.value and user.student:
         st = user.student
@@ -113,6 +158,7 @@ def get_me(user: User = Depends(get_current_user)):
         srv = user.food_server
         profile.update({
             "server_code": srv.server_code,
+            "email": srv.email,
             "name": srv.name,
             "counter_name": srv.counter_name,
         })

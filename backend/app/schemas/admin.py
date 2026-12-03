@@ -25,12 +25,14 @@ class StudentUpdateRequest(BaseModel):
 
 class ServerCreateRequest(BaseModel):
     server_code: str = Field(..., min_length=2, max_length=40)
+    email: str | None = Field(default=None, min_length=5, max_length=255, pattern=EMAIL_PATTERN)
     name: str = Field(..., min_length=2, max_length=120)
     counter_name: str = Field(default="Main Counter", min_length=2, max_length=80)
     password: str = Field(..., min_length=6, max_length=128)
 
 
 class ServerUpdateRequest(BaseModel):
+    email: str | None = Field(default=None, min_length=5, max_length=255, pattern=EMAIL_PATTERN)
     name: str | None = Field(default=None, min_length=2, max_length=120)
     counter_name: str | None = Field(default=None, min_length=2, max_length=80)
     is_active: bool | None = None

@@ -30,7 +30,7 @@ def get_current_user(
         )
 
     user = UserRepository.get_by_id(db, int(payload["sub"]))
-    if not user or not user.is_active:
+    if not user or not user.is_active or user.account_status != "ACTIVE":
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={"code": "ACCOUNT_INACTIVE", "message": "User account is inactive or missing."},

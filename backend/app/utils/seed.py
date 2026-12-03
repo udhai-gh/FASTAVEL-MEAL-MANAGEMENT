@@ -32,8 +32,11 @@ def seed() -> None:
         # Admin
         admin_user = User(
             username="admin@fastavel.edu",
+            email="admin@fastavel.edu",
             password_hash=hash_password("Admin@1234"),
             role=UserRole.ADMIN.value,
+            account_status=AccountStatus.ACTIVE.value,
+            first_login_completed=False,
             is_active=True,
         )
         db.add(admin_user)
@@ -42,20 +45,32 @@ def seed() -> None:
 
         # Food Servers
         servers = [
-            ("server01", "Ramesh Kumar", "Main Dining Hall - Counter A"),
-            ("server02", "Suresh Babu", "Main Dining Hall - Counter B"),
+            ("server01", "server01@server.fastavel.edu", "Ramesh Kumar", "Main Dining Hall - Counter A"),
+            ("server02", "server02@server.fastavel.edu", "Suresh Babu", "Main Dining Hall - Counter B"),
         ]
-        for code, name, counter in servers:
+        for code, srv_email, name, counter in servers:
             u = User(
                 username=code,
+                email=srv_email,
                 password_hash=hash_password("Server@1234"),
                 role=UserRole.FOOD_SERVER.value,
+                account_status=AccountStatus.ACTIVE.value,
+                first_login_completed=False,
                 is_active=True,
             )
             db.add(u)
             db.flush()
-            db.add(FoodServer(user_id=u.id, server_code=code, name=name, counter_name=counter, is_active=True))
-            print(f"  [+] Food Server: {code} / Server@1234 ({name})")
+            db.add(
+                FoodServer(
+                    user_id=u.id,
+                    server_code=code,
+                    email=srv_email,
+                    name=name,
+                    counter_name=counter,
+                    is_active=True,
+                )
+            )
+            print(f"  [+] Food Server: {code} ({srv_email}) / Server@1234 ({name})")
 
         # Students (Veg & Non-Veg mix across departments and hostels)
         students = [
@@ -70,8 +85,11 @@ def seed() -> None:
             pw_hash = hash_password("Student@1234")
             u = User(
                 username=sid,
+                email=email,
                 password_hash=pw_hash,
                 role=UserRole.STUDENT.value,
+                account_status=AccountStatus.ACTIVE.value,
+                first_login_completed=False,
                 is_active=True,
             )
             db.add(u)

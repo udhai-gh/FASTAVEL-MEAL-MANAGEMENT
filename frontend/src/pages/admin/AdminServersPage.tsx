@@ -7,7 +7,7 @@ import type { AdminServer } from '../../types';
 const AdminServersPage: React.FC = () => {
   const queryClient = useQueryClient();
   const [modalOpen, setModalOpen] = useState(false);
-  const [form, setForm] = useState({ server_code: '', name: '', counter_name: 'Main Counter', password: '' });
+  const [form, setForm] = useState({ server_code: '', email: '', name: '', counter_name: 'Main Counter', password: '' });
   const [errMsg, setErrMsg] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<AdminServer | null>(null);
   const [deleteErr, setDeleteErr] = useState('');
@@ -18,11 +18,15 @@ const AdminServersPage: React.FC = () => {
   });
 
   const createMutation = useMutation({
-    mutationFn: () => adminService.createServer(form),
+    mutationFn: () =>
+      adminService.createServer({
+        ...form,
+        email: form.email.trim() || undefined,
+      }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-servers'] });
       setModalOpen(false);
-      setForm({ server_code: '', name: '', counter_name: 'Main Counter', password: '' });
+      setForm({ server_code: '', email: '', name: '', counter_name: 'Main Counter', password: '' });
       setErrMsg('');
     },
     onError: (err: unknown) => {
@@ -73,7 +77,7 @@ const AdminServersPage: React.FC = () => {
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-100">
-                  {['Server Code', 'Name', 'Counter', 'Status', 'Actions'].map((h) => (
+                  {['Server Code', 'Name', 'Email', 'Counter', 'Status', 'Actions'].map((h) => (
                     <th key={h} className="text-left px-5 py-3.5 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                       {h}
                     </th>
@@ -85,6 +89,7 @@ const AdminServersPage: React.FC = () => {
                   <tr key={srv.id} className="hover:bg-slate-50/70">
                     <td className="px-5 py-3.5 font-mono font-bold text-slate-900">{srv.server_code}</td>
                     <td className="px-5 py-3.5 font-semibold text-slate-800">{srv.name}</td>
+                    <td className="px-5 py-3.5 text-xs text-slate-600">{srv.email}</td>
                     <td className="px-5 py-3.5 text-slate-600">{srv.counter_name}</td>
                     <td className="px-5 py-3.5">
                       <span
@@ -158,6 +163,17 @@ const AdminServersPage: React.FC = () => {
                   value={form.name}
                   onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
                   placeholder="Staff Name"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Email Address (for OTP)</label>
+                <input
+                  required
+                  type="email"
+                  value={form.email}
+                  onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+                  placeholder="server03@fastavel.edu"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"
                 />
               </div>

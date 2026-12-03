@@ -16,6 +16,14 @@ class UserRepository:
         return db.scalar(select(User).where(User.username == username))
 
     @staticmethod
+    def get_by_username_ci(db: Session, username: str) -> User | None:
+        return db.scalar(select(User).where(func.lower(User.username) == username.strip().lower()))
+
+    @staticmethod
+    def get_by_email_ci(db: Session, email: str) -> User | None:
+        return db.scalar(select(User).where(func.lower(User.email) == email.strip().lower()))
+
+    @staticmethod
     def get_student_by_user_id(db: Session, user_id: int) -> Student | None:
         return db.scalar(select(Student).where(Student.user_id == user_id))
 

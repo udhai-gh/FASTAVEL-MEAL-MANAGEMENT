@@ -12,6 +12,7 @@ export interface AuthTokens {
   expires_in_seconds?: number;
   cooldown_seconds?: number;
   message?: string;
+  redirect_to?: string;
   access_token: string;
   refresh_token: string;
   token_type: string;
@@ -225,6 +226,7 @@ export interface AdminStudent {
 export interface AdminServer {
   id: number;
   server_code: string;
+  email: string;
   name: string;
   counter_name: string;
   is_active: boolean;

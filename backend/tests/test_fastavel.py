@@ -26,22 +26,68 @@ def _seed_entities(db: Session) -> dict:
     MealRepository.ensure_sessions_for_date(db, _ist_dt(10, 0).date())
 
     # Admin
-    u_admin = User(username="admin@fastavel.edu", password_hash=hash_password("Admin@1234"), role=UserRole.ADMIN.value, is_active=True)
+    u_admin = User(
+        username="admin@fastavel.edu",
+        email="admin@fastavel.edu",
+        password_hash=hash_password("Admin@1234"),
+        role=UserRole.ADMIN.value,
+        account_status="ACTIVE",
+        first_login_completed=False,
+        is_active=True,
+    )
     db.add(u_admin)
 
     # 2 Food Servers
-    u_srv1 = User(username="server01", password_hash=hash_password("Server@1234"), role=UserRole.FOOD_SERVER.value, is_active=True)
-    u_srv2 = User(username="server02", password_hash=hash_password("Server@1234"), role=UserRole.FOOD_SERVER.value, is_active=True)
+    u_srv1 = User(
+        username="server01",
+        email="server01@server.fastavel.edu",
+        password_hash=hash_password("Server@1234"),
+        role=UserRole.FOOD_SERVER.value,
+        account_status="ACTIVE",
+        first_login_completed=False,
+        is_active=True,
+    )
+    u_srv2 = User(
+        username="server02",
+        email="server02@server.fastavel.edu",
+        password_hash=hash_password("Server@1234"),
+        role=UserRole.FOOD_SERVER.value,
+        account_status="ACTIVE",
+        first_login_completed=False,
+        is_active=True,
+    )
     db.add_all([u_srv1, u_srv2])
     db.flush()
 
-    srv1 = FoodServer(user_id=u_srv1.id, server_code="server01", name="Ramesh", counter_name="Counter A", is_active=True)
-    srv2 = FoodServer(user_id=u_srv2.id, server_code="server02", name="Suresh", counter_name="Counter B", is_active=True)
+    srv1 = FoodServer(
+        user_id=u_srv1.id,
+        server_code="server01",
+        email="server01@server.fastavel.edu",
+        name="Ramesh",
+        counter_name="Counter A",
+        is_active=True,
+    )
+    srv2 = FoodServer(
+        user_id=u_srv2.id,
+        server_code="server02",
+        email="server02@server.fastavel.edu",
+        name="Suresh",
+        counter_name="Counter B",
+        is_active=True,
+    )
     db.add_all([srv1, srv2])
 
     # Student (NON_VEG)
     st_pw_hash = hash_password("Student@1234")
-    u_st = User(username="23IT101", password_hash=st_pw_hash, role=UserRole.STUDENT.value, is_active=True)
+    u_st = User(
+        username="23IT101",
+        email="23it101@fastavel.edu",
+        password_hash=st_pw_hash,
+        role=UserRole.STUDENT.value,
+        account_status="ACTIVE",
+        first_login_completed=False,
+        is_active=True,
+    )
     db.add(u_st)
     db.flush()
     st = Student(
@@ -355,7 +401,15 @@ def test_student_wise_independent_collection_statuses(client: TestClient, db_ses
         ("23IT103", "Student 103", FoodCategory.NON_VEG.value),
     ]:
         pw_hash = hash_password("Student@1234")
-        u = User(username=sid, password_hash=pw_hash, role=UserRole.STUDENT.value, is_active=True)
+        u = User(
+            username=sid,
+            email=f"{sid.lower()}@fastavel.edu",
+            password_hash=pw_hash,
+            role=UserRole.STUDENT.value,
+            account_status="ACTIVE",
+            first_login_completed=False,
+            is_active=True,
+        )
         db_session.add(u)
         db_session.flush()
         db_session.add(
@@ -753,4 +807,157 @@ def test_duplicate_student_prevention_and_email_failure(client: TestClient, db_s
         second = client.post("/api/v1/auth/student/login", json={"username": "23IT101", "password": "Student@1234"})
     assert second.status_code == 503
     assert second.json()["error"]["code"] == "EMAIL_DELIVERY_FAILED"
+
+
+def test_unified_login_rbac_and_all_role_otp(client: TestClient, db_session: Session):
+    _seed_entities(db_session)
+
+    # Req 10: Direct access to protected portal APIs without authentication is rejected
+    assert client.get("/api/v1/student/meals/today").status_code == 401
+    assert client.get("/api/v1/server/dashboard").status_code == 401
+    assert client.get("/api/v1/admin/dashboard").status_code == 401
+
+    # Req 4: Invalid credentials rejected on unified login
+    bad_pw = client.post("/api/v1/auth/login", json={"username": "23IT101", "password": "WrongPassword"})
+    assert bad_pw.status_code == 401
+    bad_user = client.post("/api/v1/auth/login", json={"username": "unknown_user", "password": "Password@123"})
+    assert bad_user.status_code == 401
+
+    sent_otps: list[tuple[str, str]] = []
+
+    def _capture_otp(to_email: str, otp: str) -> None:
+        sent_otps.append((to_email, otp))
+
+    # Req 1, 2, 3, 5: First login works WITHOUT OTP for Student, Food Server, and Admin
+    # and resolves role + redirect path strictly from backend DB (case-insensitive username)
+    with patch("app.services.auth_service.EmailService.send_otp_email", side_effect=_capture_otp):
+        st_first = client.post("/api/v1/auth/login", json={"username": "23it101", "password": "Student@1234"})
+        srv_first = client.post("/api/v1/auth/login", json={"username": "server01", "password": "Server@1234"})
+        adm_first = client.post("/api/v1/auth/login", json={"username": "admin@fastavel.edu", "password": "Admin@1234"})
+
+    assert len(sent_otps) == 0  # Zero OTPs sent on first login for all 3 roles
+
+    assert st_first.status_code == 200
+    st_data = st_first.json()["data"]
+    assert st_data["first_login"] is True
+    assert st_data["role"] == "STUDENT"
+    assert st_data["redirect_to"] == "/student/dashboard"
+
+    assert srv_first.status_code == 200
+    srv_data = srv_first.json()["data"]
+    assert srv_data["first_login"] is True
+    assert srv_data["role"] == "FOOD_SERVER"
+    assert srv_data["redirect_to"] == "/server/dashboard"
+
+    assert adm_first.status_code == 200
+    adm_data = adm_first.json()["data"]
+    assert adm_data["first_login"] is True
+    assert adm_data["role"] == "ADMIN"
+    assert adm_data["redirect_to"] == "/admin/dashboard"
+
+    # Req 8: Students cannot access Admin or Food Server portals
+    st_headers = {"Authorization": f"Bearer {st_data['access_token']}"}
+    assert client.get("/api/v1/student/meals/today", headers=st_headers).status_code == 200
+    assert client.get("/api/v1/server/dashboard", headers=st_headers).status_code == 403
+    assert client.get("/api/v1/admin/dashboard", headers=st_headers).status_code == 403
+
+    # Req 9: Food Servers cannot access Student or Admin portals
+    srv_headers = {"Authorization": f"Bearer {srv_data['access_token']}"}
+    assert client.get("/api/v1/server/dashboard", headers=srv_headers).status_code == 200
+    assert client.get("/api/v1/student/meals/today", headers=srv_headers).status_code == 403
+    assert client.get("/api/v1/admin/dashboard", headers=srv_headers).status_code == 403
+
+    # Admin can access Admin portal (and not Student/Server portals)
+    adm_headers = {"Authorization": f"Bearer {adm_data['access_token']}"}
+    assert client.get("/api/v1/admin/dashboard", headers=adm_headers).status_code == 200
+    assert client.get("/api/v1/student/meals/today", headers=adm_headers).status_code == 403
+    assert client.get("/api/v1/server/dashboard", headers=adm_headers).status_code == 403
+
+    # Unique username enforced across all three roles (e.g. server cannot use existing student_id)
+    dup_srv_code = client.post(
+        "/api/v1/admin/servers",
+        json={
+            "server_code": "23IT101",
+            "email": "unique.server@fastavel.edu",
+            "name": "Conflict Server",
+            "counter_name": "Counter Z",
+            "password": "Password@123",
+        },
+        headers=adm_headers,
+    )
+    assert dup_srv_code.status_code == 409
+
+    # Req 6 & 7: Subsequent login requires email OTP for ALL THREE roles and redirects properly after OTP
+    role_cases = [
+        ("23IT101", "Student@1234", "23it101@fastavel.edu", "STUDENT", "/student/dashboard", "/api/v1/student/meals/today"),
+        ("server01", "Server@1234", "server01@server.fastavel.edu", "FOOD_SERVER", "/server/dashboard", "/api/v1/server/dashboard"),
+        ("admin@fastavel.edu", "Admin@1234", "admin@fastavel.edu", "ADMIN", "/admin/dashboard", "/api/v1/admin/dashboard"),
+    ]
+    base_now = _ist_dt(9, 0)
+    for idx, (uname, pw, expected_email, expected_role, expected_redirect, portal_url) in enumerate(role_cases):
+        sent_otps.clear()
+        t_step = base_now + timedelta(minutes=idx * 5)
+        with patch("app.services.auth_service.now_kolkata", return_value=t_step), \
+             patch("app.services.auth_service.EmailService.send_otp_email", side_effect=_capture_otp):
+            res_2 = client.post("/api/v1/auth/login", json={"username": uname, "password": pw})
+        assert res_2.status_code == 200
+        d2 = res_2.json()["data"]
+        assert d2["otp_required"] is True
+        assert d2["role"] == expected_role
+        assert "access_token" not in d2
+        assert len(sent_otps) == 1
+        assert sent_otps[0][0] == expected_email
+        otp_val = sent_otps[0][1]
+
+        # Challenge token alone cannot access protected portal URL (no OTP bypass)
+        assert client.get(portal_url, headers={"Authorization": f"Bearer {d2['challenge_token']}"}).status_code == 401
+
+        # Verify OTP -> returns role-specific access token & redirect_to
+        with patch("app.services.auth_service.now_kolkata", return_value=t_step + timedelta(seconds=10)):
+            ver = client.post(
+                "/api/v1/auth/verify-otp",
+                json={"challenge_token": d2["challenge_token"], "otp": otp_val},
+            )
+        assert ver.status_code == 200
+        ver_data = ver.json()["data"]
+        assert ver_data["role"] == expected_role
+        assert ver_data["redirect_to"] == expected_redirect
+        assert ver_data["first_login"] is False
+        assert client.get(portal_url, headers={"Authorization": f"Bearer {ver_data['access_token']}"}).status_code == 200
+
+    # Forgot Password + Reset Password OTP flow works cleanly
+    reset_otps: list[tuple[str, str]] = []
+
+    def _capture_reset(to_email: str, otp: str) -> None:
+        reset_otps.append((to_email, otp))
+
+    t_reset = base_now + timedelta(minutes=30)
+    with patch("app.services.auth_service.now_kolkata", return_value=t_reset), \
+         patch("app.services.auth_service.EmailService.send_password_reset_otp_email", side_effect=_capture_reset):
+        fp = client.post("/api/v1/auth/forgot-password", json={"username": "server01"})
+    assert fp.status_code == 200
+    assert len(reset_otps) == 1
+    assert reset_otps[0][0] == "server01@server.fastavel.edu"
+
+    fp_ch = fp.json()["data"]["challenge_token"]
+    # Reset OTP cannot be used on login verify-otp endpoint
+    with patch("app.services.auth_service.now_kolkata", return_value=t_reset + timedelta(seconds=5)):
+        wrong_purpose = client.post("/api/v1/auth/verify-otp", json={"challenge_token": fp_ch, "otp": reset_otps[0][1]})
+    assert wrong_purpose.status_code == 401
+
+    with patch("app.services.auth_service.now_kolkata", return_value=t_reset + timedelta(seconds=10)):
+        rp = client.post(
+            "/api/v1/auth/reset-password",
+            json={"challenge_token": fp_ch, "otp": reset_otps[0][1], "new_password": "NewServer@999"},
+        )
+    assert rp.status_code == 200
+
+    # Old password rejected, new password succeeds (triggers OTP since first_login_completed=True)
+    assert client.post("/api/v1/auth/login", json={"username": "server01", "password": "Server@1234"}).status_code == 401
+    with patch("app.services.auth_service.now_kolkata", return_value=t_reset + timedelta(seconds=20)), \
+         patch("app.services.auth_service.EmailService.send_otp_email", side_effect=_capture_otp):
+        relogin = client.post("/api/v1/auth/login", json={"username": "server01", "password": "NewServer@999"})
+    assert relogin.status_code == 200
+    assert relogin.json()["data"]["otp_required"] is True
+
 

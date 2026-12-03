@@ -191,7 +191,8 @@ def create_student(
     sid = req.student_id.strip().upper()
     clean_email = req.email.strip().lower()
     if (
-        UserRepository.get_by_username(db, sid)
+        UserRepository.get_by_username_ci(db, sid)
+        or UserRepository.get_by_email_ci(db, clean_email)
         or UserRepository.get_student_by_student_id(db, sid)
         or UserRepository.get_student_by_email(db, clean_email)
     ):
@@ -207,8 +208,11 @@ def create_student(
     try:
         user = User(
             username=sid,
+            email=clean_email,
             password_hash=pw_hash,
             role=UserRole.STUDENT.value,
+            account_status=AccountStatus.ACTIVE.value,
+            first_login_completed=False,
             is_active=True,
         )
         db.add(user)
@@ -282,8 +286,11 @@ def update_student(
 
     if req.email is not None:
         clean_email = req.email.strip().lower()
+        existing_user_email = UserRepository.get_by_email_ci(db, clean_email)
         existing_email_owner = UserRepository.get_student_by_email(db, clean_email)
-        if existing_email_owner and existing_email_owner.id != student.id:
+        if (existing_user_email and existing_user_email.id != student.user_id) or (
+            existing_email_owner and existing_email_owner.id != student.id
+        ):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail={
@@ -292,6 +299,7 @@ def update_student(
                 },
             )
         student.email = clean_email
+        student.user.email = clean_email
 
     if req.name is not None:
         student.name = req.name.strip()
@@ -303,7 +311,9 @@ def update_student(
         student.food_category = req.food_category
     if req.is_active is not None:
         student.is_active = req.is_active
-        student.account_status = AccountStatus.ACTIVE.value if req.is_active else AccountStatus.INACTIVE.value
+        new_acc_status = AccountStatus.ACTIVE.value if req.is_active else AccountStatus.INACTIVE.value
+        student.account_status = new_acc_status
+        student.user.account_status = new_acc_status
         student.user.is_active = req.is_active
     if req.password:
         pw_hash = hash_password(req.password)
@@ -362,8 +372,10 @@ def toggle_student_status(
             detail={"code": "NOT_FOUND", "message": "Student not found."},
         )
     new_status = not student.is_active
+    new_acc_status = AccountStatus.ACTIVE.value if new_status else AccountStatus.INACTIVE.value
     student.is_active = new_status
-    student.account_status = AccountStatus.ACTIVE.value if new_status else AccountStatus.INACTIVE.value
+    student.account_status = new_acc_status
+    student.user.account_status = new_acc_status
     student.user.is_active = new_status
     db.commit()
 
@@ -412,7 +424,11 @@ def delete_student(
         .where(RejectedScanAttempt.student_id == student.id)
         .values(student_id=None)
     )
-    db.execute(delete(OTPVerification).where(OTPVerification.student_id == student.id))
+    db.execute(
+        delete(OTPVerification).where(
+            (OTPVerification.user_id == user_id) | (OTPVerification.student_id == student.id)
+        )
+    )
     db.execute(delete(MealCollection).where(MealCollection.student_id == student.id))
     db.execute(delete(MealTransaction).where(MealTransaction.student_id == student.id))
     db.execute(delete(MealToken).where(MealToken.student_id == student.id))
@@ -444,6 +460,7 @@ def list_servers(admin: User = Depends(get_current_admin), db: Session = Depends
         {
             "id": s.id,
             "server_code": s.server_code,
+            "email": s.email,
             "name": s.name,
             "counter_name": s.counter_name,
             "is_active": s.is_active,
@@ -461,18 +478,30 @@ def create_server(
     db: Session = Depends(get_db),
 ):
     code = req.server_code.strip().lower()
-    if db.scalar(select(User).where(User.username == code)) or db.scalar(
-        select(FoodServer).where(FoodServer.server_code == code)
+    clean_email = (req.email or f"{code}@server.fastavel.edu").strip().lower()
+    if (
+        UserRepository.get_by_username_ci(db, code)
+        or db.scalar(select(FoodServer).where(FoodServer.server_code == code))
     ):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail={"code": "DUPLICATE_SERVER_CODE", "message": f"Server code '{code}' already exists."},
+            detail={"code": "DUPLICATE_SERVER_CODE", "message": f"Username or server code '{code}' already exists."},
+        )
+    if UserRepository.get_by_email_ci(db, clean_email) or db.scalar(
+        select(FoodServer).where(FoodServer.email == clean_email)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "DUPLICATE_EMAIL", "message": f"Email '{clean_email}' is already registered."},
         )
 
     user = User(
         username=code,
+        email=clean_email,
         password_hash=hash_password(req.password),
         role=UserRole.FOOD_SERVER.value,
+        account_status=AccountStatus.ACTIVE.value,
+        first_login_completed=False,
         is_active=True,
     )
     db.add(user)
@@ -481,6 +510,7 @@ def create_server(
     server = FoodServer(
         user_id=user.id,
         server_code=code,
+        email=clean_email,
         name=req.name.strip(),
         counter_name=req.counter_name.strip(),
         is_active=True,
@@ -493,6 +523,7 @@ def create_server(
         data={
             "id": server.id,
             "server_code": server.server_code,
+            "email": server.email,
             "name": server.name,
             "counter_name": server.counter_name,
             "is_active": server.is_active,
@@ -514,6 +545,16 @@ def update_server(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "NOT_FOUND", "message": "Food server not found."},
         )
+    if req.email is not None:
+        clean_email = req.email.strip().lower()
+        existing_user_email = UserRepository.get_by_email_ci(db, clean_email)
+        if existing_user_email and existing_user_email.id != server.user_id:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={"code": "DUPLICATE_EMAIL", "message": f"Email '{clean_email}' is already registered."},
+            )
+        server.email = clean_email
+        server.user.email = clean_email
     if req.name is not None:
         server.name = req.name.strip()
     if req.counter_name is not None:
@@ -521,6 +562,7 @@ def update_server(
     if req.is_active is not None:
         server.is_active = req.is_active
         server.user.is_active = req.is_active
+        server.user.account_status = AccountStatus.ACTIVE.value if req.is_active else AccountStatus.INACTIVE.value
     if req.password:
         server.user.password_hash = hash_password(req.password)
     db.commit()
@@ -529,6 +571,7 @@ def update_server(
         data={
             "id": server.id,
             "server_code": server.server_code,
+            "email": server.email,
             "name": server.name,
             "counter_name": server.counter_name,
             "is_active": server.is_active,
@@ -552,6 +595,7 @@ def toggle_server_status(
     new_status = not server.is_active
     server.is_active = new_status
     server.user.is_active = new_status
+    server.user.account_status = AccountStatus.ACTIVE.value if new_status else AccountStatus.INACTIVE.value
     db.commit()
     return APIResponse(
         data={"id": server.id, "is_active": new_status},
@@ -597,6 +641,7 @@ def delete_server(
         .where(RejectedScanAttempt.server_id == server.id)
         .values(server_id=None)
     )
+    db.execute(delete(OTPVerification).where(OTPVerification.user_id == user_id))
     db.execute(delete(FoodServer).where(FoodServer.id == server.id))
     db.execute(delete(User).where(User.id == user_id))
     db.commit()
