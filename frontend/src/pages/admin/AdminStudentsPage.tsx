@@ -1,20 +1,45 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminService } from '../../services';
 import { FoodCategoryBadge } from '../../components/FoodCategoryBadge';
 import BulkImportStudentsModal from '../../components/BulkImportStudentsModal';
-import { AlertTriangle, Edit2, FileSpreadsheet, Plus, Search, ToggleLeft, ToggleRight, Trash2, X } from 'lucide-react';
-import type { AdminStudent, FoodCategory } from '../../types';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Edit2,
+  FileSpreadsheet,
+  Plus,
+  Search,
+  ToggleLeft,
+  ToggleRight,
+  Trash2,
+  X,
+} from 'lucide-react';
+import type { AdminStudent, BulkDeleteStudentsResponse, FoodCategory } from '../../types';
+
+const PAGE_SIZE = 25;
 
 const AdminStudentsPage: React.FC = () => {
   const queryClient = useQueryClient();
+  const headerCheckboxRef = useRef<HTMLInputElement | null>(null);
+
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState('');
+  const [page, setPage] = useState(1);
+
   const [modalOpen, setModalOpen] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [editing, setEditing] = useState<AdminStudent | null>(null);
+
   const [deleteTarget, setDeleteTarget] = useState<AdminStudent | null>(null);
   const [deleteError, setDeleteError] = useState('');
+
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [bulkDeleteError, setBulkDeleteError] = useState('');
+  const [actionBanner, setActionBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const [form, setForm] = useState({
     student_id: '',
@@ -34,6 +59,25 @@ const AdminStudentsPage: React.FC = () => {
         .listStudents({ search: search || undefined, food_category: catFilter || undefined })
         .then((r) => r.data.data as AdminStudent[]),
   });
+
+  const allStudents = useMemo(() => data ?? [], [data]);
+  const totalPages = Math.max(1, Math.ceil(allStudents.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pagedStudents = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE;
+    return allStudents.slice(start, start + PAGE_SIZE);
+  }, [allStudents, safePage]);
+
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const pageIds = useMemo(() => pagedStudents.map((s) => s.id), [pagedStudents]);
+  const allOnPageSelected = pageIds.length > 0 && pageIds.every((id) => selectedSet.has(id));
+  const someOnPageSelected = pageIds.some((id) => selectedSet.has(id)) && !allOnPageSelected;
+
+  useEffect(() => {
+    if (headerCheckboxRef.current) {
+      headerCheckboxRef.current.indeterminate = someOnPageSelected;
+    }
+  }, [someOnPageSelected]);
 
   const saveMutation = useMutation({
     mutationFn: () => {
@@ -73,19 +117,72 @@ const AdminStudentsPage: React.FC = () => {
 
   const deleteMutation = useMutation({
     mutationFn: (id: number) => adminService.deleteStudent(id),
-    onSuccess: () => {
+    onSuccess: (_res, deletedId) => {
       queryClient.invalidateQueries({ queryKey: ['admin-students'] });
       queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] });
       queryClient.invalidateQueries({ queryKey: ['admin-collections'] });
       queryClient.invalidateQueries({ queryKey: ['server-dashboard'] });
+      setSelectedIds((prev) => prev.filter((id) => id !== deletedId));
       setDeleteTarget(null);
       setDeleteError('');
+      setActionBanner({ type: 'success', message: 'Student deleted permanently.' });
     },
     onError: (err: unknown) => {
       const e = err as { response?: { data?: { error?: { message?: string } } } };
       setDeleteError(e?.response?.data?.error?.message || 'Failed to delete student.');
     },
   });
+
+  const bulkDeleteMutation = useMutation({
+    mutationFn: (ids: number[]) => adminService.bulkDeleteStudents(ids),
+    onSuccess: (res) => {
+      const payload = res.data.data as BulkDeleteStudentsResponse;
+      queryClient.invalidateQueries({ queryKey: ['admin-students'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-collections'] });
+      queryClient.invalidateQueries({ queryKey: ['server-dashboard'] });
+      setSelectedIds([]);
+      setBulkDeleteOpen(false);
+      setBulkDeleteError('');
+      const msg =
+        res.data.message ||
+        `Processed ${payload.requested_count} student(s): ${payload.deleted_count} deleted, ${payload.deactivated_count} deactivated.`;
+      setActionBanner({ type: 'success', message: msg });
+    },
+    onError: (err: unknown) => {
+      const e = err as { response?: { data?: { error?: { message?: string } } } };
+      const msg = e?.response?.data?.error?.message || 'Failed to delete selected students.';
+      setBulkDeleteError(msg);
+      setActionBanner({ type: 'error', message: msg });
+    },
+  });
+
+  const isBusy =
+    bulkOpen ||
+    bulkDeleteMutation.isPending ||
+    deleteMutation.isPending ||
+    saveMutation.isPending ||
+    toggleMutation.isPending;
+
+  const toggleSelectAllPage = () => {
+    if (isBusy) return;
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allOnPageSelected) {
+        pageIds.forEach((id) => next.delete(id));
+      } else {
+        pageIds.forEach((id) => next.add(id));
+      }
+      return Array.from(next);
+    });
+  };
+
+  const toggleSelectRow = (id: number) => {
+    if (isBusy) return;
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
 
   const openCreate = () => {
     setEditing(null);
@@ -128,21 +225,79 @@ const AdminStudentsPage: React.FC = () => {
         </div>
         <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
           <button
+            onClick={() => {
+              setBulkDeleteError('');
+              setBulkDeleteOpen(true);
+            }}
+            disabled={selectedIds.length === 0 || isBusy}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/35 text-red-400 text-xs font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <Trash2 className="w-4 h-4" />
+            Delete Selected {selectedIds.length > 0 ? `(${selectedIds.length})` : ''}
+          </button>
+          <button
             onClick={() => setBulkOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#1B2633] hover:bg-[#233142] border border-[#263442] text-[#34D399] text-xs font-bold transition-colors"
+            disabled={isBusy}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#1B2633] hover:bg-[#233142] border border-[#263442] text-[#34D399] text-xs font-bold transition-colors disabled:opacity-50"
           >
             <FileSpreadsheet className="w-4 h-4" />
             Bulk Import Students
           </button>
           <button
             onClick={openCreate}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] hover:brightness-110 text-slate-950 text-xs font-bold shadow-lg shadow-emerald-950/40"
+            disabled={isBusy}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] hover:brightness-110 text-slate-950 text-xs font-bold shadow-lg shadow-emerald-950/40 disabled:opacity-50"
           >
             <Plus className="w-4 h-4" />
             Add Student
           </button>
         </div>
       </div>
+
+      {/* Action Feedback Banner */}
+      {actionBanner && (
+        <div
+          className={`flex items-center justify-between gap-3 p-3.5 rounded-2xl border text-xs font-semibold animate-pop-in ${
+            actionBanner.type === 'success'
+              ? 'bg-[#22C55E]/10 border-[#22C55E]/35 text-[#34D399]'
+              : 'bg-red-500/10 border-red-500/35 text-red-400'
+          }`}
+        >
+          <div className="flex items-center gap-2.5">
+            {actionBanner.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+            )}
+            <span>{actionBanner.message}</span>
+          </div>
+          <button onClick={() => setActionBanner(null)} className="p-1 rounded-lg hover:bg-white/10">
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Selection Bar */}
+      {selectedIds.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-2xl bg-[#1B2633] border border-[#10B981]/40 text-xs animate-pop-in">
+          <div className="flex items-center gap-2.5">
+            <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-[#34D399] font-bold">
+              {selectedIds.length} selected
+            </span>
+            <span className="text-[#9CA3AF]">
+              Students with meal collection history are deactivated safely instead of erasing records.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSelectedIds([])}
+            disabled={isBusy}
+            className="font-bold text-[#9CA3AF] hover:text-[#F9FAFB] underline disabled:opacity-50"
+          >
+            Clear Selection
+          </button>
+        </div>
+      )}
 
       {/* Filters */}
       <div className="flex flex-col sm:flex-row gap-3">
@@ -151,14 +306,20 @@ const AdminStudentsPage: React.FC = () => {
           <input
             type="text"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
             placeholder="Search by Student ID, name, email, department or hostel..."
             className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#263442] bg-[#151D27] text-sm text-[#F9FAFB] placeholder-[#9CA3AF]/60 focus:outline-none focus:border-[#10B981] focus:ring-2 focus:ring-[#10B981]/25"
           />
         </div>
         <select
           value={catFilter}
-          onChange={(e) => setCatFilter(e.target.value)}
+          onChange={(e) => {
+            setCatFilter(e.target.value);
+            setPage(1);
+          }}
           className="px-4 py-2.5 rounded-xl border border-[#263442] bg-[#151D27] text-sm font-semibold text-[#F9FAFB] focus:outline-none focus:border-[#10B981] focus:ring-2 focus:ring-[#10B981]/25"
         >
           <option value="">All Categories</option>
@@ -171,82 +332,145 @@ const AdminStudentsPage: React.FC = () => {
       <div className="bg-[#151D27] rounded-3xl border border-[#263442] shadow-lg overflow-hidden">
         {isLoading ? (
           <div className="p-10 text-center text-sm text-[#9CA3AF]">Loading students...</div>
-        ) : !data || data.length === 0 ? (
+        ) : allStudents.length === 0 ? (
           <div className="p-10 text-center text-sm text-[#9CA3AF]">No students match your filters.</div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="bg-[#111820] border-b border-[#263442]">
-                  {['Student ID', 'Name', 'Email', 'Department', 'Hostel', 'Food Category', 'Auth / Status', 'Actions'].map((h) => (
-                    <th key={h} className="text-left px-5 py-3.5 text-[11px] font-bold text-[#9CA3AF] uppercase tracking-wider">
-                      {h}
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="bg-[#111820] border-b border-[#263442]">
+                    <th className="px-4 py-3.5 w-10">
+                      <input
+                        ref={headerCheckboxRef}
+                        type="checkbox"
+                        checked={allOnPageSelected}
+                        onChange={toggleSelectAllPage}
+                        disabled={isBusy}
+                        aria-label="Select all students on current page"
+                        className="w-4 h-4 rounded accent-[#10B981] cursor-pointer disabled:opacity-50"
+                      />
                     </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#263442]">
-                {data.map((s) => (
-                  <tr key={s.id} className="hover:bg-[#1B2633]/60 transition-colors">
-                    <td className="px-5 py-3.5 font-mono font-bold text-[#34D399]">{s.student_id}</td>
-                    <td className="px-5 py-3.5 font-semibold text-[#F9FAFB]">{s.name}</td>
-                    <td className="px-5 py-3.5 text-xs text-[#9CA3AF]">{s.email}</td>
-                    <td className="px-5 py-3.5 text-[#F9FAFB]/85">{s.department}</td>
-                    <td className="px-5 py-3.5 text-[#F9FAFB]/85">{s.hostel_name}</td>
-                    <td className="px-5 py-3.5">
-                      <FoodCategoryBadge category={s.food_category} size="sm" />
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <div className="flex flex-col gap-1 items-start">
-                        <span
-                          className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${
-                            s.is_active
-                              ? 'bg-[#22C55E]/15 text-[#22C55E] border-[#22C55E]/35'
-                              : 'bg-[#EF4444]/15 text-red-400 border-[#EF4444]/35'
-                          }`}
-                        >
-                          {s.is_active ? 'Active' : 'Inactive'}
-                        </span>
-                        <span className="text-[10px] font-semibold text-[#9CA3AF]">
-                          {s.first_login_completed ? 'Email OTP Active' : 'First Login Pending'}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="px-5 py-3.5 flex items-center gap-3">
-                      <button
-                        onClick={() => openEdit(s)}
-                        className="p-1.5 rounded-lg bg-[#1B2633] hover:bg-[#233142] border border-[#263442] text-[#F9FAFB]"
-                        title="Edit Student"
-                      >
-                        <Edit2 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => toggleMutation.mutate(s.id)}
-                        className="text-[#9CA3AF] hover:text-[#F9FAFB]"
-                        title={s.is_active ? 'Deactivate' : 'Activate'}
-                      >
-                        {s.is_active ? (
-                          <ToggleRight className="w-6 h-6 text-[#10B981]" />
-                        ) : (
-                          <ToggleLeft className="w-6 h-6 text-[#9CA3AF]/60" />
-                        )}
-                      </button>
-                      <button
-                        onClick={() => {
-                          setDeleteError('');
-                          setDeleteTarget(s);
-                        }}
-                        className="p-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 text-red-400 transition-colors"
-                        title="Delete Student"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </td>
+                    {['Student ID', 'Name', 'Email', 'Department', 'Hostel', 'Food Category', 'Auth / Status', 'Actions'].map((h) => (
+                      <th key={h} className="text-left px-5 py-3.5 text-[11px] font-bold text-[#9CA3AF] uppercase tracking-wider">
+                        {h}
+                      </th>
+                    ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-[#263442]">
+                  {pagedStudents.map((s) => {
+                    const checked = selectedSet.has(s.id);
+                    return (
+                      <tr
+                        key={s.id}
+                        className={`transition-colors ${
+                          checked ? 'bg-emerald-500/[0.07]' : 'hover:bg-[#1B2633]/60'
+                        }`}
+                      >
+                        <td className="px-4 py-3.5">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleSelectRow(s.id)}
+                            disabled={isBusy}
+                            aria-label={`Select student ${s.student_id}`}
+                            className="w-4 h-4 rounded accent-[#10B981] cursor-pointer disabled:opacity-50"
+                          />
+                        </td>
+                        <td className="px-5 py-3.5 font-mono font-bold text-[#34D399]">{s.student_id}</td>
+                        <td className="px-5 py-3.5 font-semibold text-[#F9FAFB]">{s.name}</td>
+                        <td className="px-5 py-3.5 text-xs text-[#9CA3AF]">{s.email}</td>
+                        <td className="px-5 py-3.5 text-[#F9FAFB]/85">{s.department}</td>
+                        <td className="px-5 py-3.5 text-[#F9FAFB]/85">{s.hostel_name}</td>
+                        <td className="px-5 py-3.5">
+                          <FoodCategoryBadge category={s.food_category} size="sm" />
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <div className="flex flex-col gap-1 items-start">
+                            <span
+                              className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${
+                                s.is_active
+                                  ? 'bg-[#22C55E]/15 text-[#22C55E] border-[#22C55E]/35'
+                                  : 'bg-[#EF4444]/15 text-red-400 border-[#EF4444]/35'
+                              }`}
+                            >
+                              {s.is_active ? 'Active' : 'Inactive'}
+                            </span>
+                            <span className="text-[10px] font-semibold text-[#9CA3AF]">
+                              {s.first_login_completed ? 'Email OTP Active' : 'First Login Pending'}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="px-5 py-3.5 flex items-center gap-3">
+                          <button
+                            onClick={() => openEdit(s)}
+                            disabled={isBusy}
+                            className="p-1.5 rounded-lg bg-[#1B2633] hover:bg-[#233142] border border-[#263442] text-[#F9FAFB] disabled:opacity-50"
+                            title="Edit Student"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => toggleMutation.mutate(s.id)}
+                            disabled={isBusy}
+                            className="text-[#9CA3AF] hover:text-[#F9FAFB] disabled:opacity-50"
+                            title={s.is_active ? 'Deactivate' : 'Activate'}
+                          >
+                            {s.is_active ? (
+                              <ToggleRight className="w-6 h-6 text-[#10B981]" />
+                            ) : (
+                              <ToggleLeft className="w-6 h-6 text-[#9CA3AF]/60" />
+                            )}
+                          </button>
+                          <button
+                            onClick={() => {
+                              setDeleteError('');
+                              setDeleteTarget(s);
+                            }}
+                            disabled={isBusy}
+                            className="p-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 text-red-400 transition-colors disabled:opacity-50"
+                            title="Delete Student"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {totalPages > 1 && (
+              <div className="px-5 py-3.5 border-t border-[#263442] bg-[#111820] flex items-center justify-between text-xs text-[#9CA3AF]">
+                <span>
+                  Page <strong className="text-[#F9FAFB]">{safePage}</strong> of{' '}
+                  <strong className="text-[#F9FAFB]">{totalPages}</strong> ({allStudents.length} students)
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    disabled={safePage <= 1}
+                    className="p-1.5 rounded-lg bg-[#1B2633] border border-[#263442] text-[#F9FAFB] disabled:opacity-40"
+                    aria-label="Previous page"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    disabled={safePage >= totalPages}
+                    className="p-1.5 rounded-lg bg-[#1B2633] border border-[#263442] text-[#F9FAFB] disabled:opacity-40"
+                    aria-label="Next page"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
         )}
       </div>
 
@@ -399,7 +623,7 @@ const AdminStudentsPage: React.FC = () => {
         </div>
       )}
 
-      {/* Delete Confirmation Modal */}
+      {/* Single Delete Confirmation Modal */}
       {deleteTarget && (
         <div className="fixed inset-0 z-50 bg-[#0B0F14]/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="w-full max-w-md bg-[#151D27] border border-[#263442] rounded-3xl shadow-2xl p-6 space-y-4 animate-pop-in">
@@ -436,6 +660,58 @@ const AdminStudentsPage: React.FC = () => {
                 className="px-5 py-2.5 rounded-xl bg-[#EF4444] hover:bg-red-500 text-white text-xs font-bold disabled:opacity-60"
               >
                 {deleteMutation.isPending ? 'Deleting...' : 'Delete Permanently'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Bulk Select & Delete Confirmation Modal */}
+      {bulkDeleteOpen && (
+        <div className="fixed inset-0 z-50 bg-[#0B0F14]/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-[#151D27] border border-[#263442] rounded-3xl shadow-2xl p-6 space-y-4 animate-pop-in">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-red-500/15 border border-red-500/30 text-red-400 flex items-center justify-center flex-shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="flex-1">
+                <h2 className="text-lg font-extrabold text-[#F9FAFB]">
+                  Delete {selectedIds.length} Selected Student{selectedIds.length === 1 ? '' : 's'}?
+                </h2>
+                <p className="text-xs text-[#9CA3AF] mt-1.5 leading-relaxed">
+                  You are about to remove <span className="font-bold text-[#F9FAFB]">{selectedIds.length}</span>{' '}
+                  selected student account{selectedIds.length === 1 ? '' : 's'}. Students with existing meal
+                  collection history will be deactivated to preserve historical records, while students with no
+                  collection history will be permanently deleted.
+                </p>
+              </div>
+            </div>
+
+            {bulkDeleteError && <p className="text-xs font-semibold text-red-400">{bulkDeleteError}</p>}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setBulkDeleteOpen(false)}
+                disabled={bulkDeleteMutation.isPending}
+                className="px-4 py-2.5 rounded-xl border border-[#263442] bg-[#1B2633] text-xs font-bold text-[#9CA3AF] hover:text-[#F9FAFB] disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => bulkDeleteMutation.mutate(selectedIds)}
+                disabled={bulkDeleteMutation.isPending || selectedIds.length === 0}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#EF4444] hover:bg-red-500 text-white text-xs font-bold disabled:opacity-60"
+              >
+                {bulkDeleteMutation.isPending ? (
+                  <>
+                    <span className="w-3.5 h-3.5 rounded-full border-2 border-white/30 border-t-white animate-spin" />
+                    Deleting...
+                  </>
+                ) : (
+                  `Delete ${selectedIds.length} Student${selectedIds.length === 1 ? '' : 's'}`
+                )}
               </button>
             </div>
           </div>

@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 EMAIL_PATTERN = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 
@@ -37,3 +37,15 @@ class ServerUpdateRequest(BaseModel):
     counter_name: str | None = Field(default=None, min_length=2, max_length=80)
     is_active: bool | None = None
     password: str | None = Field(default=None, min_length=6, max_length=128)
+
+
+class StudentBulkDeleteRequest(BaseModel):
+    student_ids: list[int] = Field(..., min_length=1, max_length=1000)
+
+    @field_validator("student_ids")
+    @classmethod
+    def validate_positive_ids(cls, value: list[int]) -> list[int]:
+        deduped = list(dict.fromkeys(value))
+        if not deduped or any(sid <= 0 for sid in deduped):
+            raise ValueError("All selected student IDs must be positive integers.")
+        return deduped
