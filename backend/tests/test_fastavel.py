@@ -906,10 +906,21 @@ def test_unified_login_rbac_and_all_role_otp(client: TestClient, db_session: Ses
         assert "access_token" in d_adm
         assert client.get("/api/v1/admin/dashboard", headers={"Authorization": f"Bearer {d_adm['access_token']}"}).status_code == 200
 
-    # Req 6 & 7: Subsequent login requires email OTP for Student and Food Server and redirects properly after OTP
+    # Subsequent Food Server login also succeeds WITHOUT OTP
+    sent_otps.clear()
+    with patch("app.services.auth_service.EmailService.send_otp_email", side_effect=_capture_otp):
+        srv_second = client.post("/api/v1/auth/login", json={"username": "server01", "password": "Server@1234"})
+    assert len(sent_otps) == 0
+    assert srv_second.status_code == 200
+    d_srv = srv_second.json()["data"]
+    assert d_srv["otp_required"] is False
+    assert d_srv["role"] == "FOOD_SERVER"
+    assert d_srv["redirect_to"] == "/server/dashboard"
+    assert "access_token" in d_srv
+
+    # Req 6 & 7: Subsequent login requires email OTP for Student and redirects properly after OTP
     role_cases = [
         ("23IT101", "Student@1234", "23it101@fastavel.edu", "STUDENT", "/student/dashboard", "/api/v1/student/meals/today"),
-        ("server01", "Server@1234", "server01@server.fastavel.edu", "FOOD_SERVER", "/server/dashboard", "/api/v1/server/dashboard"),
     ]
     base_now = _ist_dt(9, 0)
     for idx, (uname, pw, expected_email, expected_role, expected_redirect, portal_url) in enumerate(role_cases):
@@ -971,13 +982,13 @@ def test_unified_login_rbac_and_all_role_otp(client: TestClient, db_session: Ses
         )
     assert rp.status_code == 200
 
-    # Old password rejected, new password succeeds (triggers OTP since first_login_completed=True)
+    # Old password rejected, new password succeeds without OTP for Food Server
     assert client.post("/api/v1/auth/login", json={"username": "server01", "password": "Server@1234"}).status_code == 401
     with patch("app.services.auth_service.now_kolkata", return_value=t_reset + timedelta(seconds=20)), \
          patch("app.services.auth_service.EmailService.send_otp_email", side_effect=_capture_otp):
         relogin = client.post("/api/v1/auth/login", json={"username": "server01", "password": "NewServer@999"})
     assert relogin.status_code == 200
-    assert relogin.json()["data"]["otp_required"] is True
+    assert relogin.json()["data"]["otp_required"] is False
 
 
 def test_student_kce_email_format_and_duplicate_guard(client: TestClient, db_session: Session):

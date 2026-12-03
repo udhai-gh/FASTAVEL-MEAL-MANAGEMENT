@@ -283,7 +283,12 @@ const LoginPage: React.FC = () => {
       const res = await authService.login(data.username, data.password);
       const payload = res.data.data as AuthTokens;
 
-      if (payload.role !== 'ADMIN' && payload.otp_required && payload.challenge_token) {
+      if (
+        payload.role !== 'ADMIN' &&
+        payload.role !== 'FOOD_SERVER' &&
+        payload.otp_required &&
+        payload.challenge_token
+      ) {
         setOtpDigits(['', '', '', '', '', '']);
         setOtpChallenge({
           challengeToken: payload.challenge_token,
