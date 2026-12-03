@@ -284,14 +284,6 @@ const WeeklyMealTimetableSection: React.FC = () => {
     }));
   };
 
-  const visibleCols = MEAL_COLS.filter((col) =>
-    (data?.days ?? []).some((day) => {
-      const key = cellKey(day.day_of_week, col.key);
-      const val = grid[key];
-      return Boolean(activeCells[key] || val?.veg_dish.trim() || val?.non_veg_dish.trim());
-    })
-  );
-
   return (
     <div className="bg-[#151D27] rounded-3xl border border-[#263442] shadow-lg overflow-hidden">
       <div className="p-5 sm:p-6 border-b border-[#263442] bg-[#111820] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -313,7 +305,8 @@ const WeeklyMealTimetableSection: React.FC = () => {
               )}
             </div>
             <p className="text-xs text-[#9CA3AF] mt-0.5">
-              Unmarked columns are hidden automatically. Use Add Dish to add a dish for any day and meal time.
+              Click Add Dish in any cell (or use the selector below) to add dishes for Breakfast, Lunch, Snacks, or
+              Dinner.
             </p>
           </div>
         </div>
@@ -392,14 +385,6 @@ const WeeklyMealTimetableSection: React.FC = () => {
 
       {isLoading || !data ? (
         <div className="p-8 text-center text-sm text-[#9CA3AF]">Loading weekly timetable...</div>
-      ) : visibleCols.length === 0 ? (
-        <div className="p-10 text-center space-y-2">
-          <p className="text-sm font-bold text-[#F9FAFB]">No dishes added yet</p>
-          <p className="text-xs text-[#9CA3AF]">
-            Select a day and meal time above and click <strong className="text-[#34D399]">Add Dish</strong> to schedule
-            dishes.
-          </p>
-        </div>
       ) : (
         <div className="overflow-x-auto p-4 sm:p-5">
           <table className="w-full text-xs border-collapse">
@@ -408,10 +393,10 @@ const WeeklyMealTimetableSection: React.FC = () => {
                 <th className="text-left px-3.5 py-3 text-[11px] font-bold text-[#9CA3AF] uppercase tracking-wider w-32">
                   Day
                 </th>
-                {visibleCols.map((col) => (
+                {MEAL_COLS.map((col) => (
                   <th
                     key={col.key}
-                    className="text-left px-3 py-3 text-[11px] font-bold text-[#9CA3AF] uppercase tracking-wider min-w-[210px]"
+                    className="text-left px-3 py-3 text-[11px] font-bold text-[#9CA3AF] uppercase tracking-wider min-w-[190px]"
                   >
                     {col.label}
                   </th>
@@ -424,7 +409,7 @@ const WeeklyMealTimetableSection: React.FC = () => {
                   <td className="px-3.5 py-3.5 align-top font-bold text-sm text-[#F9FAFB] whitespace-nowrap">
                     {day.day_name}
                   </td>
-                  {visibleCols.map((col) => {
+                  {MEAL_COLS.map((col) => {
                     const key = cellKey(day.day_of_week, col.key);
                     const val = grid[key] || { veg_dish: '', non_veg_dish: '' };
                     const isMarked = Boolean(activeCells[key] || val.veg_dish.trim() || val.non_veg_dish.trim());
