@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminService } from '../../services';
 import { MealIcon, mealThemes } from '../../components/MealIcon';
-import { CalendarDays, CheckCircle2, Clock, Save, Send } from 'lucide-react';
+import { CalendarDays, CheckCircle2, Clock, Plus, Save, Send, X } from 'lucide-react';
 import type { MealConfigItem, MealType, WeeklyTimetableAdminData } from '../../types';
 
 const MEAL_COLS: Array<{ key: MealType; label: string }> = [
@@ -191,6 +191,9 @@ function cellKey(dayOfWeek: number, mealType: MealType) {
 const WeeklyMealTimetableSection: React.FC = () => {
   const queryClient = useQueryClient();
   const [grid, setGrid] = useState<GridState>({});
+  const [activeCells, setActiveCells] = useState<Record<string, boolean>>({});
+  const [addDay, setAddDay] = useState<number>(0);
+  const [addMeal, setAddMeal] = useState<MealType>('BREAKFAST');
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -202,23 +205,30 @@ const WeeklyMealTimetableSection: React.FC = () => {
   useEffect(() => {
     if (!data) return;
     const next: GridState = {};
+    const nextActive: Record<string, boolean> = {};
     for (const day of data.days) {
       for (const col of MEAL_COLS) {
         const cell = day.meals[col.key];
-        next[cellKey(day.day_of_week, col.key)] = {
-          veg_dish: cell?.veg_dish ?? '',
-          non_veg_dish: cell?.non_veg_dish ?? '',
-        };
+        const veg = cell?.veg_dish ?? '';
+        const nonVeg = cell?.non_veg_dish ?? '';
+        const key = cellKey(day.day_of_week, col.key);
+        next[key] = { veg_dish: veg, non_veg_dish: nonVeg };
+        if (veg.trim() || nonVeg.trim()) {
+          nextActive[key] = true;
+        }
       }
     }
     setGrid(next);
+    setActiveCells(nextActive);
   }, [data]);
 
   const saveMutation = useMutation({
     mutationFn: (publish: boolean) => {
       const entries = (data?.days ?? []).flatMap((day) =>
         MEAL_COLS.map((col) => {
-          const val = grid[cellKey(day.day_of_week, col.key)] || { veg_dish: '', non_veg_dish: '' };
+          const key = cellKey(day.day_of_week, col.key);
+          const isMarked = activeCells[key];
+          const val = isMarked ? grid[key] || { veg_dish: '', non_veg_dish: '' } : { veg_dish: '', non_veg_dish: '' };
           return {
             day_of_week: day.day_of_week,
             meal_type: col.key,
@@ -256,6 +266,32 @@ const WeeklyMealTimetableSection: React.FC = () => {
     }));
   };
 
+  const activateCell = (dayOfWeek: number, mealType: MealType) => {
+    const key = cellKey(dayOfWeek, mealType);
+    setActiveCells((prev) => ({ ...prev, [key]: true }));
+  };
+
+  const clearCell = (dayOfWeek: number, mealType: MealType) => {
+    const key = cellKey(dayOfWeek, mealType);
+    setActiveCells((prev) => {
+      const copy = { ...prev };
+      delete copy[key];
+      return copy;
+    });
+    setGrid((prev) => ({
+      ...prev,
+      [key]: { veg_dish: '', non_veg_dish: '' },
+    }));
+  };
+
+  const visibleCols = MEAL_COLS.filter((col) =>
+    (data?.days ?? []).some((day) => {
+      const key = cellKey(day.day_of_week, col.key);
+      const val = grid[key];
+      return Boolean(activeCells[key] || val?.veg_dish.trim() || val?.non_veg_dish.trim());
+    })
+  );
+
   return (
     <div className="bg-[#151D27] rounded-3xl border border-[#263442] shadow-lg overflow-hidden">
       <div className="p-5 sm:p-6 border-b border-[#263442] bg-[#111820] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -277,8 +313,7 @@ const WeeklyMealTimetableSection: React.FC = () => {
               )}
             </div>
             <p className="text-xs text-[#9CA3AF] mt-0.5">
-              Enter separate Veg Dish and Non-Veg Dish for each day and meal. Publishing updates Students’ My Weekly
-              Menu and Today’s Meals cards.
+              Unmarked columns are hidden automatically. Use Add Dish to add a dish for any day and meal time.
             </p>
           </div>
         </div>
@@ -305,6 +340,43 @@ const WeeklyMealTimetableSection: React.FC = () => {
         </div>
       </div>
 
+      {/* Add Dish for Specific Day & Meal Time */}
+      {data && (
+        <div className="px-5 py-3.5 border-b border-[#263442] bg-[#151D27] flex flex-wrap items-center gap-2.5">
+          <span className="text-xs font-bold text-[#9CA3AF]">Add dish for:</span>
+          <select
+            value={addDay}
+            onChange={(e) => setAddDay(Number(e.target.value))}
+            className="px-3 py-1.5 rounded-xl border border-[#263442] bg-[#1B2633] text-[#F9FAFB] text-xs font-semibold focus:outline-none focus:border-[#10B981]"
+          >
+            {data.days.map((d) => (
+              <option key={d.day_of_week} value={d.day_of_week}>
+                {d.day_name}
+              </option>
+            ))}
+          </select>
+          <select
+            value={addMeal}
+            onChange={(e) => setAddMeal(e.target.value as MealType)}
+            className="px-3 py-1.5 rounded-xl border border-[#263442] bg-[#1B2633] text-[#F9FAFB] text-xs font-semibold focus:outline-none focus:border-[#10B981]"
+          >
+            {MEAL_COLS.map((c) => (
+              <option key={c.key} value={c.key}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={() => activateCell(addDay, addMeal)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-[#34D399] text-xs font-bold transition-colors"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Add Dish
+          </button>
+        </div>
+      )}
+
       {(statusMsg || errorMsg) && (
         <div
           className={`mx-5 mt-4 p-3.5 rounded-2xl border text-xs font-semibold flex items-center gap-2 ${
@@ -320,6 +392,14 @@ const WeeklyMealTimetableSection: React.FC = () => {
 
       {isLoading || !data ? (
         <div className="p-8 text-center text-sm text-[#9CA3AF]">Loading weekly timetable...</div>
+      ) : visibleCols.length === 0 ? (
+        <div className="p-10 text-center space-y-2">
+          <p className="text-sm font-bold text-[#F9FAFB]">No dishes added yet</p>
+          <p className="text-xs text-[#9CA3AF]">
+            Select a day and meal time above and click <strong className="text-[#34D399]">Add Dish</strong> to schedule
+            dishes.
+          </p>
+        </div>
       ) : (
         <div className="overflow-x-auto p-4 sm:p-5">
           <table className="w-full text-xs border-collapse">
@@ -328,7 +408,7 @@ const WeeklyMealTimetableSection: React.FC = () => {
                 <th className="text-left px-3.5 py-3 text-[11px] font-bold text-[#9CA3AF] uppercase tracking-wider w-32">
                   Day
                 </th>
-                {MEAL_COLS.map((col) => (
+                {visibleCols.map((col) => (
                   <th
                     key={col.key}
                     className="text-left px-3 py-3 text-[11px] font-bold text-[#9CA3AF] uppercase tracking-wider min-w-[210px]"
@@ -344,48 +424,78 @@ const WeeklyMealTimetableSection: React.FC = () => {
                   <td className="px-3.5 py-3.5 align-top font-bold text-sm text-[#F9FAFB] whitespace-nowrap">
                     {day.day_name}
                   </td>
-                  {MEAL_COLS.map((col) => {
-                    const val = grid[cellKey(day.day_of_week, col.key)] || { veg_dish: '', non_veg_dish: '' };
+                  {visibleCols.map((col) => {
+                    const key = cellKey(day.day_of_week, col.key);
+                    const val = grid[key] || { veg_dish: '', non_veg_dish: '' };
+                    const isMarked = Boolean(activeCells[key] || val.veg_dish.trim() || val.non_veg_dish.trim());
+
+                    if (!isMarked) {
+                      return (
+                        <td key={col.key} className="px-3 py-3 align-middle">
+                          <button
+                            type="button"
+                            onClick={() => activateCell(day.day_of_week, col.key)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1B2633] hover:bg-[#233142] border border-dashed border-[#263442] hover:border-[#10B981]/50 text-[#9CA3AF] hover:text-[#34D399] text-xs font-semibold transition-colors"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            Add Dish
+                          </button>
+                        </td>
+                      );
+                    }
+
                     if (col.key === 'SNACKS') {
                       const snackVal = val.veg_dish || val.non_veg_dish;
                       return (
                         <td key={col.key} className="px-3 py-3 align-top">
-                          <div>
-                            <label className="block text-[10px] font-bold text-amber-400 uppercase mb-1">
-                              Snacks
-                            </label>
-                            <input
-                              type="text"
-                              value={snackVal}
-                              onChange={(e) => {
-                                const nextVal = e.target.value;
-                                const key = cellKey(day.day_of_week, col.key);
-                                setGrid((prev) => ({
-                                  ...prev,
-                                  [key]: { veg_dish: nextVal, non_veg_dish: nextVal },
-                                }));
-                              }}
-                              placeholder="e.g. Samosa & Tea"
-                              className="w-full px-2.5 py-1.5 rounded-lg border border-amber-500/30 bg-[#1B2633] text-[#F9FAFB] placeholder-[#9CA3AF]/45 text-xs focus:outline-none focus:border-amber-400"
-                            />
+                          <div className="flex items-center justify-between mb-1">
+                            <label className="text-[10px] font-bold text-amber-400 uppercase">Snacks</label>
+                            <button
+                              type="button"
+                              onClick={() => clearCell(day.day_of_week, col.key)}
+                              title="Remove dish"
+                              className="p-0.5 rounded text-[#9CA3AF] hover:text-red-400"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
                           </div>
+                          <input
+                            type="text"
+                            value={snackVal}
+                            onChange={(e) => {
+                              const nextVal = e.target.value;
+                              setGrid((prev) => ({
+                                ...prev,
+                                [key]: { veg_dish: nextVal, non_veg_dish: nextVal },
+                              }));
+                            }}
+                            placeholder="e.g. Samosa & Tea"
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-amber-500/30 bg-[#1B2633] text-[#F9FAFB] placeholder-[#9CA3AF]/45 text-xs focus:outline-none focus:border-amber-400"
+                          />
                         </td>
                       );
                     }
+
                     return (
                       <td key={col.key} className="px-3 py-3 align-top space-y-2">
-                        <div>
-                          <label className="block text-[10px] font-bold text-[#34D399] uppercase mb-1">
-                            Veg Dish
-                          </label>
-                          <input
-                            type="text"
-                            value={val.veg_dish}
-                            onChange={(e) => updateCell(day.day_of_week, col.key, 'veg_dish', e.target.value)}
-                            placeholder="e.g. Paneer"
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-500/30 bg-[#1B2633] text-[#F9FAFB] placeholder-[#9CA3AF]/45 text-xs focus:outline-none focus:border-[#10B981]"
-                          />
+                        <div className="flex items-center justify-between">
+                          <label className="text-[10px] font-bold text-[#34D399] uppercase">Veg Dish</label>
+                          <button
+                            type="button"
+                            onClick={() => clearCell(day.day_of_week, col.key)}
+                            title="Remove dish"
+                            className="p-0.5 rounded text-[#9CA3AF] hover:text-red-400"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
                         </div>
+                        <input
+                          type="text"
+                          value={val.veg_dish}
+                          onChange={(e) => updateCell(day.day_of_week, col.key, 'veg_dish', e.target.value)}
+                          placeholder="e.g. Paneer"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-500/30 bg-[#1B2633] text-[#F9FAFB] placeholder-[#9CA3AF]/45 text-xs focus:outline-none focus:border-[#10B981]"
+                        />
                         <div>
                           <label className="block text-[10px] font-bold text-rose-400 uppercase mb-1">
                             Non-Veg Dish
