@@ -7,7 +7,7 @@ export const FoodCategoryBadge: React.FC<{
 }> = ({ category, size = 'md' }) => {
   const isVeg = category === 'VEG';
   const sizeClasses = {
-    sm: 'text-[11px] px-2 py-0.5 gap-1.5',
+    sm: 'text-[11px] px-2.5 py-0.5 gap-1.5',
     md: 'text-xs px-2.5 py-1 gap-1.5',
     lg: 'text-sm px-3.5 py-1.5 gap-2 font-bold',
   }[size];
@@ -16,18 +16,18 @@ export const FoodCategoryBadge: React.FC<{
     <span
       className={`inline-flex items-center rounded-full font-semibold border ${sizeClasses} ${
         isVeg
-          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-          : 'bg-rose-50 text-rose-700 border-rose-200'
+          ? 'bg-emerald-500/15 text-[#34D399] border-emerald-500/35'
+          : 'bg-rose-500/15 text-rose-400 border-rose-500/35'
       }`}
     >
       {/* Standard Veg/Non-Veg indicator symbol */}
       <span
         className={`w-3.5 h-3.5 rounded-[3px] border flex items-center justify-center ${
-          isVeg ? 'border-emerald-600' : 'border-rose-600'
+          isVeg ? 'border-[#34D399]' : 'border-rose-400'
         }`}
       >
         <span
-          className={`w-1.5 h-1.5 rounded-full ${isVeg ? 'bg-emerald-600' : 'bg-rose-600'}`}
+          className={`w-1.5 h-1.5 rounded-full ${isVeg ? 'bg-[#34D399]' : 'bg-rose-400'}`}
         />
       </span>
       {isVeg ? 'VEG' : 'NON-VEG'}

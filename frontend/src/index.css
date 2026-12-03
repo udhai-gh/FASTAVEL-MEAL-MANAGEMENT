@@ -2,9 +2,48 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --bg-primary: #0B0F14;
+  --bg-secondary: #111820;
+  --bg-card: #151D27;
+  --bg-elevated: #1B2633;
+  --accent-primary: #10B981;
+  --accent-secondary: #34D399;
+  --text-primary: #F9FAFB;
+  --text-secondary: #9CA3AF;
+  --border-color: #263442;
+  --status-success: #22C55E;
+  --status-warning: #F59E0B;
+  --status-error: #EF4444;
+}
+
 @layer base {
+  html {
+    color-scheme: dark;
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+  }
+
   body {
     font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+  }
+
+  /* Custom subtle dark scrollbars */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #0B0F14;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #263442;
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #334558;
   }
 }
 
@@ -16,7 +55,20 @@
   border-radius: 1rem;
 }
 
-/* Login page animations (lightweight GPU-composited transforms & opacity) */
+/* Shared Dark Design System Surfaces */
+@layer components {
+  .fv-card {
+    @apply bg-[#151D27] border border-[#263442] rounded-3xl shadow-lg shadow-black/25 transition-all duration-200;
+  }
+  .fv-elevated {
+    @apply bg-[#1B2633] border border-[#263442] rounded-2xl;
+  }
+  .fv-input {
+    @apply w-full px-3.5 py-2.5 rounded-xl border border-[#263442] bg-[#1B2633] text-sm text-[#F9FAFB] placeholder-[#9CA3AF]/60 focus:outline-none focus:border-[#10B981] focus:ring-2 focus:ring-[#10B981]/25 transition-all;
+  }
+}
+
+/* Motion keyframes (lightweight GPU-composited transforms & opacity) */
 @keyframes fastavel-blob-drift {
   0%, 100% {
     transform: translate3d(0px, 0px, 0) scale(1);
@@ -52,7 +104,7 @@
 @keyframes fastavel-fade-slide-up {
   0% {
     opacity: 0;
-    transform: translate3d(0, 16px, 0);
+    transform: translate3d(0, 14px, 0);
   }
   100% {
     opacity: 1;
@@ -90,7 +142,7 @@
 
 .animate-fade-slide-up {
   opacity: 0;
-  animation: fastavel-fade-slide-up 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fastavel-fade-slide-up 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-card-shake {
