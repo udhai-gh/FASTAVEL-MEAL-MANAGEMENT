@@ -30,7 +30,7 @@ MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB
 MAX_IMPORT_ROWS = 15000
 PREVIEW_ROW_LIMIT = 500
 COMMIT_BATCH_SIZE = 500
-DEFAULT_BULK_STUDENT_PASSWORD = "Student@1234"
+DEFAULT_BULK_STUDENT_PASSWORD = "Last 6 characters of Student ID (e.g. 25F201)"
 DEFAULT_BULK_SERVER_PASSWORD = "Server@1234"
 
 ID_CODE_PATTERN = re.compile(r"^[A-Za-z0-9_-]{2,40}$")
@@ -574,24 +574,23 @@ class BulkImportService:
                 "skipped_rows": skipped_rows,
             }
 
-        batch_pw_hash = hash_password(DEFAULT_BULK_STUDENT_PASSWORD)
-
         try:
             for offset in range(0, len(valid_rows), COMMIT_BATCH_SIZE):
                 chunk = valid_rows[offset : offset + COMMIT_BATCH_SIZE]
-                chunk_users: list[tuple[ValidatedStudentRow, User]] = []
+                chunk_users: list[tuple[ValidatedStudentRow, User, str]] = []
                 for row in chunk:
+                    row_pw_hash = hash_password(row.student_id[-6:])
                     user = User(
                         username=row.student_id,
                         email=UserRepository.format_student_email(row.student_id),
-                        password_hash=batch_pw_hash,
+                        password_hash=row_pw_hash,
                         role=UserRole.STUDENT.value,
                         account_status=AccountStatus.ACTIVE.value,
                         first_login_completed=False,
                         is_active=True,
                     )
                     db.add(user)
-                    chunk_users.append((row, user))
+                    chunk_users.append((row, user, row_pw_hash))
 
                 db.flush()
 
@@ -600,7 +599,7 @@ class BulkImportService:
                         user_id=user.id,
                         student_id=row.student_id,
                         email=user.email,
-                        password_hash=batch_pw_hash,
+                        password_hash=row_pw_hash,
                         name=row.name,
                         department=row.department,
                         hostel_name=row.hostel_name,
@@ -609,7 +608,7 @@ class BulkImportService:
                         account_status=AccountStatus.ACTIVE.value,
                         is_active=True,
                     )
-                    for row, user in chunk_users
+                    for row, user, row_pw_hash in chunk_users
                 ]
                 db.add_all(students_batch)
 

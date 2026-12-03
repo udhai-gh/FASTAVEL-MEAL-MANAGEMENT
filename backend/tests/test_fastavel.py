@@ -1094,10 +1094,11 @@ def test_bulk_import_students_xlsx_csv_and_rbac(client: TestClient, db_session: 
     assert cd["skipped_count"] == 4
     assert [r["row_number"] for r in cd["skipped_rows"]] == [4, 5, 6, 7]
 
-    # Imported student has STUDENT role (not ADMIN/FOOD_SERVER), first_login_completed=False, and lowercase @kce.ac.in
+    # Imported student has STUDENT role (not ADMIN/FOOD_SERVER), first_login_completed=False,
+    # lowercase @kce.ac.in, and initial password = last 6 characters of Student ID ("25F401")
     imported_login = client.post(
         "/api/v1/auth/login",
-        json={"username": "717825F401", "password": cd["default_password"]},
+        json={"username": "717825F401", "password": "25F401"},
     )
     assert imported_login.status_code == 200
     login_data = imported_login.json()["data"]
@@ -1107,6 +1108,24 @@ def test_bulk_import_students_xlsx_csv_and_rbac(client: TestClient, db_session: 
     prof = client.get("/api/v1/student/profile", headers={"Authorization": f"Bearer {login_data['access_token']}"})
     assert prof.status_code == 200
     assert prof.json()["data"]["email"] == "717825f401@kce.ac.in"
+
+    # Creating a student without a password defaults initial password to last 6 characters of Student ID
+    create_no_pw = client.post(
+        "/api/v1/admin/students",
+        json={
+            "student_id": "717825F201",
+            "name": "Default Pass Student",
+            "department": "IT",
+            "hostel_name": "Hostel A",
+            "food_category": "VEG",
+        },
+        headers=adm_headers,
+    )
+    assert create_no_pw.status_code == 201
+    assert client.post(
+        "/api/v1/auth/login",
+        json={"username": "717825F201", "password": "25F201"},
+    ).status_code == 200
 
     # Large .xlsx batch (600 rows > PREVIEW_ROW_LIMIT & COMMIT_BATCH_SIZE) imports cleanly without freezing/errors
     wb_big = Workbook()
