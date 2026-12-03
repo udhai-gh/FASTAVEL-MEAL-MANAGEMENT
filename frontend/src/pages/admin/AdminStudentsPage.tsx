@@ -17,6 +17,7 @@ const AdminStudentsPage: React.FC = () => {
   const [form, setForm] = useState({
     student_id: '',
     name: '',
+    email: '',
     department: '',
     hostel_name: '',
     food_category: 'VEG' as FoodCategory,
@@ -37,6 +38,7 @@ const AdminStudentsPage: React.FC = () => {
       if (editing) {
         const payload: Record<string, unknown> = {
           name: form.name,
+          email: form.email,
           department: form.department,
           hostel_name: form.hostel_name,
           food_category: form.food_category,
@@ -88,6 +90,7 @@ const AdminStudentsPage: React.FC = () => {
     setForm({
       student_id: '',
       name: '',
+      email: '',
       department: '',
       hostel_name: '',
       food_category: 'VEG',
@@ -102,6 +105,7 @@ const AdminStudentsPage: React.FC = () => {
     setForm({
       student_id: s.student_id,
       name: s.name,
+      email: s.email || '',
       department: s.department,
       hostel_name: s.hostel_name,
       food_category: s.food_category,
@@ -137,7 +141,7 @@ const AdminStudentsPage: React.FC = () => {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by Student ID, name, department or hostel..."
+            placeholder="Search by Student ID, name, email, department or hostel..."
             className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
           />
         </div>
@@ -163,7 +167,7 @@ const AdminStudentsPage: React.FC = () => {
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-100">
-                  {['Student ID', 'Name', 'Department', 'Hostel', 'Food Category', 'Status', 'Actions'].map((h) => (
+                  {['Student ID', 'Name', 'Email', 'Department', 'Hostel', 'Food Category', 'Auth / Status', 'Actions'].map((h) => (
                     <th key={h} className="text-left px-5 py-3.5 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                       {h}
                     </th>
@@ -175,19 +179,25 @@ const AdminStudentsPage: React.FC = () => {
                   <tr key={s.id} className="hover:bg-slate-50/70 transition-colors">
                     <td className="px-5 py-3.5 font-mono font-bold text-slate-900">{s.student_id}</td>
                     <td className="px-5 py-3.5 font-semibold text-slate-800">{s.name}</td>
+                    <td className="px-5 py-3.5 text-xs text-slate-600">{s.email}</td>
                     <td className="px-5 py-3.5 text-slate-600">{s.department}</td>
                     <td className="px-5 py-3.5 text-slate-600">{s.hostel_name}</td>
                     <td className="px-5 py-3.5">
                       <FoodCategoryBadge category={s.food_category} size="sm" />
                     </td>
                     <td className="px-5 py-3.5">
-                      <span
-                        className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${
-                          s.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'
-                        }`}
-                      >
-                        {s.is_active ? 'Active' : 'Inactive'}
-                      </span>
+                      <div className="flex flex-col gap-1 items-start">
+                        <span
+                          className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${
+                            s.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'
+                          }`}
+                        >
+                          {s.is_active ? 'Active' : 'Inactive'}
+                        </span>
+                        <span className="text-[10px] font-semibold text-slate-400">
+                          {s.first_login_completed ? 'Email OTP Active' : 'First Login Pending'}
+                        </span>
+                      </div>
                     </td>
                     <td className="px-5 py-3.5 flex items-center gap-3">
                       <button
@@ -267,6 +277,18 @@ const AdminStudentsPage: React.FC = () => {
                   value={form.name}
                   onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
                   placeholder="Student Name"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Email Address</label>
+                <input
+                  required
+                  type="email"
+                  value={form.email}
+                  onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+                  placeholder="student@college.edu"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm"
                 />
               </div>

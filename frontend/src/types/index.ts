@@ -4,6 +4,14 @@ export type FoodCategory = 'VEG' | 'NON_VEG';
 export type MealAvailability = 'AVAILABLE' | 'NOT_AVAILABLE' | 'EXPIRED' | 'RECEIVED' | 'DISABLED';
 
 export interface AuthTokens {
+  otp_required?: boolean;
+  first_login?: boolean;
+  challenge_token?: string;
+  student_id?: string;
+  masked_email?: string;
+  expires_in_seconds?: number;
+  cooldown_seconds?: number;
+  message?: string;
   access_token: string;
   refresh_token: string;
   token_type: string;
@@ -20,9 +28,12 @@ export interface UserProfile {
   is_active: boolean;
   name: string;
   student_id?: string;
+  email?: string;
   department?: string;
   hostel_name?: string;
   food_category?: FoodCategory;
+  first_login_completed?: boolean;
+  account_status?: string;
   server_code?: string;
   counter_name?: string;
 }
@@ -200,10 +211,13 @@ export interface AdminDashboardData {
 export interface AdminStudent {
   id: number;
   student_id: string;
+  email: string;
   name: string;
   department: string;
   hostel_name: string;
   food_category: FoodCategory;
+  first_login_completed: boolean;
+  account_status: string;
   is_active: boolean;
   created_at: string;
 }

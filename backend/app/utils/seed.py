@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal, engine
 from app.core.security import hash_password
-from app.models import Base, FoodCategory, FoodServer, Student, User, UserRole
+from app.models import AccountStatus, Base, FoodCategory, FoodServer, Student, User, UserRole
 from app.repositories.meal_repo import MealRepository
 
 
@@ -59,17 +59,18 @@ def seed() -> None:
 
         # Students (Veg & Non-Veg mix across departments and hostels)
         students = [
-            ("23IT101", "Udhaya Kumar", "Information Technology", "Emerald Hostel", FoodCategory.NON_VEG.value),
-            ("23IT102", "Arun Prakash", "Information Technology", "Emerald Hostel", FoodCategory.VEG.value),
-            ("23CS101", "Deepika R", "Computer Science", "Sapphire Hostel", FoodCategory.VEG.value),
-            ("23EC105", "Mohammed Rafi", "Electronics & Comm", "Emerald Hostel", FoodCategory.NON_VEG.value),
-            ("23ME110", "Priya Devi", "Mechanical Engg", "Sapphire Hostel", FoodCategory.VEG.value),
-            ("23AD104", "Karthik S", "AI & Data Science", "Ruby Hostel", FoodCategory.NON_VEG.value),
+            ("23IT101", "23it101@student.fastavel.edu", "Udhaya Kumar", "Information Technology", "Emerald Hostel", FoodCategory.NON_VEG.value),
+            ("23IT102", "23it102@student.fastavel.edu", "Arun Prakash", "Information Technology", "Emerald Hostel", FoodCategory.VEG.value),
+            ("23CS101", "23cs101@student.fastavel.edu", "Deepika R", "Computer Science", "Sapphire Hostel", FoodCategory.VEG.value),
+            ("23EC105", "23ec105@student.fastavel.edu", "Mohammed Rafi", "Electronics & Comm", "Emerald Hostel", FoodCategory.NON_VEG.value),
+            ("23ME110", "23me110@student.fastavel.edu", "Priya Devi", "Mechanical Engg", "Sapphire Hostel", FoodCategory.VEG.value),
+            ("23AD104", "23ad104@student.fastavel.edu", "Karthik S", "AI & Data Science", "Ruby Hostel", FoodCategory.NON_VEG.value),
         ]
-        for sid, name, dept, hostel, cat in students:
+        for sid, email, name, dept, hostel, cat in students:
+            pw_hash = hash_password("Student@1234")
             u = User(
                 username=sid,
-                password_hash=hash_password("Student@1234"),
+                password_hash=pw_hash,
                 role=UserRole.STUDENT.value,
                 is_active=True,
             )
@@ -79,14 +80,18 @@ def seed() -> None:
                 Student(
                     user_id=u.id,
                     student_id=sid,
+                    email=email,
+                    password_hash=pw_hash,
                     name=name,
                     department=dept,
                     hostel_name=hostel,
                     food_category=cat,
+                    first_login_completed=False,
+                    account_status=AccountStatus.ACTIVE.value,
                     is_active=True,
                 )
             )
-            print(f"  [+] Student: {sid} / Student@1234 ({name} - {cat})")
+            print(f"  [+] Student: {sid} ({email}) / Student@1234 ({name} - {cat})")
 
         db.commit()
         print("\n[SUCCESS] Fastavel seed complete!")

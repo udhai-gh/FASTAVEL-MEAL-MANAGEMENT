@@ -5,12 +5,14 @@ from datetime import date, time
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import hash_password
 from app.dependencies.auth import get_current_admin
 from app.models.audit import AuditLog, RejectedScanAttempt
+from app.models.auth_otp import OTPVerification
 from app.models.meal import (
     MEAL_LABELS,
     MEAL_ORDER,
@@ -21,10 +23,11 @@ from app.models.meal import (
     MealTransaction,
 )
 from app.models.server import FoodServer
-from app.models.student import FoodCategory, Student
+from app.models.student import AccountStatus, FoodCategory, Student
 from app.models.user import User, UserRole
 from app.repositories.audit_repo import AuditRepository
 from app.repositories.meal_repo import MealRepository
+from app.repositories.user_repo import UserRepository
 from app.schemas.admin import (
     ServerCreateRequest,
     ServerUpdateRequest,
@@ -155,6 +158,7 @@ def list_students(
             for s in students
             if q in s.student_id.lower()
             or q in s.name.lower()
+            or q in s.email.lower()
             or q in s.department.lower()
             or q in s.hostel_name.lower()
         ]
@@ -163,10 +167,13 @@ def list_students(
         {
             "id": s.id,
             "student_id": s.student_id,
+            "email": s.email,
             "name": s.name,
             "department": s.department,
             "hostel_name": s.hostel_name,
             "food_category": s.food_category,
+            "first_login_completed": s.first_login_completed,
+            "account_status": s.account_status,
             "is_active": s.is_active,
             "created_at": ensure_aware(s.created_at).isoformat(),
         }
@@ -182,35 +189,56 @@ def create_student(
     db: Session = Depends(get_db),
 ):
     sid = req.student_id.strip().upper()
-    if db.scalar(select(User).where(User.username == sid)) or db.scalar(
-        select(Student).where(Student.student_id == sid)
+    clean_email = req.email.strip().lower()
+    if (
+        UserRepository.get_by_username(db, sid)
+        or UserRepository.get_student_by_student_id(db, sid)
+        or UserRepository.get_student_by_email(db, clean_email)
     ):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail={"code": "DUPLICATE_STUDENT_ID", "message": f"Student ID {sid} already exists."},
+            detail={
+                "code": "DUPLICATE_ACCOUNT",
+                "message": "An account already exists with this Student ID or email address.",
+            },
         )
 
-    user = User(
-        username=sid,
-        password_hash=hash_password(req.password),
-        role=UserRole.STUDENT.value,
-        is_active=True,
-    )
-    db.add(user)
-    db.flush()
+    pw_hash = hash_password(req.password)
+    try:
+        user = User(
+            username=sid,
+            password_hash=pw_hash,
+            role=UserRole.STUDENT.value,
+            is_active=True,
+        )
+        db.add(user)
+        db.flush()
 
-    student = Student(
-        user_id=user.id,
-        student_id=sid,
-        name=req.name.strip(),
-        department=req.department.strip(),
-        hostel_name=req.hostel_name.strip(),
-        food_category=req.food_category,
-        is_active=True,
-    )
-    db.add(student)
-    db.commit()
-    db.refresh(student)
+        student = Student(
+            user_id=user.id,
+            student_id=sid,
+            email=clean_email,
+            password_hash=pw_hash,
+            name=req.name.strip(),
+            department=req.department.strip(),
+            hostel_name=req.hostel_name.strip(),
+            food_category=req.food_category,
+            first_login_completed=False,
+            account_status=AccountStatus.ACTIVE.value,
+            is_active=True,
+        )
+        db.add(student)
+        db.commit()
+        db.refresh(student)
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "DUPLICATE_ACCOUNT",
+                "message": "An account already exists with this Student ID or email address.",
+            },
+        ) from exc
 
     AuditRepository.log(
         db=db,
@@ -225,10 +253,13 @@ def create_student(
         data={
             "id": student.id,
             "student_id": student.student_id,
+            "email": student.email,
             "name": student.name,
             "department": student.department,
             "hostel_name": student.hostel_name,
             "food_category": student.food_category,
+            "first_login_completed": student.first_login_completed,
+            "account_status": student.account_status,
             "is_active": student.is_active,
         },
         message="Student created successfully.",
@@ -249,6 +280,19 @@ def update_student(
             detail={"code": "NOT_FOUND", "message": "Student not found."},
         )
 
+    if req.email is not None:
+        clean_email = req.email.strip().lower()
+        existing_email_owner = UserRepository.get_student_by_email(db, clean_email)
+        if existing_email_owner and existing_email_owner.id != student.id:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "code": "DUPLICATE_ACCOUNT",
+                    "message": "An account already exists with this Student ID or email address.",
+                },
+            )
+        student.email = clean_email
+
     if req.name is not None:
         student.name = req.name.strip()
     if req.department is not None:
@@ -259,11 +303,24 @@ def update_student(
         student.food_category = req.food_category
     if req.is_active is not None:
         student.is_active = req.is_active
+        student.account_status = AccountStatus.ACTIVE.value if req.is_active else AccountStatus.INACTIVE.value
         student.user.is_active = req.is_active
     if req.password:
-        student.user.password_hash = hash_password(req.password)
+        pw_hash = hash_password(req.password)
+        student.password_hash = pw_hash
+        student.user.password_hash = pw_hash
 
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "DUPLICATE_ACCOUNT",
+                "message": "An account already exists with this Student ID or email address.",
+            },
+        ) from exc
     db.refresh(student)
 
     AuditRepository.log(
@@ -279,10 +336,13 @@ def update_student(
         data={
             "id": student.id,
             "student_id": student.student_id,
+            "email": student.email,
             "name": student.name,
             "department": student.department,
             "hostel_name": student.hostel_name,
             "food_category": student.food_category,
+            "first_login_completed": student.first_login_completed,
+            "account_status": student.account_status,
             "is_active": student.is_active,
         },
         message="Student updated successfully.",
@@ -303,6 +363,7 @@ def toggle_student_status(
         )
     new_status = not student.is_active
     student.is_active = new_status
+    student.account_status = AccountStatus.ACTIVE.value if new_status else AccountStatus.INACTIVE.value
     student.user.is_active = new_status
     db.commit()
 
@@ -316,7 +377,7 @@ def toggle_student_status(
     )
 
     return APIResponse(
-        data={"id": student.id, "is_active": new_status},
+        data={"id": student.id, "is_active": new_status, "account_status": student.account_status},
         message=f"Student {'activated' if new_status else 'deactivated'}.",
     )
 
@@ -351,6 +412,7 @@ def delete_student(
         .where(RejectedScanAttempt.student_id == student.id)
         .values(student_id=None)
     )
+    db.execute(delete(OTPVerification).where(OTPVerification.student_id == student.id))
     db.execute(delete(MealCollection).where(MealCollection.student_id == student.id))
     db.execute(delete(MealTransaction).where(MealTransaction.student_id == student.id))
     db.execute(delete(MealToken).where(MealToken.student_id == student.id))

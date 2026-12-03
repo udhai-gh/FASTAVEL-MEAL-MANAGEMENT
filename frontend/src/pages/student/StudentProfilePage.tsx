@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../../contexts/AuthContext';
 import { studentService } from '../../services';
 import { FoodCategoryBadge } from '../../components/FoodCategoryBadge';
-import { Building2, GraduationCap, IdCard, Lock, ShieldCheck, User } from 'lucide-react';
+import { Building2, GraduationCap, IdCard, Lock, Mail, ShieldCheck, User } from 'lucide-react';
 
 const StudentProfilePage: React.FC = () => {
   const { user } = useAuth();
@@ -40,6 +40,7 @@ const StudentProfilePage: React.FC = () => {
         <div className="p-6 space-y-4">
           <ProfileField icon={<User className="w-4 h-4 text-slate-400" />} label="Student Name" value={data?.name} />
           <ProfileField icon={<IdCard className="w-4 h-4 text-slate-400" />} label="Student ID" value={data?.student_id} mono />
+          <ProfileField icon={<Mail className="w-4 h-4 text-slate-400" />} label="Registered Email" value={data?.email} />
           <ProfileField icon={<GraduationCap className="w-4 h-4 text-slate-400" />} label="Department" value={data?.department} />
           <ProfileField icon={<Building2 className="w-4 h-4 text-slate-400" />} label="Hostel Name" value={data?.hostel_name} />
 
