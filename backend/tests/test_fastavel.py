@@ -1488,6 +1488,145 @@ def test_server_excel_import_export_and_delete(client: TestClient, db_session: S
     assert after_servers["srv_xls_2"]["is_active"] is True
 
 
+def test_weekly_meal_timetable_veg_and_non_veg_students(client: TestClient, db_session: Session):
+    _seed_entities(db_session)
+
+    adm_tok = client.post("/api/v1/auth/login", json={"username": "admin@fastavel.edu", "password": "Admin@1234"}).json()["data"]["access_token"]
+    srv_tok = client.post("/api/v1/auth/login", json={"username": "server01", "password": "Server@1234"}).json()["data"]["access_token"]
+    adm_headers = {"Authorization": f"Bearer {adm_tok}"}
+
+    # 23IT101 is NON_VEG in _seed_entities; create a VEG student for comparison
+    assert client.post(
+        "/api/v1/admin/students",
+        json={
+            "student_id": "24VEG001",
+            "name": "Veg Student",
+            "department": "IT",
+            "hostel_name": "Hostel B",
+            "food_category": "VEG",
+            "password": "Student@1234",
+        },
+        headers=adm_headers,
+    ).status_code == 201
+
+    non_veg_tok = client.post("/api/v1/auth/login", json={"username": "23IT101", "password": "Student@1234"}).json()["data"]["access_token"]
+    veg_tok = client.post("/api/v1/auth/login", json={"username": "24VEG001", "password": "Student@1234"}).json()["data"]["access_token"]
+
+    veg_headers = {"Authorization": f"Bearer {veg_tok}"}
+    non_veg_headers = {"Authorization": f"Bearer {non_veg_tok}"}
+
+    # RBAC: Students and Servers cannot read or edit Admin weekly timetable
+    assert client.get("/api/v1/admin/weekly-timetable").status_code == 401
+    assert client.get("/api/v1/admin/weekly-timetable", headers=veg_headers).status_code == 403
+    assert client.put(
+        "/api/v1/admin/weekly-timetable",
+        json={"entries": [{"day_of_week": 0, "meal_type": "LUNCH", "veg_dish": "X", "non_veg_dish": "Y"}], "publish": True},
+        headers=veg_headers,
+    ).status_code == 403
+    assert client.put(
+        "/api/v1/admin/weekly-timetable",
+        json={"entries": [{"day_of_week": 0, "meal_type": "LUNCH", "veg_dish": "X", "non_veg_dish": "Y"}], "publish": True},
+        headers={"Authorization": f"Bearer {srv_tok}"},
+    ).status_code == 403
+
+    # Build 7-day entries: Monday (day 0) Breakfast -> Bread / Bread; Lunch -> Paneer / Chicken Gravy;
+    # Dinner -> Chapati / "" (Non-Veg unscheduled -> "Not scheduled")
+    entries = []
+    for day_idx in range(7):
+        for meal_type in ("BREAKFAST", "LUNCH", "SNACKS", "DINNER"):
+            veg_dish = f"Veg {meal_type.title()} D{day_idx}"
+            non_veg_dish = f"NonVeg {meal_type.title()} D{day_idx}"
+            if day_idx == 0 and meal_type == "BREAKFAST":
+                veg_dish, non_veg_dish = "Bread", "Bread"
+            elif day_idx == 0 and meal_type == "LUNCH":
+                veg_dish, non_veg_dish = "Paneer", "Chicken Gravy"
+            elif day_idx == 0 and meal_type == "DINNER":
+                veg_dish, non_veg_dish = "Chapati", ""
+            entries.append(
+                {
+                    "day_of_week": day_idx,
+                    "meal_type": meal_type,
+                    "veg_dish": veg_dish,
+                    "non_veg_dish": non_veg_dish,
+                }
+            )
+
+    # Save as draft first -> students still see "Not scheduled" in weekly menu
+    draft_res = client.put(
+        "/api/v1/admin/weekly-timetable",
+        json={"entries": entries, "publish": False},
+        headers=adm_headers,
+    )
+    assert draft_res.status_code == 200
+    assert draft_res.json()["data"]["is_published"] is False
+
+    veg_pre = client.get("/api/v1/student/weekly-menu", headers=veg_headers).json()["data"]
+    assert veg_pre["is_published"] is False
+    assert veg_pre["days"][0]["meals"]["LUNCH"]["dish"] == "Not scheduled"
+
+    # Publish timetable
+    pub_res = client.put(
+        "/api/v1/admin/weekly-timetable",
+        json={"entries": entries, "publish": True},
+        headers=adm_headers,
+    )
+    assert pub_res.status_code == 200
+    assert pub_res.json()["data"]["is_published"] is True
+
+    # Veg student sees ONLY Veg dishes (and no non_veg_dish field)
+    veg_menu = client.get("/api/v1/student/weekly-menu", headers=veg_headers).json()["data"]
+    assert veg_menu["food_category"] == "VEG"
+    assert veg_menu["is_published"] is True
+    assert veg_menu["days"][0]["meals"]["BREAKFAST"]["dish"] == "Bread"
+    assert veg_menu["days"][0]["meals"]["LUNCH"]["dish"] == "Paneer"
+    assert veg_menu["days"][0]["meals"]["DINNER"]["dish"] == "Chapati"
+    assert "non_veg_dish" not in veg_menu["days"][0]["meals"]["LUNCH"]
+
+    # Non-Veg student sees ONLY Non-Veg dishes and "Not scheduled" for blank Monday Dinner
+    nv_menu = client.get("/api/v1/student/weekly-menu", headers=non_veg_headers).json()["data"]
+    assert nv_menu["food_category"] == "NON_VEG"
+    assert nv_menu["days"][0]["meals"]["BREAKFAST"]["dish"] == "Bread"
+    assert nv_menu["days"][0]["meals"]["LUNCH"]["dish"] == "Chicken Gravy"
+    assert nv_menu["days"][0]["meals"]["DINNER"]["dish"] == "Not scheduled"
+    assert nv_menu["days"][0]["meals"]["DINNER"]["is_scheduled"] is False
+    assert "veg_dish" not in nv_menu["days"][0]["meals"]["LUNCH"]
+
+    # Student Dashboard Today's Meals reflects the published timetable for a Monday date
+    monday_dt = datetime(2026, 6, 15, 12, 30, 0)  # 2026-06-15 is Monday
+    monday_ist = IST.localize(monday_dt)
+    with patch("app.services.meal_service.now_kolkata", return_value=monday_ist), \
+         patch("app.services.meal_service.today_kolkata", return_value=monday_ist.date()), \
+         patch("app.repositories.meal_repo.now_kolkata", return_value=monday_ist), \
+         patch("app.repositories.meal_repo.today_kolkata", return_value=monday_ist.date()):
+        veg_today = client.get("/api/v1/student/meals/today", headers=veg_headers).json()["data"]["meals"]
+        nv_today = client.get("/api/v1/student/meals/today", headers=non_veg_headers).json()["data"]["meals"]
+
+    veg_lunch = next(m for m in veg_today if m["meal_type"] == "LUNCH")
+    nv_lunch = next(m for m in nv_today if m["meal_type"] == "LUNCH")
+    nv_dinner = next(m for m in nv_today if m["meal_type"] == "DINNER")
+    assert veg_lunch["assigned_menu"] == "Paneer"
+    assert nv_lunch["assigned_menu"] == "Chicken Gravy"
+    assert nv_dinner["assigned_menu"] == "Not scheduled"
+
+    # Admin updates Monday Lunch Veg to "Kadai Paneer" & publishes -> Student Dashboard & Weekly Menu update immediately
+    entries[1]["veg_dish"] = "Kadai Paneer"
+    assert client.put(
+        "/api/v1/admin/weekly-timetable",
+        json={"entries": entries, "publish": True},
+        headers=adm_headers,
+    ).status_code == 200
+
+    veg_menu_after = client.get("/api/v1/student/weekly-menu", headers=veg_headers).json()["data"]
+    assert veg_menu_after["days"][0]["meals"]["LUNCH"]["dish"] == "Kadai Paneer"
+    with patch("app.services.meal_service.now_kolkata", return_value=monday_ist), \
+         patch("app.services.meal_service.today_kolkata", return_value=monday_ist.date()), \
+         patch("app.repositories.meal_repo.now_kolkata", return_value=monday_ist), \
+         patch("app.repositories.meal_repo.today_kolkata", return_value=monday_ist.date()):
+        veg_today_after = client.get("/api/v1/student/meals/today", headers=veg_headers).json()["data"]["meals"]
+    assert next(m for m in veg_today_after if m["meal_type"] == "LUNCH")["assigned_menu"] == "Kadai Paneer"
+
+
+
 
 
 

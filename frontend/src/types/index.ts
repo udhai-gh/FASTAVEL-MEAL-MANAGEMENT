@@ -383,3 +383,47 @@ export interface ServerBulkImportCommitResponse {
   skipped_rows: ServerBulkImportRow[];
 }
 
+export interface WeeklyMenuCellAdmin {
+  day_of_week: number;
+  meal_type: MealType;
+  meal_label: string;
+  veg_dish: string;
+  non_veg_dish: string;
+  is_published: boolean;
+}
+
+export interface WeeklyTimetableDayAdmin {
+  day_of_week: number;
+  day_name: string;
+  meals: Record<MealType, WeeklyMenuCellAdmin>;
+}
+
+export interface WeeklyTimetableAdminData {
+  is_published: boolean;
+  published_at: string | null;
+  days: WeeklyTimetableDayAdmin[];
+}
+
+export interface StudentWeeklyMenuCell {
+  meal_type: MealType;
+  meal_label: string;
+  dish: string;
+  is_scheduled: boolean;
+}
+
+export interface StudentWeeklyMenuDay {
+  day_of_week: number;
+  day_name: string;
+  is_today: boolean;
+  meals: Record<MealType, StudentWeeklyMenuCell>;
+}
+
+export interface StudentWeeklyMenuData {
+  food_category: FoodCategory;
+  is_published: boolean;
+  published_at: string | null;
+  today_day_of_week: number;
+  days: StudentWeeklyMenuDay[];
+}
+
+

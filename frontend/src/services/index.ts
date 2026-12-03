@@ -37,6 +37,7 @@ export const authService = {
 export const studentService = {
   getProfile: () => api.get('/student/profile'),
   getTodayMeals: () => api.get('/student/meals/today'),
+  getWeeklyMenu: () => api.get('/student/weekly-menu'),
   generateMealQR: (mealType: MealType) => api.post(`/student/meals/${mealType}/qr`),
   getHistory: () => api.get('/student/meals/history'),
 };
@@ -115,6 +116,11 @@ export const adminService = {
   listMealConfigs: () => api.get('/admin/meal-configs'),
   updateMealConfig: (mealType: MealType, payload: Record<string, unknown>) =>
     api.put(`/admin/meal-configs/${mealType}`, payload),
+  getWeeklyTimetable: () => api.get('/admin/weekly-timetable'),
+  saveWeeklyTimetable: (payload: {
+    entries: Array<{ day_of_week: number; meal_type: MealType; veg_dish: string; non_veg_dish: string }>;
+    publish: boolean;
+  }) => api.put('/admin/weekly-timetable', payload),
   listCollections: (params?: { meal_type?: string; session_date?: string }) =>
     api.get('/admin/collections', { params }),
   exportCollectionsCsv: async (params?: { meal_type?: string; session_date?: string }) => {

@@ -302,8 +302,14 @@ const StudentDashboard: React.FC = () => {
                         Today’s {user?.food_category === 'NON_VEG' ? 'Non-Veg' : 'Veg'} Menu
                       </span>
                     </div>
-                    <p className="text-xs sm:text-sm font-medium text-[#F9FAFB] leading-relaxed">
-                      {meal.assigned_menu || 'Standard hostel meal menu'}
+                    <p
+                      className={`text-xs sm:text-sm leading-relaxed ${
+                        meal.assigned_menu === 'Not scheduled'
+                          ? 'italic text-[#9CA3AF]/75'
+                          : 'font-medium text-[#F9FAFB]'
+                      }`}
+                    >
+                      {meal.assigned_menu || 'Not scheduled'}
                     </p>
                   </div>
 

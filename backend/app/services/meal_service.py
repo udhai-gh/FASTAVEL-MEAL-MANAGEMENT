@@ -4,19 +4,21 @@ import io
 
 import qrcode
 from fastapi import HTTPException, status
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.meal import (
     MEAL_LABELS,
     MEAL_ORDER,
+    WEEKDAY_NAMES,
     MealCollection,
     MealSession,
     MealToken,
     MealTransaction,
     MealTransactionStatus,
     TokenStatus,
+    WeeklyMenuEntry,
 )
 from app.models.server import FoodServer
 from app.models.student import FoodCategory, Student
@@ -62,6 +64,22 @@ class MealService:
         now_t = now_dt.timetz().replace(tzinfo=None)
         sessions = MealRepository.ensure_sessions_for_date(db, today)
         tx_by_meal = MealRepository.ensure_student_transactions_for_date(db, student.id, today)
+
+        has_published_timetable = (
+            db.scalar(
+                select(WeeklyMenuEntry.id).where(WeeklyMenuEntry.is_published.is_(True)).limit(1)
+            )
+            is not None
+        )
+        today_weekly_entries = {
+            e.meal_type: e
+            for e in db.scalars(
+                select(WeeklyMenuEntry).where(
+                    WeeklyMenuEntry.day_of_week == today.weekday(),
+                    WeeklyMenuEntry.is_published.is_(True),
+                )
+            ).all()
+        }
 
         cards = []
         for s in sessions:
@@ -117,6 +135,17 @@ class MealService:
                 status_label = "Expired"
                 next_text = f"Expired • Next available tomorrow at {format_time_12h(s.start_time)}"
 
+            if has_published_timetable:
+                weekly_cell = today_weekly_entries.get(s.meal_type)
+                raw_dish = (
+                    (weekly_cell.non_veg_dish if student.food_category == FoodCategory.NON_VEG.value else weekly_cell.veg_dish).strip()
+                    if weekly_cell
+                    else ""
+                )
+                assigned_menu = raw_dish or "Not scheduled"
+            else:
+                assigned_menu = _menu_for_category(s, student.food_category)
+
             cards.append(
                 {
                     "meal_type": s.meal_type,
@@ -129,7 +158,7 @@ class MealService:
                     "is_enabled": s.is_enabled,
                     "veg_menu": s.veg_menu,
                     "non_veg_menu": s.non_veg_menu,
-                    "assigned_menu": _menu_for_category(s, student.food_category),
+                    "assigned_menu": assigned_menu,
                     "availability": availability,
                     "collection_status": collection_status,
                     "can_generate_qr": can_generate,
@@ -483,3 +512,134 @@ class MealService:
             "server_name": server.name,
             "message": f"{meal_label} Received Successfully",
         }
+
+    @staticmethod
+    def get_admin_weekly_timetable(db: Session) -> dict:
+        entries = MealRepository.ensure_weekly_menu_entries(db)
+        by_key = {(e.day_of_week, e.meal_type): e for e in entries}
+        any_published = any(e.is_published for e in entries)
+        latest_pub = max(
+            (ensure_aware(e.published_at) for e in entries if e.published_at),
+            default=None,
+        )
+        days = []
+        for day_idx, day_name in WEEKDAY_NAMES:
+            meals_map = {}
+            for meal_type in MEAL_ORDER:
+                cell = by_key[(day_idx, meal_type)]
+                meals_map[meal_type] = {
+                    "day_of_week": day_idx,
+                    "meal_type": meal_type,
+                    "meal_label": MEAL_LABELS.get(meal_type, meal_type.title()),
+                    "veg_dish": cell.veg_dish,
+                    "non_veg_dish": cell.non_veg_dish,
+                    "is_published": cell.is_published,
+                }
+            days.append(
+                {
+                    "day_of_week": day_idx,
+                    "day_name": day_name,
+                    "meals": meals_map,
+                }
+            )
+        return {
+            "is_published": any_published,
+            "published_at": latest_pub.isoformat() if latest_pub else None,
+            "days": days,
+        }
+
+    @staticmethod
+    def save_weekly_timetable(
+        db: Session,
+        entries: list,
+        publish: bool,
+        admin_user_id: int,
+    ) -> dict:
+        existing = {
+            (e.day_of_week, e.meal_type): e
+            for e in MealRepository.ensure_weekly_menu_entries(db)
+        }
+        now_dt = now_kolkata()
+        for item in entries:
+            cell = existing.get((item.day_of_week, item.meal_type))
+            if not cell:
+                cell = WeeklyMenuEntry(
+                    day_of_week=item.day_of_week,
+                    meal_type=item.meal_type,
+                )
+                db.add(cell)
+                existing[(item.day_of_week, item.meal_type)] = cell
+            cell.veg_dish = item.veg_dish.strip()
+            cell.non_veg_dish = item.non_veg_dish.strip()
+            cell.updated_at = now_dt
+
+        if publish:
+            for cell in existing.values():
+                cell.is_published = True
+                cell.published_at = now_dt
+
+            # Sync today's MealSession menus with today's published timetable entries
+            today = today_kolkata()
+            today_sessions = MealRepository.ensure_sessions_for_date(db, today)
+            for s in today_sessions:
+                today_cell = existing.get((today.weekday(), s.meal_type))
+                if today_cell:
+                    s.veg_menu = today_cell.veg_dish
+                    s.non_veg_menu = today_cell.non_veg_dish
+
+        db.commit()
+
+        AuditRepository.log(
+            db=db,
+            action="WEEKLY_TIMETABLE_PUBLISHED" if publish else "WEEKLY_TIMETABLE_SAVED",
+            user_id=admin_user_id,
+            entity_type="WeeklyMenuEntry",
+            entity_id="weekly",
+            metadata={"published": publish, "updated_cells": len(entries)},
+        )
+        return MealService.get_admin_weekly_timetable(db)
+
+    @staticmethod
+    def get_student_weekly_menu(db: Session, student: Student) -> dict:
+        entries = MealRepository.ensure_weekly_menu_entries(db)
+        by_key = {(e.day_of_week, e.meal_type): e for e in entries}
+        any_published = any(e.is_published for e in entries)
+        latest_pub = max(
+            (ensure_aware(e.published_at) for e in entries if e.is_published and e.published_at),
+            default=None,
+        )
+        today_weekday = today_kolkata().weekday()
+        is_non_veg = student.food_category == FoodCategory.NON_VEG.value
+
+        days = []
+        for day_idx, day_name in WEEKDAY_NAMES:
+            meals_map = {}
+            for meal_type in MEAL_ORDER:
+                cell = by_key[(day_idx, meal_type)]
+                if cell.is_published:
+                    raw = (cell.non_veg_dish if is_non_veg else cell.veg_dish).strip()
+                else:
+                    raw = ""
+                meals_map[meal_type] = {
+                    "meal_type": meal_type,
+                    "meal_label": MEAL_LABELS.get(meal_type, meal_type.title()),
+                    "dish": raw if raw else "Not scheduled",
+                    "is_scheduled": bool(raw),
+                }
+            days.append(
+                {
+                    "day_of_week": day_idx,
+                    "day_name": day_name,
+                    "is_today": day_idx == today_weekday,
+                    "meals": meals_map,
+                }
+            )
+
+        return {
+            "food_category": student.food_category,
+            "is_published": any_published,
+            "published_at": latest_pub.isoformat() if latest_pub else None,
+            "today_day_of_week": today_weekday,
+            "days": days,
+        }
+
