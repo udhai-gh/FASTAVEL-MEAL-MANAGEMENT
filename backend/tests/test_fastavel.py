@@ -1234,6 +1234,244 @@ def test_admin_bulk_select_and_delete_students(client: TestClient, db_session: S
     assert after_by_code[s_unselected["student_id"]]["is_active"] is True
 
 
+def _make_xlsx_bytes(headers: list[str], rows: list[list[object]]) -> bytes:
+    import io
+    import openpyxl
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(headers)
+    for row in rows:
+        ws.append(row)
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def test_student_excel_export_and_delete(client: TestClient, db_session: Session):
+    import io
+    import openpyxl
+
+    _seed_entities(db_session)
+
+    adm_tok = client.post("/api/v1/auth/login", json={"username": "admin@fastavel.edu", "password": "Admin@1234"}).json()["data"]["access_token"]
+    srv_tok = client.post("/api/v1/auth/login", json={"username": "server01", "password": "Server@1234"}).json()["data"]["access_token"]
+    st_tok = client.post("/api/v1/auth/login", json={"username": "23IT101", "password": "Student@1234"}).json()["data"]["access_token"]
+    adm_headers = {"Authorization": f"Bearer {adm_tok}"}
+
+    # Create two extra students: one without history, one to remain untouched
+    for sid, name in [("24XLS001", "Excel Delete NoHist"), ("24XLS002", "Excel Untouched")]:
+        res = client.post(
+            "/api/v1/admin/students",
+            json={
+                "student_id": sid,
+                "name": name,
+                "department": "IT",
+                "hostel_name": "Hostel A",
+                "food_category": "VEG",
+                "password": "Student@1234",
+            },
+            headers=adm_headers,
+        )
+        assert res.status_code == 201
+
+    # Seed a meal collection for 23IT101 so it triggers soft-deactivation on Excel delete
+    dt_8am = _ist_dt(8, 0)
+    with patch("app.services.meal_service.now_kolkata", return_value=dt_8am), \
+         patch("app.services.meal_service.today_kolkata", return_value=dt_8am.date()), \
+         patch("app.repositories.meal_repo.now_kolkata", return_value=dt_8am), \
+         patch("app.repositories.meal_repo.today_kolkata", return_value=dt_8am.date()):
+        qr = client.post("/api/v1/student/meals/BREAKFAST/qr", headers={"Authorization": f"Bearer {st_tok}"}).json()["data"]
+        assert client.post(
+            "/api/v1/server/scan/approve",
+            json={"token_id": qr["token_id"]},
+            headers={"Authorization": f"Bearer {srv_tok}"},
+        ).status_code == 200
+
+    # RBAC on new student Excel endpoints
+    assert client.get("/api/v1/admin/students/export-excel").status_code == 401
+    assert client.get("/api/v1/admin/students/export-excel", headers={"Authorization": f"Bearer {st_tok}"}).status_code == 403
+    assert client.get("/api/v1/admin/students/bulk-delete/template", headers={"Authorization": f"Bearer {srv_tok}"}).status_code == 403
+
+    # Export students (read-only)
+    before_count = len(client.get("/api/v1/admin/students", headers=adm_headers).json()["data"])
+    exp_res = client.get("/api/v1/admin/students/export-excel", headers=adm_headers)
+    assert exp_res.status_code == 200
+    wb = openpyxl.load_workbook(io.BytesIO(exp_res.content))
+    ws = wb.active
+    exported_headers = [cell.value for cell in ws[1]]
+    assert "Student ID" in exported_headers
+    assert "Email" in exported_headers
+    assert ws.max_row - 1 == before_count
+
+    # Delete template check
+    tpl_res = client.get("/api/v1/admin/students/bulk-delete/template", headers=adm_headers)
+    assert tpl_res.status_code == 200
+    tpl_wb = openpyxl.load_workbook(io.BytesIO(tpl_res.content))
+    assert tpl_wb.active.cell(1, 1).value == "Student ID"
+
+    # Build delete spreadsheet: 23IT101 (history -> deactivate), 24XLS001 (no history -> delete),
+    # duplicate 24XLS001, admin (protected), server01 (protected), missing ID, blank ID
+    del_xlsx = _make_xlsx_bytes(
+        ["Student ID"],
+        [
+            ["23IT101"],
+            ["24XLS001"],
+            ["24xls001"],
+            ["admin@fastavel.edu"],
+            ["server01"],
+            ["99UNKNOWN99"],
+            [""],
+        ],
+    )
+
+    prev = client.post(
+        "/api/v1/admin/students/bulk-delete/preview",
+        files={"file": ("del_students.xlsx", del_xlsx, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+        headers=adm_headers,
+    )
+    assert prev.status_code == 200
+    pdata = prev.json()["data"]
+    assert pdata["matched_count"] == 2
+    assert pdata["permanent_delete_count"] == 1
+    assert pdata["deactivate_count"] == 1
+    assert pdata["duplicate_count"] == 1
+    assert pdata["not_found_count"] == 1  # 99UNKNOWN99
+    assert pdata["invalid_count"] == 2    # admin@fastavel.edu, server01
+
+    commit = client.post(
+        "/api/v1/admin/students/bulk-delete/commit",
+        files={"file": ("del_students.xlsx", del_xlsx, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+        headers=adm_headers,
+    )
+    assert commit.status_code == 200
+    cdata = commit.json()["data"]
+    assert cdata["deleted_count"] == 1
+    assert cdata["deactivated_count"] == 1
+    assert cdata["deleted_student_codes"] == ["24XLS001"]
+    assert cdata["deactivated_student_codes"] == ["23IT101"]
+
+    after = {s["student_id"]: s for s in client.get("/api/v1/admin/students", headers=adm_headers).json()["data"]}
+    assert "24XLS001" not in after
+    assert after["23IT101"]["is_active"] is False
+    assert after["24XLS002"]["is_active"] is True
+
+
+def test_server_excel_import_export_and_delete(client: TestClient, db_session: Session):
+    import io
+    import openpyxl
+
+    _seed_entities(db_session)
+
+    adm_tok = client.post("/api/v1/auth/login", json={"username": "admin@fastavel.edu", "password": "Admin@1234"}).json()["data"]["access_token"]
+    srv_tok = client.post("/api/v1/auth/login", json={"username": "server01", "password": "Server@1234"}).json()["data"]["access_token"]
+    st_tok = client.post("/api/v1/auth/login", json={"username": "23IT101", "password": "Student@1234"}).json()["data"]["access_token"]
+    adm_headers = {"Authorization": f"Bearer {adm_tok}"}
+
+    # RBAC checks
+    assert client.get("/api/v1/admin/servers/export-excel").status_code == 401
+    assert client.get("/api/v1/admin/servers/export-excel", headers={"Authorization": f"Bearer {srv_tok}"}).status_code == 403
+    assert client.get("/api/v1/admin/servers/bulk-import/template", headers={"Authorization": f"Bearer {st_tok}"}).status_code == 403
+    assert client.get("/api/v1/admin/servers/bulk-delete/template", headers={"Authorization": f"Bearer {st_tok}"}).status_code == 403
+
+    # Template check
+    tpl_res = client.get("/api/v1/admin/servers/bulk-import/template", headers=adm_headers)
+    assert tpl_res.status_code == 200
+    tpl_wb = openpyxl.load_workbook(io.BytesIO(tpl_res.content))
+    assert [tpl_wb.active.cell(1, i).value for i in range(1, 5)] == ["Server ID", "Name", "Email", "Counter"]
+
+    # Import servers: srv_xls_1 (valid), srv_xls_2 (valid), duplicate server01, invalid email, cross-role collision admin
+    imp_xlsx = _make_xlsx_bytes(
+        ["Server ID", "Name", "Email", "Counter"],
+        [
+            ["srv_xls_1", "Excel Server One", "srv_xls_1@kce.ac.in", "North Counter"],
+            ["srv_xls_2", "Excel Server Two", "srv_xls_2@kce.ac.in", "South Counter"],
+            ["server01", "Duplicate Seeded", "dup01@kce.ac.in", "Main Counter"],
+            ["srv_bad_email", "Bad Email", "not-an-email", "Counter X"],
+            ["23IT101", "Student Collision", "st_col@kce.ac.in", "Counter Y"],
+        ],
+    )
+    prev = client.post(
+        "/api/v1/admin/servers/bulk-import/preview",
+        files={"file": ("servers_imp.xlsx", imp_xlsx, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+        headers=adm_headers,
+    )
+    assert prev.status_code == 200
+    pdata = prev.json()["data"]
+    assert pdata["valid_count"] == 2
+    assert pdata["duplicate_count"] == 2  # server01 & 23IT101
+    assert pdata["invalid_count"] == 1    # bad email
+
+    commit = client.post(
+        "/api/v1/admin/servers/bulk-import/commit",
+        files={"file": ("servers_imp.xlsx", imp_xlsx, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+        headers=adm_headers,
+    )
+    assert commit.status_code == 200
+    assert commit.json()["data"]["imported_count"] == 2
+
+    # Export servers (read-only)
+    servers_before = client.get("/api/v1/admin/servers", headers=adm_headers).json()["data"]
+    exp_res = client.get("/api/v1/admin/servers/export-excel", headers=adm_headers)
+    assert exp_res.status_code == 200
+    exp_wb = openpyxl.load_workbook(io.BytesIO(exp_res.content))
+    assert exp_wb.active.max_row - 1 == len(servers_before)
+
+    # Record a meal served by server01 so Excel delete soft-deactivates server01 while purging srv_xls_1
+    dt_8am = _ist_dt(8, 0)
+    with patch("app.services.meal_service.now_kolkata", return_value=dt_8am), \
+         patch("app.services.meal_service.today_kolkata", return_value=dt_8am.date()), \
+         patch("app.repositories.meal_repo.now_kolkata", return_value=dt_8am), \
+         patch("app.repositories.meal_repo.today_kolkata", return_value=dt_8am.date()):
+        qr = client.post("/api/v1/student/meals/BREAKFAST/qr", headers={"Authorization": f"Bearer {st_tok}"}).json()["data"]
+        assert client.post(
+            "/api/v1/server/scan/approve",
+            json={"token_id": qr["token_id"]},
+            headers={"Authorization": f"Bearer {srv_tok}"},
+        ).status_code == 200
+
+    del_xlsx = _make_xlsx_bytes(
+        ["Server ID"],
+        [
+            ["server01"],            # has serving history -> deactivate
+            ["srv_xls_1"],           # no history -> permanent delete
+            ["admin@fastavel.edu"],  # protected
+            ["23IT101"],             # student account -> rejected
+            ["missing_srv"],         # not found
+        ],
+    )
+    del_prev = client.post(
+        "/api/v1/admin/servers/bulk-delete/preview",
+        files={"file": ("servers_del.xlsx", del_xlsx, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+        headers=adm_headers,
+    )
+    assert del_prev.status_code == 200
+    dp = del_prev.json()["data"]
+    assert dp["matched_count"] == 2
+    assert dp["permanent_delete_count"] == 1
+    assert dp["deactivate_count"] == 1
+    assert dp["not_found_count"] == 1  # missing_srv
+    assert dp["invalid_count"] == 2    # admin@fastavel.edu, 23IT101
+
+    del_commit = client.post(
+        "/api/v1/admin/servers/bulk-delete/commit",
+        files={"file": ("servers_del.xlsx", del_xlsx, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+        headers=adm_headers,
+    )
+    assert del_commit.status_code == 200
+    dc = del_commit.json()["data"]
+    assert dc["deleted_count"] == 1
+    assert dc["deactivated_count"] == 1
+    assert dc["deleted_server_codes"] == ["srv_xls_1"]
+    assert dc["deactivated_server_codes"] == ["server01"]
+
+    after_servers = {s["server_code"]: s for s in client.get("/api/v1/admin/servers", headers=adm_headers).json()["data"]}
+    assert "srv_xls_1" not in after_servers
+    assert after_servers["server01"]["is_active"] is False
+    assert after_servers["srv_xls_2"]["is_active"] is True
+
+
+
 
 
 

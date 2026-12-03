@@ -1,19 +1,31 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { adminService } from '../services';
 import {
   AlertCircle,
+  AlertTriangle,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Download,
   FileSpreadsheet,
+  Trash2,
   Upload,
   X,
 } from 'lucide-react';
-import type { BulkImportCommitResponse, BulkImportPreviewResponse, BulkImportRow } from '../types';
+import type {
+  BulkImportCommitResponse,
+  BulkImportPreviewResponse,
+  BulkImportRow,
+  ExcelDeleteCommitResponse,
+  ExcelDeletePreviewResponse,
+  StudentDeletePreviewRow,
+} from '../types';
+
+export type StudentExcelMode = 'import' | 'export' | 'delete';
 
 interface BulkImportStudentsModalProps {
   open: boolean;
+  initialMode?: StudentExcelMode;
   onClose: () => void;
   onImported: () => void;
 }
@@ -28,79 +40,113 @@ function escapeCsvCell(value: string | number | null | undefined): string {
   return s;
 }
 
-function downloadErrorReportCsv(skippedRows: BulkImportRow[], sourceFilename: string) {
-  const headers = [
-    'Row Number',
-    'Student ID',
-    'Name',
-    'Department',
-    'Hostel',
-    'Food Category',
-    'Generated Email',
-    'Status',
-    'Reason',
-  ];
-  const lines = [
-    headers.join(','),
-    ...skippedRows.map((r) =>
-      [
-        r.row_number,
-        r.student_id,
-        r.name,
-        r.department,
-        r.hostel_name,
-        r.food_category,
-        r.email,
-        r.status,
-        r.reason || '',
-      ]
-        .map(escapeCsvCell)
-        .join(',')
-    ),
-  ];
-
+function triggerCsvDownload(headers: string[], rows: Array<Array<string | number | null | undefined>>, filename: string) {
+  const lines = [headers.join(','), ...rows.map((r) => r.map(escapeCsvCell).join(','))];
   const blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
   const url = window.URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  const stem = sourceFilename.replace(/\.(xlsx|csv)$/i, '') || 'students';
-  link.setAttribute('download', `${stem}_error_report.csv`);
+  link.setAttribute('download', filename);
   document.body.appendChild(link);
   link.click();
   link.remove();
   window.URL.revokeObjectURL(url);
 }
 
+function downloadImportErrorReportCsv(skippedRows: BulkImportRow[], sourceFilename: string) {
+  const stem = sourceFilename.replace(/\.(xlsx|csv)$/i, '') || 'students_import';
+  triggerCsvDownload(
+    ['Row Number', 'Student ID', 'Name', 'Department', 'Hostel', 'Food Category', 'Generated Email', 'Status', 'Reason'],
+    skippedRows.map((r) => [
+      r.row_number,
+      r.student_id,
+      r.name,
+      r.department,
+      r.hostel_name,
+      r.food_category,
+      r.email,
+      r.status,
+      r.reason || '',
+    ]),
+    `${stem}_error_report.csv`
+  );
+}
+
+function downloadDeleteErrorReportCsv(skippedRows: StudentDeletePreviewRow[], sourceFilename: string) {
+  const stem = sourceFilename.replace(/\.(xlsx|csv)$/i, '') || 'students_delete';
+  triggerCsvDownload(
+    ['Row Number', 'Student ID', 'Name', 'Email', 'Department', 'Hostel', 'Status', 'Reason'],
+    skippedRows.map((r) => [
+      r.row_number,
+      r.student_id,
+      r.name,
+      r.email,
+      r.department,
+      r.hostel_name,
+      r.status,
+      r.reason || '',
+    ]),
+    `${stem}_delete_error_report.csv`
+  );
+}
+
 const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
   open,
+  initialMode = 'import',
   onClose,
   onImported,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [mode, setMode] = useState<StudentExcelMode>(initialMode);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [stage, setStage] = useState<'upload' | 'preview' | 'complete'>('upload');
   const [dragOver, setDragOver] = useState(false);
   const [downloadingTemplate, setDownloadingTemplate] = useState(false);
+  const [exportLoading, setExportLoading] = useState(false);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [commitLoading, setCommitLoading] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [exportSuccess, setExportSuccess] = useState('');
 
   const [previewData, setPreviewData] = useState<BulkImportPreviewResponse | null>(null);
   const [commitData, setCommitData] = useState<BulkImportCommitResponse | null>(null);
+  const [deletePreviewData, setDeletePreviewData] = useState<ExcelDeletePreviewResponse<StudentDeletePreviewRow> | null>(null);
+  const [deleteCommitData, setDeleteCommitData] = useState<ExcelDeleteCommitResponse<StudentDeletePreviewRow> | null>(null);
+
   const [previewFilter, setPreviewFilter] = useState<'all' | 'valid' | 'rejected'>('all');
   const [page, setPage] = useState(1);
 
-  const filteredPreviewRows = useMemo(() => {
+  useEffect(() => {
+    if (open) {
+      setMode(initialMode);
+    }
+  }, [open, initialMode]);
+
+  const filteredImportRows = useMemo(() => {
     if (!previewData) return [];
     if (previewFilter === 'rejected') return previewData.rejected_rows;
     if (previewFilter === 'valid') return previewData.preview_rows.filter((r) => r.status === 'valid');
     return previewData.preview_rows;
   }, [previewData, previewFilter]);
 
+  const filteredDeleteRows = useMemo(() => {
+    if (!deletePreviewData) return [];
+    if (previewFilter === 'rejected') return deletePreviewData.rejected_rows;
+    if (previewFilter === 'valid') return deletePreviewData.preview_rows.filter((r) => r.status === 'matched');
+    return deletePreviewData.preview_rows;
+  }, [deletePreviewData, previewFilter]);
+
   const activeRowsForTable = useMemo(() => {
-    if (stage === 'complete') return commitData?.skipped_rows ?? [];
-    return filteredPreviewRows;
-  }, [stage, commitData, filteredPreviewRows]);
+    if (mode === 'import') {
+      return stage === 'complete' ? (commitData?.skipped_rows ?? []) : filteredImportRows;
+    }
+    if (mode === 'delete') {
+      return stage === 'complete' ? (deleteCommitData?.skipped_rows ?? []) : filteredDeleteRows;
+    }
+    return [];
+  }, [mode, stage, commitData, filteredImportRows, deleteCommitData, filteredDeleteRows]);
+
   const totalPages = Math.max(1, Math.ceil(activeRowsForTable.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
   const pagedRows = useMemo(() => {
@@ -114,8 +160,12 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
     setSelectedFile(null);
     setStage('upload');
     setErrorMsg('');
+    setExportSuccess('');
     setPreviewData(null);
     setCommitData(null);
+    setDeletePreviewData(null);
+    setDeleteCommitData(null);
+    setConfirmDeleteOpen(false);
     setPreviewFilter('all');
     setPage(1);
     if (fileInputRef.current) {
@@ -123,8 +173,14 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
     }
   };
 
+  const switchMode = (nextMode: StudentExcelMode) => {
+    if (previewLoading || commitLoading || exportLoading) return;
+    resetAll();
+    setMode(nextMode);
+  };
+
   const handleClose = () => {
-    if (previewLoading || commitLoading) return;
+    if (previewLoading || commitLoading || exportLoading) return;
     resetAll();
     onClose();
   };
@@ -133,11 +189,29 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
     setErrorMsg('');
     setDownloadingTemplate(true);
     try {
-      await adminService.downloadStudentTemplate();
+      if (mode === 'delete') {
+        await adminService.downloadStudentDeleteTemplate();
+      } else {
+        await adminService.downloadStudentTemplate();
+      }
     } catch {
       setErrorMsg('Unable to download Excel template. Please try again.');
     } finally {
       setDownloadingTemplate(false);
+    }
+  };
+
+  const handleExportStudents = async () => {
+    setErrorMsg('');
+    setExportSuccess('');
+    setExportLoading(true);
+    try {
+      await adminService.exportStudentsExcel();
+      setExportSuccess('Exported current student list to fastavel_students_export.xlsx without altering any records.');
+    } catch {
+      setErrorMsg('Unable to export student list. Please try again.');
+    } finally {
+      setExportLoading(false);
     }
   };
 
@@ -153,9 +227,16 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
     setSelectedFile(file);
     setPreviewLoading(true);
     try {
-      const res = await adminService.previewBulkImportStudents(file);
-      const data = res.data.data as BulkImportPreviewResponse;
-      setPreviewData(data);
+      if (mode === 'delete') {
+        const res = await adminService.previewStudentExcelDelete(file);
+        const data = res.data.data as ExcelDeletePreviewResponse<StudentDeletePreviewRow>;
+        setDeletePreviewData(data);
+        setConfirmDeleteOpen(false);
+      } else {
+        const res = await adminService.previewBulkImportStudents(file);
+        const data = res.data.data as BulkImportPreviewResponse;
+        setPreviewData(data);
+      }
       setPreviewFilter('all');
       setPage(1);
       setStage('preview');
@@ -186,6 +267,26 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
     }
   };
 
+  const handleConfirmDelete = async () => {
+    if (!selectedFile || !deletePreviewData || deletePreviewData.matched_count === 0) return;
+    setErrorMsg('');
+    setCommitLoading(true);
+    try {
+      const res = await adminService.commitStudentExcelDelete(selectedFile);
+      const data = res.data.data as ExcelDeleteCommitResponse<StudentDeletePreviewRow>;
+      setDeleteCommitData(data);
+      setConfirmDeleteOpen(false);
+      setPage(1);
+      setStage('complete');
+      onImported();
+    } catch (err: unknown) {
+      const e = err as { response?: { data?: { error?: { message?: string } } } };
+      setErrorMsg(e?.response?.data?.error?.message || 'Excel student deletion failed.');
+    } finally {
+      setCommitLoading(false);
+    }
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 bg-[#0B0F14]/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
@@ -196,26 +297,66 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-6 py-4 border-b border-[#263442] bg-[#111820] flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-emerald-500/15 border border-emerald-500/35 text-[#34D399] flex items-center justify-center">
-              <FileSpreadsheet className="w-5 h-5" />
+        <div className="px-6 py-4 border-b border-[#263442] bg-[#111820] flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div
+                className={`w-10 h-10 rounded-2xl border flex items-center justify-center ${
+                  mode === 'delete'
+                    ? 'bg-red-500/15 border-red-500/35 text-red-400'
+                    : 'bg-emerald-500/15 border-emerald-500/35 text-[#34D399]'
+                }`}
+              >
+                {mode === 'delete' ? <Trash2 className="w-5 h-5" /> : <FileSpreadsheet className="w-5 h-5" />}
+              </div>
+              <div>
+                <h2 className="text-lg font-extrabold text-[#F9FAFB]">Students — Excel Management</h2>
+                <p className="text-xs text-[#9CA3AF]">
+                  Import new students, export the current student list, or delete students using an Excel file
+                </p>
+              </div>
             </div>
-            <div>
-              <h2 className="text-lg font-extrabold text-[#F9FAFB]">Bulk Import Students</h2>
-              <p className="text-xs text-[#9CA3AF]">
-                Upload .xlsx or .csv to preview, validate, and import hostel students
-              </p>
-            </div>
+            <button
+              type="button"
+              onClick={handleClose}
+              disabled={previewLoading || commitLoading || exportLoading}
+              className="p-2 rounded-xl bg-[#1B2633] border border-[#263442] text-[#9CA3AF] hover:text-[#F9FAFB] disabled:opacity-50"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={handleClose}
-            disabled={previewLoading || commitLoading}
-            className="p-2 rounded-xl bg-[#1B2633] border border-[#263442] text-[#9CA3AF] hover:text-[#F9FAFB] disabled:opacity-50"
-          >
-            <X className="w-4 h-4" />
-          </button>
+
+          {/* Excel Management Mode Switcher */}
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                { id: 'import', label: 'Import Students (Excel)', icon: Upload },
+                { id: 'export', label: 'Export Students (Excel)', icon: Download },
+                { id: 'delete', label: 'Delete Students (Excel)', icon: Trash2 },
+              ] as const
+            ).map((tab) => {
+              const Icon = tab.icon;
+              const active = mode === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => switchMode(tab.id)}
+                  disabled={previewLoading || commitLoading || exportLoading}
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors ${
+                    active
+                      ? tab.id === 'delete'
+                        ? 'bg-red-500/15 text-red-400 border-red-500/40'
+                        : 'bg-emerald-500/15 text-[#34D399] border-emerald-500/40'
+                      : 'bg-[#1B2633] text-[#9CA3AF] border-[#263442] hover:text-[#F9FAFB]'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Body */}
@@ -227,7 +368,36 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
             </div>
           )}
 
-          {stage === 'upload' && (
+          {mode === 'export' && (
+            <div className="space-y-4">
+              {exportSuccess && (
+                <div className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/35 text-[#34D399] text-xs font-medium">
+                  <CheckCircle2 className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                  <span>{exportSuccess}</span>
+                </div>
+              )}
+              <div className="p-6 rounded-3xl bg-[#111820] border border-[#263442] space-y-4">
+                <div className="space-y-1.5">
+                  <h3 className="text-sm font-bold text-[#F9FAFB]">Export Current Student List (.xlsx)</h3>
+                  <p className="text-xs text-[#9CA3AF]">
+                    Downloads a read-only Excel workbook containing Student ID, Name, Email, Department, Hostel, Food
+                    Category, Account Status, and Active state. Exporting never adds or deletes any student records.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleExportStudents}
+                  disabled={exportLoading}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] hover:brightness-110 text-slate-950 text-xs font-extrabold disabled:opacity-60"
+                >
+                  <Download className="w-4 h-4" />
+                  {exportLoading ? 'Generating Excel...' : 'Download Students Excel (.xlsx)'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {mode !== 'export' && stage === 'upload' && (
             <div className="space-y-5">
               {/* Template Download Box */}
               <div className="p-4 rounded-2xl bg-[#1B2633] border border-[#263442] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -236,7 +406,9 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
                   <p className="text-xs text-[#9CA3AF]">
                     Required columns:{' '}
                     <span className="font-mono text-[#34D399]">
-                      Student ID, Name, Department, Hostel, Food Category
+                      {mode === 'delete'
+                        ? 'Student ID'
+                        : 'Student ID, Name, Department, Hostel, Food Category'}
                     </span>
                   </p>
                 </div>
@@ -266,7 +438,9 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
                 onClick={() => !previewLoading && fileInputRef.current?.click()}
                 className={`cursor-pointer rounded-3xl border-2 border-dashed p-8 sm:p-10 text-center transition-all ${
                   dragOver
-                    ? 'border-[#34D399] bg-emerald-500/10'
+                    ? mode === 'delete'
+                      ? 'border-red-400 bg-red-500/10'
+                      : 'border-[#34D399] bg-emerald-500/10'
                     : 'border-[#263442] bg-[#111820] hover:border-[#10B981]/60 hover:bg-[#1B2633]/50'
                 }`}
               >
@@ -277,101 +451,88 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
                   className="hidden"
                   onChange={(e) => handleFileSelected(e.target.files?.[0])}
                 />
-
-                {previewLoading ? (
-                  <div className="space-y-3 py-2">
-                    <div className="w-11 h-11 rounded-full border-4 border-emerald-500/20 border-t-[#10B981] animate-spin mx-auto" />
-                    <p className="text-sm font-bold text-[#F9FAFB]">Parsing & validating spreadsheet...</p>
-                    <p className="text-xs text-[#9CA3AF]">
-                      Checking required fields, food categories & database duplicates
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    <div className="w-14 h-14 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-[#34D399] flex items-center justify-center mx-auto">
-                      <Upload className="w-7 h-7" />
-                    </div>
-                    <div>
-                      <p className="text-sm font-extrabold text-[#F9FAFB]">
-                        Click to choose or drag & drop your student file
-                      </p>
-                      <p className="text-xs text-[#9CA3AF] mt-1">
-                        Supports <span className="font-mono text-[#F9FAFB]">.xlsx</span> and{' '}
-                        <span className="font-mono text-[#F9FAFB]">.csv</span> (up to 15,000 rows)
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <div className="p-4 rounded-2xl bg-[#111820] border border-[#263442] text-xs text-[#9CA3AF] space-y-1">
-                <p className="font-bold text-[#F9FAFB]">Import Rules</p>
-                <p>• Emails are automatically generated in lowercase as <span className="font-mono text-[#34D399]">717825f255@kce.ac.in</span>.</p>
-                <p>• Allowed Food Categories: <span className="font-mono text-[#F9FAFB]">VEG</span> or <span className="font-mono text-[#F9FAFB]">NON-VEG</span>.</p>
-                <p>• All imported users receive the default Student role, active status, and initial password <span className="font-mono text-[#F9FAFB]">Student@1234</span>.</p>
+                <div
+                  className={`w-12 h-12 rounded-2xl border flex items-center justify-center mx-auto mb-3 ${
+                    mode === 'delete'
+                      ? 'bg-red-500/15 border-red-500/35 text-red-400'
+                      : 'bg-emerald-500/15 border-emerald-500/35 text-[#34D399]'
+                  }`}
+                >
+                  <Upload className="w-6 h-6" />
+                </div>
+                <p className="text-sm font-bold text-[#F9FAFB]">
+                  {previewLoading
+                    ? 'Validating spreadsheet rows...'
+                    : mode === 'delete'
+                    ? '2. Drop .xlsx or .csv file with Student IDs to delete'
+                    : '2. Drop your .xlsx or .csv file here, or click to browse'}
+                </p>
+                <p className="text-xs text-[#9CA3AF] mt-1.5">
+                  {mode === 'delete'
+                    ? 'Only students explicitly listed in the uploaded file are matched. Admin & Server accounts are protected.'
+                    : 'Emails are auto-generated as StudentID@kce.ac.in. Students not in this file are never deleted.'}
+                </p>
               </div>
             </div>
           )}
 
-          {stage === 'preview' && previewData && (
+          {/* Import Preview */}
+          {mode === 'import' && stage === 'preview' && previewData && (
             <div className="space-y-4">
-              {/* Summary Metrics */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="p-3.5 rounded-2xl bg-[#1B2633] border border-[#263442]">
-                  <p className="text-xs text-[#9CA3AF] font-semibold">Total Rows</p>
-                  <p className="text-xl font-extrabold text-[#F9FAFB] mt-0.5">{previewData.total_rows}</p>
+                <div className="p-3.5 rounded-2xl bg-[#111820] border border-[#263442]">
+                  <p className="text-[11px] font-bold text-[#9CA3AF] uppercase">Total Rows</p>
+                  <p className="text-xl font-extrabold text-[#F9FAFB] mt-1">{previewData.total_rows}</p>
                 </div>
-                <div className="p-3.5 rounded-2xl bg-[#22C55E]/10 border border-[#22C55E]/35">
-                  <p className="text-xs text-[#22C55E] font-semibold">Valid Rows</p>
-                  <p className="text-xl font-extrabold text-[#22C55E] mt-0.5">{previewData.valid_count}</p>
+                <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30">
+                  <p className="text-[11px] font-bold text-[#34D399] uppercase">Valid Rows</p>
+                  <p className="text-xl font-extrabold text-[#22C55E] mt-1">{previewData.valid_count}</p>
                 </div>
-                <div className="p-3.5 rounded-2xl bg-red-500/10 border border-red-500/35">
-                  <p className="text-xs text-red-400 font-semibold">Invalid Rows</p>
-                  <p className="text-xl font-extrabold text-red-400 mt-0.5">{previewData.invalid_count}</p>
+                <div className="p-3.5 rounded-2xl bg-red-500/10 border border-red-500/30">
+                  <p className="text-[11px] font-bold text-red-400 uppercase">Invalid Rows</p>
+                  <p className="text-xl font-extrabold text-red-400 mt-1">{previewData.invalid_count}</p>
                 </div>
-                <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/35">
-                  <p className="text-xs text-[#F59E0B] font-semibold">Duplicates</p>
-                  <p className="text-xl font-extrabold text-[#F59E0B] mt-0.5">{previewData.duplicate_count}</p>
+                <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30">
+                  <p className="text-[11px] font-bold text-[#F59E0B] uppercase">Duplicates</p>
+                  <p className="text-xl font-extrabold text-[#F59E0B] mt-1">{previewData.duplicate_count}</p>
                 </div>
               </div>
 
-              {/* Filter Tabs */}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="inline-flex rounded-xl bg-[#111820] border border-[#263442] p-1">
-                  {([
-                    { key: 'all', label: `Preview (${previewData.preview_rows.length})` },
-                    { key: 'valid', label: `Valid (${previewData.valid_count})` },
-                    { key: 'rejected', label: `Invalid & Duplicates (${previewData.skipped_count})` },
-                  ] as const).map((t) => (
+                <div className="flex items-center gap-2">
+                  {(['all', 'valid', 'rejected'] as const).map((tab) => (
                     <button
-                      key={t.key}
+                      key={tab}
                       type="button"
                       onClick={() => {
-                        setPreviewFilter(t.key);
+                        setPreviewFilter(tab);
                         setPage(1);
                       }}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                        previewFilter === t.key
-                          ? 'bg-[#1B2633] text-[#F9FAFB]'
-                          : 'text-[#9CA3AF] hover:text-[#F9FAFB]'
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                        previewFilter === tab
+                          ? 'bg-emerald-500/15 text-[#34D399] border-emerald-500/40'
+                          : 'bg-[#1B2633] text-[#9CA3AF] border-[#263442] hover:text-[#F9FAFB]'
                       }`}
                     >
-                      {t.label}
+                      {tab === 'all' && `All (${previewData.preview_rows.length})`}
+                      {tab === 'valid' && `Valid (${previewData.valid_count})`}
+                      {tab === 'rejected' && `Skipped (${previewData.rejected_rows.length})`}
                     </button>
                   ))}
                 </div>
-
-                {previewData.preview_truncated && (
-                  <span className="text-[11px] text-[#9CA3AF]">
-                    Showing first {previewData.preview_limit} rows in preview (all {previewData.total_rows} rows validated)
-                  </span>
+                {previewData.rejected_rows.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => downloadImportErrorReportCsv(previewData.rejected_rows, previewData.filename)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1B2633] hover:bg-[#233142] border border-[#263442] text-xs font-semibold text-amber-300"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Download Error Report (.csv)
+                  </button>
                 )}
               </div>
 
-              {/* Preview Table */}
-              <PreviewTable rows={pagedRows} />
-
-              {/* Pagination */}
+              <ImportPreviewTable rows={pagedRows as BulkImportRow[]} />
               {totalPages > 1 && (
                 <PaginationBar
                   page={safePage}
@@ -383,55 +544,196 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
             </div>
           )}
 
-          {stage === 'complete' && commitData && (
-            <div className="space-y-5 animate-pop-in">
-              <div className="p-5 rounded-3xl bg-[#22C55E]/10 border border-[#22C55E]/35 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="flex items-start gap-3.5">
-                  <div className="w-11 h-11 rounded-2xl bg-[#22C55E] text-slate-950 flex items-center justify-center flex-shrink-0">
-                    <CheckCircle2 className="w-6 h-6" />
+          {/* Delete Preview */}
+          {mode === 'delete' && stage === 'preview' && deletePreviewData && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                <div className="p-3.5 rounded-2xl bg-[#111820] border border-[#263442]">
+                  <p className="text-[11px] font-bold text-[#9CA3AF] uppercase">Total Rows</p>
+                  <p className="text-xl font-extrabold text-[#F9FAFB] mt-1">{deletePreviewData.total_rows}</p>
+                </div>
+                <div className="p-3.5 rounded-2xl bg-red-500/10 border border-red-500/30">
+                  <p className="text-[11px] font-bold text-red-400 uppercase">Matched</p>
+                  <p className="text-xl font-extrabold text-red-400 mt-1">{deletePreviewData.matched_count}</p>
+                </div>
+                <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30">
+                  <p className="text-[11px] font-bold text-[#34D399] uppercase">Permanent Delete</p>
+                  <p className="text-xl font-extrabold text-[#34D399] mt-1">{deletePreviewData.permanent_delete_count}</p>
+                </div>
+                <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30">
+                  <p className="text-[11px] font-bold text-[#F59E0B] uppercase">Deactivate (History)</p>
+                  <p className="text-xl font-extrabold text-[#F59E0B] mt-1">{deletePreviewData.deactivate_count}</p>
+                </div>
+                <div className="p-3.5 rounded-2xl bg-[#1B2633] border border-[#263442]">
+                  <p className="text-[11px] font-bold text-[#9CA3AF] uppercase">Skipped</p>
+                  <p className="text-xl font-extrabold text-[#9CA3AF] mt-1">{deletePreviewData.skipped_count}</p>
+                </div>
+              </div>
+
+              {confirmDeleteOpen && (
+                <div className="p-4 rounded-2xl bg-red-500/10 border border-red-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-pop-in">
+                  <div className="flex items-start gap-2.5 text-xs text-red-200">
+                    <AlertTriangle className="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-bold text-red-300">
+                        Confirm deletion of {deletePreviewData.matched_count} matched student(s)?
+                      </p>
+                      <p className="text-[#9CA3AF] mt-0.5">
+                        {deletePreviewData.permanent_delete_count} will be permanently deleted and{' '}
+                        {deletePreviewData.deactivate_count} with meal collection history will be deactivated to preserve
+                        records.
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <h3 className="text-lg font-extrabold text-[#F9FAFB]">Bulk Import Completed</h3>
-                    <p className="text-xs text-[#9CA3AF] mt-0.5">
-                      File: <span className="font-mono text-[#F9FAFB]">{commitData.filename}</span> • Initial Password:{' '}
-                      <span className="font-mono font-bold text-[#34D399]">{commitData.default_password}</span>
-                    </p>
+                  <div className="flex items-center gap-2 flex-shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteOpen(false)}
+                      disabled={commitLoading}
+                      className="px-3 py-2 rounded-xl border border-[#263442] bg-[#1B2633] text-xs font-bold text-[#9CA3AF] hover:text-[#F9FAFB]"
+                    >
+                      Back
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleConfirmDelete}
+                      disabled={commitLoading}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#EF4444] hover:bg-red-500 text-white text-xs font-extrabold disabled:opacity-60"
+                    >
+                      {commitLoading ? 'Processing...' : `Yes, Delete ${deletePreviewData.matched_count} Student(s)`}
+                    </button>
                   </div>
                 </div>
+              )}
 
-                {commitData.skipped_count > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  {(['all', 'valid', 'rejected'] as const).map((tab) => (
+                    <button
+                      key={tab}
+                      type="button"
+                      onClick={() => {
+                        setPreviewFilter(tab);
+                        setPage(1);
+                      }}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                        previewFilter === tab
+                          ? 'bg-red-500/15 text-red-400 border-red-500/40'
+                          : 'bg-[#1B2633] text-[#9CA3AF] border-[#263442] hover:text-[#F9FAFB]'
+                      }`}
+                    >
+                      {tab === 'all' && `All (${deletePreviewData.preview_rows.length})`}
+                      {tab === 'valid' && `Matched (${deletePreviewData.matched_count})`}
+                      {tab === 'rejected' && `Skipped (${deletePreviewData.rejected_rows.length})`}
+                    </button>
+                  ))}
+                </div>
+                {deletePreviewData.rejected_rows.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => downloadErrorReportCsv(commitData.skipped_rows, commitData.filename)}
-                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#EF4444] hover:bg-red-500 text-white text-xs font-bold transition-colors flex-shrink-0"
+                    onClick={() =>
+                      downloadDeleteErrorReportCsv(deletePreviewData.rejected_rows, deletePreviewData.filename)
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1B2633] hover:bg-[#233142] border border-[#263442] text-xs font-semibold text-amber-300"
                   >
-                    <Download className="w-4 h-4" />
+                    <Download className="w-3.5 h-3.5" />
                     Download Error Report (.csv)
                   </button>
                 )}
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                <div className="p-4 rounded-2xl bg-[#1B2633] border border-[#263442]">
-                  <p className="text-xs text-[#9CA3AF] font-semibold">Total Rows Processed</p>
-                  <p className="text-2xl font-extrabold text-[#F9FAFB] mt-1">{commitData.total_rows}</p>
-                </div>
-                <div className="p-4 rounded-2xl bg-[#22C55E]/10 border border-[#22C55E]/35">
-                  <p className="text-xs text-[#22C55E] font-semibold">Successfully Imported</p>
-                  <p className="text-2xl font-extrabold text-[#22C55E] mt-1">{commitData.imported_count}</p>
-                </div>
-                <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/35 col-span-2 sm:col-span-1">
-                  <p className="text-xs text-[#F59E0B] font-semibold">Skipped (Invalid / Duplicate)</p>
-                  <p className="text-2xl font-extrabold text-[#F59E0B] mt-1">{commitData.skipped_count}</p>
+              <DeletePreviewTable rows={pagedRows as StudentDeletePreviewRow[]} />
+              {totalPages > 1 && (
+                <PaginationBar
+                  page={safePage}
+                  totalPages={totalPages}
+                  totalItems={activeRowsForTable.length}
+                  onPageChange={setPage}
+                />
+              )}
+            </div>
+          )}
+
+          {/* Import Complete */}
+          {mode === 'import' && stage === 'complete' && commitData && (
+            <div className="space-y-4">
+              <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/35 flex items-start gap-3">
+                <CheckCircle2 className="w-5 h-5 text-[#22C55E] flex-shrink-0 mt-0.5" />
+                <div className="space-y-1 text-xs">
+                  <p className="text-sm font-bold text-[#F9FAFB]">Bulk Import Completed</p>
+                  <p className="text-[#9CA3AF]">
+                    Imported <strong className="text-[#22C55E]">{commitData.imported_count}</strong> student(s);
+                    skipped <strong className="text-[#F59E0B]">{commitData.skipped_count}</strong> row(s). Initial
+                    default password:{' '}
+                    <span className="font-mono text-[#34D399]">{commitData.default_password}</span>
+                  </p>
                 </div>
               </div>
 
               {commitData.skipped_rows.length > 0 && (
                 <div className="space-y-3">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-[#9CA3AF]">
-                    Skipped Rows Details
-                  </h4>
-                  <PreviewTable rows={pagedRows} />
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-[#F9FAFB]">
+                      Skipped Rows ({commitData.skipped_rows.length})
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => downloadImportErrorReportCsv(commitData.skipped_rows, commitData.filename)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1B2633] hover:bg-[#233142] border border-[#263442] text-xs font-semibold text-amber-300"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Download Error Report (.csv)
+                    </button>
+                  </div>
+                  <ImportPreviewTable rows={pagedRows as BulkImportRow[]} />
+                  {totalPages > 1 && (
+                    <PaginationBar
+                      page={safePage}
+                      totalPages={totalPages}
+                      totalItems={activeRowsForTable.length}
+                      onPageChange={setPage}
+                    />
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Delete Complete */}
+          {mode === 'delete' && stage === 'complete' && deleteCommitData && (
+            <div className="space-y-4">
+              <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/35 flex items-start gap-3">
+                <CheckCircle2 className="w-5 h-5 text-[#22C55E] flex-shrink-0 mt-0.5" />
+                <div className="space-y-1 text-xs">
+                  <p className="text-sm font-bold text-[#F9FAFB]">Excel Student Deletion Completed</p>
+                  <p className="text-[#9CA3AF]">
+                    Permanently deleted{' '}
+                    <strong className="text-[#34D399]">{deleteCommitData.deleted_count}</strong> student(s), deactivated{' '}
+                    <strong className="text-[#F59E0B]">{deleteCommitData.deactivated_count}</strong> student(s) with meal
+                    collection history, and skipped{' '}
+                    <strong className="text-[#9CA3AF]">{deleteCommitData.skipped_count}</strong> row(s).
+                  </p>
+                </div>
+              </div>
+
+              {deleteCommitData.skipped_rows.length > 0 && (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-[#F9FAFB]">
+                      Skipped Rows ({deleteCommitData.skipped_rows.length})
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadDeleteErrorReportCsv(deleteCommitData.skipped_rows, deleteCommitData.filename)
+                      }
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1B2633] hover:bg-[#233142] border border-[#263442] text-xs font-semibold text-amber-300"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Download Error Report (.csv)
+                    </button>
+                  </div>
+                  <DeletePreviewTable rows={pagedRows as StudentDeletePreviewRow[]} />
                   {totalPages > 1 && (
                     <PaginationBar
                       page={safePage}
@@ -448,9 +750,22 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
 
         {/* Footer */}
         <div className="px-6 py-4 border-t border-[#263442] bg-[#111820] flex flex-wrap items-center justify-between gap-3">
-          {stage === 'upload' && (
+          {mode === 'export' && (
             <>
-              <span className="text-xs text-[#9CA3AF]">Only valid rows are saved during import.</span>
+              <span className="text-xs text-[#9CA3AF]">Read-only export of existing students</span>
+              <button
+                type="button"
+                onClick={handleClose}
+                className="px-5 py-2.5 rounded-xl bg-[#1B2633] border border-[#263442] text-xs font-bold text-[#F9FAFB]"
+              >
+                Close
+              </button>
+            </>
+          )}
+
+          {mode !== 'export' && stage === 'upload' && (
+            <>
+              <span className="text-xs text-[#9CA3AF]">Supports .xlsx and .csv up to 10,000 rows</span>
               <button
                 type="button"
                 onClick={handleClose}
@@ -462,7 +777,7 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
             </>
           )}
 
-          {stage === 'preview' && previewData && (
+          {mode === 'import' && stage === 'preview' && previewData && (
             <>
               <button
                 type="button"
@@ -500,14 +815,48 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
             </>
           )}
 
-          {stage === 'complete' && (
+          {mode === 'delete' && stage === 'preview' && deletePreviewData && (
+            <>
+              <button
+                type="button"
+                onClick={resetAll}
+                disabled={commitLoading}
+                className="px-4 py-2.5 rounded-xl border border-[#263442] bg-[#1B2633] text-xs font-bold text-[#9CA3AF] hover:text-[#F9FAFB] disabled:opacity-50"
+              >
+                Choose Another File
+              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleClose}
+                  disabled={commitLoading}
+                  className="px-4 py-2.5 rounded-xl border border-[#263442] bg-[#1B2633] text-xs font-bold text-[#9CA3AF] hover:text-[#F9FAFB] disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                {!confirmDeleteOpen && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteOpen(true)}
+                    disabled={commitLoading || deletePreviewData.matched_count === 0}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#EF4444] hover:bg-red-500 text-white text-xs font-extrabold disabled:opacity-50"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Delete Matched ({deletePreviewData.matched_count})
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+
+          {mode !== 'export' && stage === 'complete' && (
             <>
               <button
                 type="button"
                 onClick={resetAll}
                 className="px-4 py-2.5 rounded-xl border border-[#263442] bg-[#1B2633] text-xs font-bold text-[#9CA3AF] hover:text-[#F9FAFB]"
               >
-                Import Another File
+                {mode === 'delete' ? 'Upload Another File' : 'Import Another File'}
               </button>
               <button
                 type="button"
@@ -524,7 +873,7 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
   );
 };
 
-const PreviewTable: React.FC<{ rows: BulkImportRow[] }> = ({ rows }) => {
+const ImportPreviewTable: React.FC<{ rows: BulkImportRow[] }> = ({ rows }) => {
   if (rows.length === 0) {
     return (
       <div className="p-8 rounded-2xl bg-[#111820] border border-[#263442] text-center text-xs text-[#9CA3AF]">
@@ -584,6 +933,84 @@ const PreviewTable: React.FC<{ rows: BulkImportRow[] }> = ({ rows }) => {
                   </span>
                 </td>
                 <td className="px-3.5 py-2.5 text-red-300/90 max-w-xs">{r.reason || 'Ready'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+};
+
+const DeletePreviewTable: React.FC<{ rows: StudentDeletePreviewRow[] }> = ({ rows }) => {
+  if (rows.length === 0) {
+    return (
+      <div className="p-8 rounded-2xl bg-[#111820] border border-[#263442] text-center text-xs text-[#9CA3AF]">
+        No rows to display for this filter.
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-2xl border border-[#263442] bg-[#111820] overflow-hidden">
+      <div className="overflow-x-auto max-h-72 overflow-y-auto">
+        <table className="w-full text-xs">
+          <thead className="sticky top-0 bg-[#1B2633] border-b border-[#263442]">
+            <tr>
+              {['Row', 'Student ID', 'Name', 'Email', 'Action', 'Status', 'Reason'].map((h) => (
+                <th
+                  key={h}
+                  className="text-left px-3.5 py-2.5 text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider whitespace-nowrap"
+                >
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[#263442]">
+            {rows.map((r) => (
+              <tr key={`${r.row_number}-${r.student_id}`} className="hover:bg-[#1B2633]/50">
+                <td className="px-3.5 py-2.5 font-mono text-[#9CA3AF]">#{r.row_number}</td>
+                <td className="px-3.5 py-2.5 font-mono font-bold text-[#34D399] whitespace-nowrap">
+                  {r.student_id || '—'}
+                </td>
+                <td className="px-3.5 py-2.5 font-semibold text-[#F9FAFB] whitespace-nowrap">
+                  {r.name || '—'}
+                </td>
+                <td className="px-3.5 py-2.5 font-mono text-[#9CA3AF] whitespace-nowrap">
+                  {r.email || '—'}
+                </td>
+                <td className="px-3.5 py-2.5 whitespace-nowrap">
+                  <span
+                    className={`inline-block px-2 py-0.5 rounded-full font-bold text-[10px] uppercase border ${
+                      r.action === 'delete'
+                        ? 'bg-red-500/15 text-red-400 border-red-500/35'
+                        : r.action === 'deactivate'
+                        ? 'bg-amber-500/15 text-[#F59E0B] border-amber-500/35'
+                        : 'bg-[#1B2633] text-[#9CA3AF] border-[#263442]'
+                    }`}
+                  >
+                    {r.action === 'delete'
+                      ? 'Delete Permanently'
+                      : r.action === 'deactivate'
+                      ? 'Deactivate'
+                      : 'Skip'}
+                  </span>
+                </td>
+                <td className="px-3.5 py-2.5 whitespace-nowrap">
+                  <span
+                    className={`inline-block px-2 py-0.5 rounded-full font-bold text-[10px] uppercase border ${
+                      r.status === 'matched'
+                        ? 'bg-[#22C55E]/15 text-[#22C55E] border-[#22C55E]/35'
+                        : r.status === 'duplicate'
+                        ? 'bg-amber-500/15 text-[#F59E0B] border-amber-500/35'
+                        : 'bg-red-500/15 text-red-400 border-red-500/35'
+                    }`}
+                  >
+                    {r.status}
+                  </span>
+                </td>
+                <td className="px-3.5 py-2.5 text-red-300/90 max-w-xs">{r.reason || 'Matched'}</td>
               </tr>
             ))}
           </tbody>

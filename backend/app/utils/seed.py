@@ -32,7 +32,7 @@ def seed() -> None:
         # Admin
         admin_user = User(
             username="admin@fastavel.edu",
-            email="admin@fastavel.edu",
+            email="udhayadurai.0804@gmail.com",
             password_hash=hash_password("Admin@1234"),
             role=UserRole.ADMIN.value,
             account_status=AccountStatus.ACTIVE.value,
@@ -41,7 +41,7 @@ def seed() -> None:
         )
         db.add(admin_user)
         db.flush()
-        print("  [+] Admin: admin@fastavel.edu / Admin@1234")
+        print("  [+] Admin: admin@fastavel.edu (email: udhayadurai.0804@gmail.com) / Admin@1234")
 
         # Food Servers
         servers = [

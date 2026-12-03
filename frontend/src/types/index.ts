@@ -292,3 +292,94 @@ export interface BulkDeleteStudentsResponse {
   deleted_student_codes: string[];
   deactivated_student_codes: string[];
 }
+
+export interface StudentDeletePreviewRow {
+  row_number: number;
+  student_id: string;
+  student_db_id: number | null;
+  name: string;
+  email: string;
+  department: string;
+  hostel_name: string;
+  food_category: string;
+  status: 'matched' | 'invalid' | 'duplicate' | 'not_found';
+  action: 'delete' | 'deactivate' | 'skip';
+  reason: string | null;
+}
+
+export interface ServerDeletePreviewRow {
+  row_number: number;
+  server_code: string;
+  name: string;
+  email: string;
+  counter_name: string;
+  status: 'matched' | 'invalid' | 'duplicate' | 'not_found';
+  action: 'delete' | 'deactivate' | 'skip';
+  reason: string | null;
+}
+
+export interface ExcelDeletePreviewResponse<TRow = StudentDeletePreviewRow | ServerDeletePreviewRow> {
+  filename: string;
+  total_rows: number;
+  matched_count: number;
+  permanent_delete_count: number;
+  deactivate_count: number;
+  invalid_count: number;
+  duplicate_count: number;
+  not_found_count: number;
+  skipped_count: number;
+  preview_truncated: boolean;
+  preview_limit: number;
+  preview_rows: TRow[];
+  rejected_rows: TRow[];
+}
+
+export interface ExcelDeleteCommitResponse<TRow = StudentDeletePreviewRow | ServerDeletePreviewRow> {
+  filename: string;
+  total_rows: number;
+  deleted_count: number;
+  deactivated_count: number;
+  processed_count: number;
+  skipped_count: number;
+  deleted_student_codes?: string[];
+  deactivated_student_codes?: string[];
+  deleted_server_codes?: string[];
+  deactivated_server_codes?: string[];
+  skipped_rows: TRow[];
+}
+
+export interface ServerBulkImportRow {
+  row_number: number;
+  server_code: string;
+  name: string;
+  email: string;
+  counter_name: string;
+  status: 'valid' | 'invalid' | 'duplicate';
+  reason: string | null;
+}
+
+export interface ServerBulkImportPreviewResponse {
+  filename: string;
+  total_rows: number;
+  valid_count: number;
+  invalid_count: number;
+  duplicate_count: number;
+  skipped_count: number;
+  preview_truncated: boolean;
+  preview_limit: number;
+  preview_rows: ServerBulkImportRow[];
+  rejected_rows: ServerBulkImportRow[];
+}
+
+export interface ServerBulkImportCommitResponse {
+  filename: string;
+  total_rows: number;
+  imported_count: number;
+  valid_count: number;
+  invalid_count: number;
+  duplicate_count: number;
+  skipped_count: number;
+  default_password: string;
+  skipped_rows: ServerBulkImportRow[];
+}
+
