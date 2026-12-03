@@ -342,6 +342,7 @@ class MealRepository:
     @staticmethod
     def ensure_weekly_menu_entries(db: Session) -> list[WeeklyMenuEntry]:
         """Ensure all 28 (Monday..Sunday x Breakfast..Dinner) weekly timetable cells exist."""
+        WeeklyMenuEntry.__table__.create(bind=db.get_bind(), checkfirst=True)
         existing = {
             (row.day_of_week, row.meal_type): row
             for row in db.scalars(select(WeeklyMenuEntry)).all()
