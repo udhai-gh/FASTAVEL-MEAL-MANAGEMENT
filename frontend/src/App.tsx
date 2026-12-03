@@ -68,20 +68,18 @@ function App() {
               }
             />
 
-            {/* Food Server Portal */}
+            {/* Food Server Portal (no authentication required) */}
             <Route
               path="/server/*"
               element={
-                <ProtectedRoute allowedRoles={['FOOD_SERVER']}>
-                  <AppLayout>
-                    <Routes>
-                      <Route path="dashboard" element={<ServerDashboard />} />
-                      <Route path="scanner" element={<ServerScannerPage />} />
-                      <Route path="history" element={<ServerDashboard />} />
-                      <Route path="*" element={<Navigate to="dashboard" replace />} />
-                    </Routes>
-                  </AppLayout>
-                </ProtectedRoute>
+                <AppLayout>
+                  <Routes>
+                    <Route path="dashboard" element={<ServerDashboard />} />
+                    <Route path="scanner" element={<ServerScannerPage />} />
+                    <Route path="history" element={<ServerDashboard />} />
+                    <Route path="*" element={<Navigate to="dashboard" replace />} />
+                  </Routes>
+                </AppLayout>
               }
             />
 

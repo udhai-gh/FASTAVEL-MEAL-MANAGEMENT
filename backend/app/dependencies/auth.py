@@ -1,5 +1,6 @@
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -71,14 +72,32 @@ def get_current_student(
 
 
 def get_current_server(
-    user: User = Depends(require_role(UserRole.FOOD_SERVER)),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: Session = Depends(get_db),
 ) -> FoodServer:
-    server = UserRepository.get_server_by_user_id(db, user.id)
-    if not server or not server.is_active:
+    if credentials and credentials.credentials:
+        payload = decode_access_token(credentials.credentials)
+        if payload:
+            user = UserRepository.get_by_id(db, int(payload["sub"]))
+            if (
+                user
+                and user.is_active
+                and user.account_status == "ACTIVE"
+                and user.role == UserRole.FOOD_SERVER.value
+            ):
+                server = UserRepository.get_server_by_user_id(db, user.id)
+                if server and server.is_active:
+                    return server
+
+    server = db.scalar(
+        select(FoodServer)
+        .where(FoodServer.is_active.is_(True))
+        .order_by(FoodServer.id.asc())
+    )
+    if not server:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail={"code": "SERVER_INACTIVE", "message": "Food server profile is inactive."},
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "SERVER_NOT_FOUND", "message": "Active food server not found."},
         )
     return server
 
