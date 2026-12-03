@@ -2,12 +2,13 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminService } from '../../services';
 import { FoodCategoryBadge } from '../../components/FoodCategoryBadge';
-import BulkImportStudentsModal from '../../components/BulkImportStudentsModal';
+import BulkImportStudentsModal, { type StudentExcelMode } from '../../components/BulkImportStudentsModal';
 import {
   AlertTriangle,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Download,
   Edit2,
   FileSpreadsheet,
   Plus,
@@ -15,6 +16,7 @@ import {
   ToggleLeft,
   ToggleRight,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import type { AdminStudent, BulkDeleteStudentsResponse, FoodCategory } from '../../types';
@@ -31,6 +33,8 @@ const AdminStudentsPage: React.FC = () => {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkMode, setBulkMode] = useState<StudentExcelMode>('import');
+  const [exportingExcel, setExportingExcel] = useState(false);
   const [editing, setEditing] = useState<AdminStudent | null>(null);
 
   const [deleteTarget, setDeleteTarget] = useState<AdminStudent | null>(null);
@@ -159,10 +163,35 @@ const AdminStudentsPage: React.FC = () => {
 
   const isBusy =
     bulkOpen ||
+    exportingExcel ||
     bulkDeleteMutation.isPending ||
     deleteMutation.isPending ||
     saveMutation.isPending ||
     toggleMutation.isPending;
+
+  const openExcelModal = (mode: StudentExcelMode) => {
+    setBulkMode(mode);
+    setBulkOpen(true);
+  };
+
+  const handleDirectExportExcel = async () => {
+    setExportingExcel(true);
+    setActionBanner(null);
+    try {
+      await adminService.exportStudentsExcel();
+      setActionBanner({
+        type: 'success',
+        message: 'Student list exported to fastavel_students_export.xlsx (read-only).',
+      });
+    } catch {
+      setActionBanner({
+        type: 'error',
+        message: 'Unable to export student list. Please try again.',
+      });
+    } finally {
+      setExportingExcel(false);
+    }
+  };
 
   const toggleSelectAllPage = () => {
     if (isBusy) return;
@@ -236,7 +265,7 @@ const AdminStudentsPage: React.FC = () => {
             Delete Selected {selectedIds.length > 0 ? `(${selectedIds.length})` : ''}
           </button>
           <button
-            onClick={() => setBulkOpen(true)}
+            onClick={() => openExcelModal('import')}
             disabled={isBusy}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#1B2633] hover:bg-[#233142] border border-[#263442] text-[#34D399] text-xs font-bold transition-colors disabled:opacity-50"
           >
@@ -250,6 +279,50 @@ const AdminStudentsPage: React.FC = () => {
           >
             <Plus className="w-4 h-4" />
             Add Student
+          </button>
+        </div>
+      </div>
+
+      {/* Excel Management */}
+      <div className="bg-[#151D27] border border-[#263442] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-[#34D399] flex items-center justify-center">
+            <FileSpreadsheet className="w-4 h-4" />
+          </div>
+          <div>
+            <p className="text-xs font-bold text-[#F9FAFB]">Excel Management</p>
+            <p className="text-[11px] text-[#9CA3AF]">
+              Import students, export the current student list, or delete students using an Excel file
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => openExcelModal('import')}
+            disabled={isBusy}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#1B2633] hover:bg-[#233142] border border-[#263442] text-[#34D399] text-xs font-bold transition-colors disabled:opacity-50"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            Import Students (Excel)
+          </button>
+          <button
+            type="button"
+            onClick={handleDirectExportExcel}
+            disabled={isBusy}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#1B2633] hover:bg-[#233142] border border-[#263442] text-[#F9FAFB] text-xs font-bold transition-colors disabled:opacity-50"
+          >
+            <Download className="w-3.5 h-3.5" />
+            {exportingExcel ? 'Exporting...' : 'Export Students (Excel)'}
+          </button>
+          <button
+            type="button"
+            onClick={() => openExcelModal('delete')}
+            disabled={isBusy}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/35 text-red-400 text-xs font-bold transition-colors disabled:opacity-50"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            Delete Students (Excel)
           </button>
         </div>
       </div>
@@ -720,6 +793,7 @@ const AdminStudentsPage: React.FC = () => {
 
       <BulkImportStudentsModal
         open={bulkOpen}
+        initialMode={bulkMode}
         onClose={() => setBulkOpen(false)}
         onImported={() => {
           queryClient.invalidateQueries({ queryKey: ['admin-students'] });

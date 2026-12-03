@@ -37,7 +37,7 @@ from app.schemas.admin import (
 )
 from app.schemas.common import APIResponse
 from app.schemas.meal import MealConfigUpdateRequest
-from app.services.bulk_import_service import BulkImportService
+from app.services.bulk_import_service import BulkImportService, ServerExcelService
 from app.utils.time_utils import (
     current_time_kolkata,
     ensure_aware,
@@ -586,6 +586,58 @@ async def commit_student_bulk_import(
     )
 
 
+@router.get("/students/export-excel")
+def export_students_excel(
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    xlsx_bytes = BulkImportService.export_students_excel(db)
+    return StreamingResponse(
+        io.BytesIO(xlsx_bytes),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="fastavel_students_export.xlsx"'},
+    )
+
+
+@router.get("/students/bulk-delete/template")
+def download_student_delete_template(admin: User = Depends(get_current_admin)):
+    xlsx_bytes = BulkImportService.build_student_delete_template()
+    return StreamingResponse(
+        io.BytesIO(xlsx_bytes),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="fastavel_students_delete_template.xlsx"'},
+    )
+
+
+@router.post("/students/bulk-delete/preview", response_model=APIResponse[dict])
+async def preview_student_excel_delete(
+    file: UploadFile = File(...),
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    content = await file.read()
+    data = BulkImportService.preview_student_delete(db, content, file.filename or "delete_students.xlsx")
+    return APIResponse(data=data, message="Student deletion spreadsheet validated for preview.")
+
+
+@router.post("/students/bulk-delete/commit", response_model=APIResponse[dict])
+async def commit_student_excel_delete(
+    file: UploadFile = File(...),
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    content = await file.read()
+    data = BulkImportService.commit_student_delete(db, content, file.filename or "delete_students.xlsx", admin)
+    return APIResponse(
+        data=data,
+        message=(
+            f"Processed {data['processed_count']} student(s): "
+            f"{data['deleted_count']} deleted, {data['deactivated_count']} deactivated; "
+            f"{data['skipped_count']} skipped."
+        ),
+    )
+
+
 # ─── FOOD SERVER MANAGEMENT ────────────────────────────────────────────────────
 
 @router.get("/servers", response_model=APIResponse[list])
@@ -793,6 +845,93 @@ def delete_server(
     return APIResponse(
         data={"id": server_id, "server_code": server_code},
         message=f"Food server {server_code} deleted permanently.",
+    )
+
+
+@router.get("/servers/export-excel")
+def export_servers_excel(
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    xlsx_bytes = ServerExcelService.export_servers_excel(db)
+    return StreamingResponse(
+        io.BytesIO(xlsx_bytes),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="fastavel_servers_export.xlsx"'},
+    )
+
+
+@router.get("/servers/bulk-import/template")
+def download_server_bulk_template(admin: User = Depends(get_current_admin)):
+    xlsx_bytes = ServerExcelService.build_excel_template()
+    return StreamingResponse(
+        io.BytesIO(xlsx_bytes),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="fastavel_servers_template.xlsx"'},
+    )
+
+
+@router.post("/servers/bulk-import/preview", response_model=APIResponse[dict])
+async def preview_server_bulk_import(
+    file: UploadFile = File(...),
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    content = await file.read()
+    data = ServerExcelService.preview_import(db, content, file.filename or "servers_import.xlsx")
+    return APIResponse(data=data, message="Server spreadsheet validated for preview.")
+
+
+@router.post("/servers/bulk-import/commit", response_model=APIResponse[dict])
+async def commit_server_bulk_import(
+    file: UploadFile = File(...),
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    content = await file.read()
+    data = ServerExcelService.commit_import(db, content, file.filename or "servers_import.xlsx", admin)
+    return APIResponse(
+        data=data,
+        message=f"Imported {data['imported_count']} server(s); skipped {data['skipped_count']} row(s).",
+    )
+
+
+@router.get("/servers/bulk-delete/template")
+def download_server_delete_template(admin: User = Depends(get_current_admin)):
+    xlsx_bytes = ServerExcelService.build_delete_template()
+    return StreamingResponse(
+        io.BytesIO(xlsx_bytes),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="fastavel_servers_delete_template.xlsx"'},
+    )
+
+
+@router.post("/servers/bulk-delete/preview", response_model=APIResponse[dict])
+async def preview_server_excel_delete(
+    file: UploadFile = File(...),
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    content = await file.read()
+    data = ServerExcelService.preview_server_delete(db, content, file.filename or "delete_servers.xlsx")
+    return APIResponse(data=data, message="Server deletion spreadsheet validated for preview.")
+
+
+@router.post("/servers/bulk-delete/commit", response_model=APIResponse[dict])
+async def commit_server_excel_delete(
+    file: UploadFile = File(...),
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    content = await file.read()
+    data = ServerExcelService.commit_server_delete(db, content, file.filename or "delete_servers.xlsx", admin)
+    return APIResponse(
+        data=data,
+        message=(
+            f"Processed {data['processed_count']} server(s): "
+            f"{data['deleted_count']} deleted, {data['deactivated_count']} deactivated; "
+            f"{data['skipped_count']} skipped."
+        ),
     )
 
 

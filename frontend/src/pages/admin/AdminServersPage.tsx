@@ -1,12 +1,28 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminService } from '../../services';
-import { AlertTriangle, Plus, ToggleLeft, ToggleRight, Trash2, X } from 'lucide-react';
+import ServerExcelModal, { type ServerExcelMode } from '../../components/ServerExcelModal';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Download,
+  FileSpreadsheet,
+  Plus,
+  ToggleLeft,
+  ToggleRight,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
 import type { AdminServer } from '../../types';
 
 const AdminServersPage: React.FC = () => {
   const queryClient = useQueryClient();
   const [modalOpen, setModalOpen] = useState(false);
+  const [excelOpen, setExcelOpen] = useState(false);
+  const [excelMode, setExcelMode] = useState<ServerExcelMode>('import');
+  const [exportingExcel, setExportingExcel] = useState(false);
+  const [actionBanner, setActionBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [form, setForm] = useState({ server_code: '', email: '', name: '', counter_name: 'Main Counter', password: '' });
   const [errMsg, setErrMsg] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<AdminServer | null>(null);
@@ -53,21 +69,123 @@ const AdminServersPage: React.FC = () => {
     },
   });
 
+  const openExcelModal = (mode: ServerExcelMode) => {
+    setExcelMode(mode);
+    setExcelOpen(true);
+  };
+
+  const handleDirectExportExcel = async () => {
+    setExportingExcel(true);
+    setActionBanner(null);
+    try {
+      await adminService.exportServersExcel();
+      setActionBanner({
+        type: 'success',
+        message: 'Server list exported to fastavel_servers_export.xlsx (read-only).',
+      });
+    } catch {
+      setActionBanner({
+        type: 'error',
+        message: 'Unable to export server list. Please try again.',
+      });
+    } finally {
+      setExportingExcel(false);
+    }
+  };
+
+  const isBusy =
+    excelOpen ||
+    exportingExcel ||
+    createMutation.isPending ||
+    toggleMutation.isPending ||
+    deleteMutation.isPending;
+
   return (
     <div className="space-y-6 animate-fade-slide-up">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold text-[#F9FAFB]">Food Servers</h1>
           <p className="text-xs text-[#9CA3AF] mt-0.5">Manage dining counter staff credentials & status</p>
         </div>
         <button
           onClick={() => setModalOpen(true)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] hover:brightness-110 text-slate-950 text-xs font-bold shadow-lg shadow-emerald-950/40"
+          disabled={isBusy}
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] hover:brightness-110 text-slate-950 text-xs font-bold shadow-lg shadow-emerald-950/40 self-start sm:self-auto disabled:opacity-50"
         >
           <Plus className="w-4 h-4" />
           Add Food Server
         </button>
       </div>
+
+      {/* Servers — Excel Management */}
+      <div className="bg-[#151D27] border border-[#263442] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-[#34D399] flex items-center justify-center">
+            <FileSpreadsheet className="w-4 h-4" />
+          </div>
+          <div>
+            <p className="text-xs font-bold text-[#F9FAFB]">Excel Management</p>
+            <p className="text-[11px] text-[#9CA3AF]">
+              Import food servers, export the current server list, or delete servers using an Excel file
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => openExcelModal('import')}
+            disabled={isBusy}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#1B2633] hover:bg-[#233142] border border-[#263442] text-[#34D399] text-xs font-bold transition-colors disabled:opacity-50"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            Import Servers (Excel)
+          </button>
+          <button
+            type="button"
+            onClick={handleDirectExportExcel}
+            disabled={isBusy}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#1B2633] hover:bg-[#233142] border border-[#263442] text-[#F9FAFB] text-xs font-bold transition-colors disabled:opacity-50"
+          >
+            <Download className="w-3.5 h-3.5" />
+            {exportingExcel ? 'Exporting...' : 'Export Servers (Excel)'}
+          </button>
+          <button
+            type="button"
+            onClick={() => openExcelModal('delete')}
+            disabled={isBusy}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/35 text-red-400 text-xs font-bold transition-colors disabled:opacity-50"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            Delete Servers (Excel)
+          </button>
+        </div>
+      </div>
+
+      {actionBanner && (
+        <div
+          className={`flex items-center justify-between gap-3 p-3.5 rounded-2xl border text-xs font-semibold animate-pop-in ${
+            actionBanner.type === 'success'
+              ? 'bg-[#22C55E]/10 border-[#22C55E]/35 text-[#34D399]'
+              : 'bg-red-500/10 border-red-500/35 text-red-400'
+          }`}
+        >
+          <div className="flex items-center gap-2.5">
+            {actionBanner.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+            )}
+            <span>{actionBanner.message}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActionBanner(null)}
+            className="text-[#9CA3AF] hover:text-[#F9FAFB]"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       <div className="bg-[#151D27] rounded-3xl border border-[#263442] shadow-lg overflow-hidden">
         {isLoading ? (
@@ -118,10 +236,11 @@ const AdminServersPage: React.FC = () => {
                           setDeleteErr('');
                           setDeleteTarget(srv);
                         }}
-                        className="p-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 text-red-400 transition-colors"
-                        title="Delete Food Server"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 text-red-400 text-xs font-bold transition-colors"
+                        title="Delete Server"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
+                        Delete Server
                       </button>
                     </td>
                   </tr>
@@ -264,6 +383,15 @@ const AdminServersPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      <ServerExcelModal
+        open={excelOpen}
+        initialMode={excelMode}
+        onClose={() => setExcelOpen(false)}
+        onCompleted={() => {
+          queryClient.invalidateQueries({ queryKey: ['admin-servers'] });
+        }}
+      />
     </div>
   );
 };

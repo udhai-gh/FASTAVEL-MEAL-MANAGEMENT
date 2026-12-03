@@ -48,6 +48,27 @@ export const serverService = {
   getRecentCollections: () => api.get('/server/recent-collections'),
 };
 
+const downloadBlobFile = async (endpoint: string, filename: string) => {
+  const res = await api.get(endpoint, { responseType: 'blob' });
+  const url = window.URL.createObjectURL(new Blob([res.data]));
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute('download', filename);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+};
+
+const uploadSpreadsheet = (endpoint: string, file: File) => {
+  const formData = new FormData();
+  formData.append('file', file);
+  return api.post(endpoint, formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 120000,
+  });
+};
+
 export const adminService = {
   getDashboard: () => api.get('/admin/dashboard'),
   listStudents: (params?: { search?: string; food_category?: string }) =>
@@ -58,38 +79,39 @@ export const adminService = {
   deleteStudent: (id: number) => api.delete(`/admin/students/${id}`),
   bulkDeleteStudents: (studentIds: number[]) =>
     api.delete('/admin/students', { data: { student_ids: studentIds } }),
-  downloadStudentTemplate: async () => {
-    const res = await api.get('/admin/students/bulk-import/template', { responseType: 'blob' });
-    const url = window.URL.createObjectURL(new Blob([res.data]));
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', 'fastavel_students_template.xlsx');
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.URL.revokeObjectURL(url);
-  },
-  previewBulkImportStudents: (file: File) => {
-    const formData = new FormData();
-    formData.append('file', file);
-    return api.post('/admin/students/bulk-import/preview', formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-      timeout: 120000,
-    });
-  },
-  commitBulkImportStudents: (file: File) => {
-    const formData = new FormData();
-    formData.append('file', file);
-    return api.post('/admin/students/bulk-import/commit', formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-      timeout: 120000,
-    });
-  },
+  downloadStudentTemplate: () =>
+    downloadBlobFile('/admin/students/bulk-import/template', 'fastavel_students_template.xlsx'),
+  previewBulkImportStudents: (file: File) =>
+    uploadSpreadsheet('/admin/students/bulk-import/preview', file),
+  commitBulkImportStudents: (file: File) =>
+    uploadSpreadsheet('/admin/students/bulk-import/commit', file),
+  exportStudentsExcel: () =>
+    downloadBlobFile('/admin/students/export-excel', 'fastavel_students_export.xlsx'),
+  downloadStudentDeleteTemplate: () =>
+    downloadBlobFile('/admin/students/bulk-delete/template', 'fastavel_students_delete_template.xlsx'),
+  previewStudentExcelDelete: (file: File) =>
+    uploadSpreadsheet('/admin/students/bulk-delete/preview', file),
+  commitStudentExcelDelete: (file: File) =>
+    uploadSpreadsheet('/admin/students/bulk-delete/commit', file),
   listServers: () => api.get('/admin/servers'),
   createServer: (payload: Record<string, unknown>) => api.post('/admin/servers', payload),
   updateServer: (id: number, payload: Record<string, unknown>) => api.put(`/admin/servers/${id}`, payload),
   toggleServerStatus: (id: number) => api.patch(`/admin/servers/${id}/status`),
   deleteServer: (id: number) => api.delete(`/admin/servers/${id}`),
+  exportServersExcel: () =>
+    downloadBlobFile('/admin/servers/export-excel', 'fastavel_servers_export.xlsx'),
+  downloadServerTemplate: () =>
+    downloadBlobFile('/admin/servers/bulk-import/template', 'fastavel_servers_template.xlsx'),
+  previewServerBulkImport: (file: File) =>
+    uploadSpreadsheet('/admin/servers/bulk-import/preview', file),
+  commitServerBulkImport: (file: File) =>
+    uploadSpreadsheet('/admin/servers/bulk-import/commit', file),
+  downloadServerDeleteTemplate: () =>
+    downloadBlobFile('/admin/servers/bulk-delete/template', 'fastavel_servers_delete_template.xlsx'),
+  previewServerExcelDelete: (file: File) =>
+    uploadSpreadsheet('/admin/servers/bulk-delete/preview', file),
+  commitServerExcelDelete: (file: File) =>
+    uploadSpreadsheet('/admin/servers/bulk-delete/commit', file),
   listMealConfigs: () => api.get('/admin/meal-configs'),
   updateMealConfig: (mealType: MealType, payload: Record<string, unknown>) =>
     api.put(`/admin/meal-configs/${mealType}`, payload),
