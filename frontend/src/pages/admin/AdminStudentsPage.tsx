@@ -265,14 +265,6 @@ const AdminStudentsPage: React.FC = () => {
             Delete Selected {selectedIds.length > 0 ? `(${selectedIds.length})` : ''}
           </button>
           <button
-            onClick={() => openExcelModal('import')}
-            disabled={isBusy}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#1B2633] hover:bg-[#233142] border border-[#263442] text-[#34D399] text-xs font-bold transition-colors disabled:opacity-50"
-          >
-            <FileSpreadsheet className="w-4 h-4" />
-            Bulk Import Students
-          </button>
-          <button
             onClick={openCreate}
             disabled={isBusy}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] hover:brightness-110 text-slate-950 text-xs font-bold shadow-lg shadow-emerald-950/40 disabled:opacity-50"
