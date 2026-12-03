@@ -306,7 +306,7 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
 
               <div className="p-4 rounded-2xl bg-[#111820] border border-[#263442] text-xs text-[#9CA3AF] space-y-1">
                 <p className="font-bold text-[#F9FAFB]">Import Rules</p>
-                <p>• Emails are automatically generated as <span className="font-mono text-[#34D399]">StudentID@kce.ac.in</span>.</p>
+                <p>• Emails are automatically generated in lowercase as <span className="font-mono text-[#34D399]">717825f255@kce.ac.in</span>.</p>
                 <p>• Allowed Food Categories: <span className="font-mono text-[#F9FAFB]">VEG</span> or <span className="font-mono text-[#F9FAFB]">NON-VEG</span>.</p>
                 <p>• All imported users receive the default Student role, active status, and initial password <span className="font-mono text-[#F9FAFB]">Student@1234</span>.</p>
               </div>

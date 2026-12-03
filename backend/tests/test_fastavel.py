@@ -966,11 +966,11 @@ def test_student_kce_email_format_and_duplicate_guard(client: TestClient, db_ses
     adm_tok = client.post("/api/v1/auth/login", json={"username": "admin@fastavel.edu", "password": "Admin@1234"}).json()["data"]["access_token"]
     adm_headers = {"Authorization": f"Bearer {adm_tok}"}
 
-    # Creating a student without explicit email automatically assigns studentID@kce.ac.in
+    # Creating a student without explicit email automatically assigns lowercase studentid@kce.ac.in
     created = client.post(
         "/api/v1/admin/students",
         json={
-            "student_id": "717825f253",
+            "student_id": "717825F255",
             "name": "Sundar R",
             "department": "IT",
             "hostel_name": "H BLOCK",
@@ -981,19 +981,19 @@ def test_student_kce_email_format_and_duplicate_guard(client: TestClient, db_ses
     )
     assert created.status_code == 201
     st_data = created.json()["data"]
-    assert st_data["student_id"] == "717825F253"
-    assert st_data["email"] == "717825F253@kce.ac.in"
+    assert st_data["student_id"] == "717825F255"
+    assert st_data["email"] == "717825f255@kce.ac.in"
     assert st_data["name"] == "Sundar R"
     assert st_data["department"] == "IT"
     assert st_data["hostel_name"] == "H BLOCK"
     assert st_data["food_category"] == "NON_VEG"
 
-    # Creating another student whose email collides with 717825F253@kce.ac.in (case-insensitive) is blocked
+    # Creating another student whose email collides with 717825f255@kce.ac.in (case-insensitive) is blocked
     dup = client.post(
         "/api/v1/admin/students",
         json={
             "student_id": "717825F299",
-            "email": "717825f253@kce.ac.in",
+            "email": "717825F255@kce.ac.in",
             "name": "Other Student",
             "department": "IT",
             "hostel_name": "H BLOCK",
@@ -1061,7 +1061,7 @@ def test_bulk_import_students_xlsx_csv_and_rbac(client: TestClient, db_session: 
     assert pd["skipped_count"] == 4
     assert pd["preview_rows"][0]["student_id"] == "717825F401"
     assert pd["preview_rows"][0]["name"] == "Ananya S"
-    assert pd["preview_rows"][0]["email"] == "717825F401@kce.ac.in"
+    assert pd["preview_rows"][0]["email"] == "717825f401@kce.ac.in"
     assert pd["preview_rows"][0]["food_category"] == "NON_VEG"
     assert pd["preview_rows"][0]["status"] == "valid"
 
@@ -1077,7 +1077,7 @@ def test_bulk_import_students_xlsx_csv_and_rbac(client: TestClient, db_session: 
     assert cd["skipped_count"] == 4
     assert [r["row_number"] for r in cd["skipped_rows"]] == [4, 5, 6, 7]
 
-    # Imported student has STUDENT role (not ADMIN/FOOD_SERVER), first_login_completed=False, and StudentID@kce.ac.in
+    # Imported student has STUDENT role (not ADMIN/FOOD_SERVER), first_login_completed=False, and lowercase @kce.ac.in
     imported_login = client.post(
         "/api/v1/auth/login",
         json={"username": "717825F401", "password": cd["default_password"]},
@@ -1089,7 +1089,7 @@ def test_bulk_import_students_xlsx_csv_and_rbac(client: TestClient, db_session: 
     assert login_data["first_login"] is True
     prof = client.get("/api/v1/student/profile", headers={"Authorization": f"Bearer {login_data['access_token']}"})
     assert prof.status_code == 200
-    assert prof.json()["data"]["email"] == "717825F401@kce.ac.in"
+    assert prof.json()["data"]["email"] == "717825f401@kce.ac.in"
 
     # Large .xlsx batch (600 rows > PREVIEW_ROW_LIMIT & COMMIT_BATCH_SIZE) imports cleanly without freezing/errors
     wb_big = Workbook()
