@@ -64,6 +64,7 @@ class MealService:
         now_t = now_dt.timetz().replace(tzinfo=None)
         sessions = MealRepository.ensure_sessions_for_date(db, today)
         tx_by_meal = MealRepository.ensure_student_transactions_for_date(db, student.id, today)
+        WeeklyMenuEntry.__table__.create(bind=db.get_bind(), checkfirst=True)
 
         has_published_timetable = (
             db.scalar(
