@@ -1,0 +1,18 @@
+name = "fastavel-meal-api"
+main = "src/index.ts"
+compatibility_date = "2025-02-14"
+
+# Non-secret configuration (secrets must be set via `wrangler secret put` or `.dev.vars` locally)
+[vars]
+APP_ENV = "development"
+APP_NAME = "Fastavel Meal Management"
+TIMEZONE = "Asia/Kolkata"
+CORS_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
+
+# Cloudflare D1 binding
+# For remote deployment, run `npx wrangler d1 create fastavel_db` and replace database_id below.
+[[d1_databases]]
+binding = "DB"
+database_name = "fastavel_db"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
