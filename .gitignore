@@ -1,5 +1,9 @@
 # Environments
 .env
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.wrangler/
 .venv/
 env/
 venv/
