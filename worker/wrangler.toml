@@ -14,5 +14,5 @@ CORS_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
 [[d1_databases]]
 binding = "DB"
 database_name = "fastavel_db"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "b6fc392c-76ad-4731-95e9-35ba42c7b309"
 migrations_dir = "migrations"
