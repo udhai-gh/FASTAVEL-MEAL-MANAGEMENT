@@ -7,6 +7,8 @@ compatibility_date = "2025-02-14"
 APP_ENV = "production"
 APP_NAME = "Fastavel Meal Management"
 TIMEZONE = "Asia/Kolkata"
+EMAIL_PROVIDER = "resend"
+EMAIL_FROM_NAME = "Fastavel Meal Management"
 CORS_ORIGINS = "https://fastavel--meal.pages.dev,https://76935f94.fastavel--meal.pages.dev,https://fastavel-meal.pages.dev"
 
 # Cloudflare D1 binding
