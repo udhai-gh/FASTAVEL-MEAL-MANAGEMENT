@@ -1670,6 +1670,68 @@ def test_weekly_meal_timetable_veg_and_non_veg_students(client: TestClient, db_s
     assert next(m for m in veg_today_after if m["meal_type"] == "LUNCH")["assigned_menu"] == "Kadai Paneer"
 
 
+def test_change_password_student_and_server(client: TestClient, db_session: Session):
+    _seed_entities(db_session)
+
+    # Student login and change password
+    st_tok = client.post(
+        "/api/v1/auth/login",
+        json={"username": "23IT101", "password": "Student@1234"},
+    ).json()["data"]["access_token"]
+    st_headers = {"Authorization": f"Bearer {st_tok}"}
+
+    bad_res = client.post(
+        "/api/v1/auth/change-password",
+        json={"current_password": "WrongPassword", "new_password": "NewStudent@123"},
+        headers=st_headers,
+    )
+    assert bad_res.status_code == 401
+
+    ok_res = client.post(
+        "/api/v1/auth/change-password",
+        json={"current_password": "Student@1234", "new_password": "NewStudent@123"},
+        headers=st_headers,
+    )
+    assert ok_res.status_code == 200
+    assert ok_res.json()["data"]["changed"] is True
+
+    assert client.post(
+        "/api/v1/auth/login",
+        json={"username": "23IT101", "password": "Student@1234"},
+    ).status_code == 401
+    assert client.post(
+        "/api/v1/auth/login",
+        json={"username": "23IT101", "password": "NewStudent@123"},
+    ).status_code == 200
+
+    # Server profile & change password (works in direct server portal mode)
+    srv_profile = client.get("/api/v1/server/profile")
+    assert srv_profile.status_code == 200
+    assert srv_profile.json()["data"]["server_code"] == "server01"
+
+    bad_srv = client.post(
+        "/api/v1/server/change-password",
+        json={"current_password": "WrongPassword", "new_password": "NewServer@123"},
+    )
+    assert bad_srv.status_code == 401
+
+    ok_srv = client.post(
+        "/api/v1/server/change-password",
+        json={"current_password": "Server@1234", "new_password": "NewServer@123"},
+    )
+    assert ok_srv.status_code == 200
+    assert ok_srv.json()["data"]["changed"] is True
+
+    assert client.post(
+        "/api/v1/auth/server/login",
+        json={"username": "server01", "password": "Server@1234"},
+    ).status_code == 401
+    assert client.post(
+        "/api/v1/auth/server/login",
+        json={"username": "server01", "password": "NewServer@123"},
+    ).status_code == 200
+
+
 
 
 

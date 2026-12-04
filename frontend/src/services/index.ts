@@ -31,6 +31,8 @@ export const authService = {
   adminLogin: (username: string, password: string) =>
     api.post('/auth/admin/login', { username, password }),
   getMe: () => api.get('/auth/me'),
+  changePassword: (current_password: string, new_password: string) =>
+    api.post('/auth/change-password', { current_password, new_password }),
   logout: (refresh_token: string | null) => api.post('/auth/logout', { refresh_token }),
 };
 
@@ -44,6 +46,9 @@ export const studentService = {
 
 export const serverService = {
   getDashboard: () => api.get('/server/dashboard'),
+  getProfile: () => api.get('/server/profile'),
+  changePassword: (current_password: string, new_password: string) =>
+    api.post('/server/change-password', { current_password, new_password }),
   verifyQR: (token: string) => api.post('/server/scan/verify', { token }),
   approveQR: (token_id: number) => api.post('/server/scan/approve', { token_id }),
   getRecentCollections: () => api.get('/server/recent-collections'),
