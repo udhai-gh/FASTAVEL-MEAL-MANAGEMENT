@@ -1,8 +1,8 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { serverService } from '../../services';
-import { ChangePasswordCard } from '../../components/ChangePasswordCard';
-import { BadgeCheck, IdCard, Mail, MapPin, User } from 'lucide-react';
+import { BadgeCheck, ChevronRight, IdCard, KeyRound, Mail, MapPin, User } from 'lucide-react';
 
 const ServerProfilePage: React.FC = () => {
   const { data, isLoading } = useQuery({
@@ -53,11 +53,21 @@ const ServerProfilePage: React.FC = () => {
         </div>
       </div>
 
-      <ChangePasswordCard
-        onSubmit={async (currentPassword, newPassword) => {
-          await serverService.changePassword(currentPassword, newPassword);
-        }}
-      />
+      <Link
+        to="/server/change-password"
+        className="flex items-center justify-between bg-[#151D27] hover:bg-[#1B2633] rounded-2xl border border-[#263442] px-5 py-4 shadow-lg shadow-black/25 transition group"
+      >
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-[#10B981]/15 border border-[#10B981]/30 flex items-center justify-center flex-shrink-0">
+            <KeyRound className="w-5 h-5 text-[#34D399]" />
+          </div>
+          <div>
+            <p className="text-sm font-bold text-[#F9FAFB]">Change Password</p>
+            <p className="text-xs text-[#9CA3AF]">Authentication required to update password</p>
+          </div>
+        </div>
+        <ChevronRight className="w-5 h-5 text-[#9CA3AF] group-hover:text-[#34D399] transition" />
+      </Link>
     </div>
   );
 };

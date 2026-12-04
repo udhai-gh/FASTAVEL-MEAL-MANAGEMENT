@@ -5,6 +5,7 @@ import { ProtectedRoute } from './routes/ProtectedRoute';
 import AppLayout from './layouts/AppLayout';
 
 import LoginPage from './pages/LoginPage';
+import ChangePasswordPage from './pages/ChangePasswordPage';
 import StudentDashboard from './pages/student/StudentDashboard';
 import StudentWeeklyMenuPage from './pages/student/StudentWeeklyMenuPage';
 import StudentHistoryPage from './pages/student/StudentHistoryPage';
@@ -62,6 +63,7 @@ function App() {
                       <Route path="weekly-menu" element={<StudentWeeklyMenuPage />} />
                       <Route path="history" element={<StudentHistoryPage />} />
                       <Route path="profile" element={<StudentProfilePage />} />
+                      <Route path="change-password" element={<ChangePasswordPage role="STUDENT" />} />
                       <Route path="*" element={<Navigate to="dashboard" replace />} />
                     </Routes>
                   </AppLayout>
@@ -79,6 +81,7 @@ function App() {
                     <Route path="scanner" element={<ServerScannerPage />} />
                     <Route path="history" element={<ServerDashboard />} />
                     <Route path="profile" element={<ServerProfilePage />} />
+                    <Route path="change-password" element={<ChangePasswordPage role="FOOD_SERVER" />} />
                     <Route path="*" element={<Navigate to="dashboard" replace />} />
                   </Routes>
                 </AppLayout>
