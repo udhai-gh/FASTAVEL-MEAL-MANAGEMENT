@@ -1,8 +1,9 @@
 import json
+import secrets
 from pathlib import Path
 from typing import Any
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent.parent
@@ -15,8 +16,8 @@ class Settings(BaseSettings):
 
     DATABASE_URL: str = "sqlite:///./fastavel.db"
 
-    JWT_SECRET: str = "fastavel_dev_jwt_secret_change_in_production_minimum_32_chars"
-    JWT_REFRESH_SECRET: str = "fastavel_dev_refresh_secret_change_in_production_32_chars"
+    JWT_SECRET: str = ""
+    JWT_REFRESH_SECRET: str = ""
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
@@ -51,6 +52,25 @@ class Settings(BaseSettings):
         if isinstance(v, list):
             return v
         return ["http://localhost:5173"]
+
+    @model_validator(mode="after")
+    def validate_production_security(self) -> "Settings":
+        is_prod = self.APP_ENV.strip().lower() == "production"
+        if is_prod:
+            for field_name in ("JWT_SECRET", "JWT_REFRESH_SECRET"):
+                val = getattr(self, field_name, "").strip()
+                if not val or len(val) < 32 or val.startswith("CHANGE_ME"):
+                    raise ValueError(
+                        f"{field_name} must be set to a unique secret of at least 32 characters in production."
+                    )
+            if isinstance(self.CORS_ORIGINS, list) and "*" in self.CORS_ORIGINS:
+                raise ValueError("CORS_ORIGINS must not contain '*' wildcard in production.")
+        else:
+            if not self.JWT_SECRET.strip():
+                self.JWT_SECRET = secrets.token_urlsafe(32)
+            if not self.JWT_REFRESH_SECRET.strip():
+                self.JWT_REFRESH_SECRET = secrets.token_urlsafe(32)
+        return self
 
     model_config = SettingsConfigDict(
         env_file=str(BACKEND_DIR / ".env"),
