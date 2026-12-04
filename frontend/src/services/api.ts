@@ -1,7 +1,6 @@
 import axios, { type AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
 
-const DEFAULT_HOST = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
-const BASE_URL = import.meta.env.VITE_API_BASE_URL || `http://${DEFAULT_HOST}:8000/api/v1`;
+const BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/v1';
 
 export const api = axios.create({
   baseURL: BASE_URL,
