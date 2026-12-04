@@ -1,6 +1,9 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
+import adminRouter from './routes/admin';
 import authRouter from './routes/auth';
+import serverRouter from './routes/server';
+import studentRouter from './routes/student';
 import { ApiError, type AppVariables, type Env } from './types';
 
 const app = new Hono<{ Bindings: Env; Variables: AppVariables }>();
@@ -83,5 +86,8 @@ const healthHandler = async (c: { env: Env; json: (data: unknown, status?: numbe
 app.get('/health', healthHandler);
 app.get('/api/v1/health', healthHandler);
 app.route('/api/v1/auth', authRouter);
+app.route('/api/v1/student', studentRouter);
+app.route('/api/v1/server', serverRouter);
+app.route('/api/v1/admin', adminRouter);
 
 export default app;

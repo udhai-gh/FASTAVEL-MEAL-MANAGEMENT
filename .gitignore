@@ -28,6 +28,8 @@ Thumbs.db
 # Database
 *.db
 *.sqlite3
+seed_d1.sql
+*.dump.sql
 
 # Test coverage & caches
 .pytest_cache/
