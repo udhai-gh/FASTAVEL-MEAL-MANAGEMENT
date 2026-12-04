@@ -75,7 +75,7 @@ const StudentProfilePage: React.FC = () => {
           </div>
           <div>
             <p className="text-sm font-bold text-[#F9FAFB]">Change Password</p>
-            <p className="text-xs text-[#9CA3AF]">Update your account password</p>
+            <p className="text-xs text-[#9CA3AF]">Verify via email OTP to update your password</p>
           </div>
         </div>
         <ChevronRight className="w-5 h-5 text-[#9CA3AF] group-hover:text-[#34D399] transition" />
