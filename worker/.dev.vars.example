@@ -1,4 +1,7 @@
 # Local-only secrets for `npx wrangler dev` (copy to `.dev.vars` — never commit `.dev.vars`)
 JWT_SECRET=CHANGE_ME_LOCAL_DEV_JWT_SECRET_AT_LEAST_32_CHARS
 JWT_REFRESH_SECRET=CHANGE_ME_LOCAL_DEV_REFRESH_SECRET_AT_LEAST_32_CHARS
+EMAIL_PROVIDER=brevo
 EMAIL_API_KEY=CHANGE_ME_BREVO_OR_RESEND_API_KEY
+EMAIL_FROM=no-reply@example.com
+EMAIL_FROM_NAME=Fastavel Meal Management
