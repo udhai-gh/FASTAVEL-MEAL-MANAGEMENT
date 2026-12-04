@@ -1,16 +1,55 @@
 import { Hono } from 'hono';
+import { cors } from 'hono/cors';
+import authRouter from './routes/auth';
+import { ApiError, type AppVariables, type Env } from './types';
 
-export interface Env {
-  DB: D1Database;
-  APP_ENV: string;
-  APP_NAME: string;
-  TIMEZONE: string;
-  CORS_ORIGINS: string;
-  JWT_SECRET?: string;
-  JWT_REFRESH_SECRET?: string;
-}
+const app = new Hono<{ Bindings: Env; Variables: AppVariables }>();
 
-const app = new Hono<{ Bindings: Env }>();
+const LOCAL_LAN_ORIGIN_RE =
+  /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+)(:\d+)?$/;
+
+app.use(
+  '*',
+  cors({
+    origin: (origin, c) => {
+      if (!origin) return '';
+      const allowed = (c.env.CORS_ORIGINS || '')
+        .split(',')
+        .map((s: string) => s.trim())
+        .filter((s: string) => s && s !== '*');
+      if (allowed.includes(origin)) return origin;
+      if (c.env.APP_ENV === 'development' && LOCAL_LAN_ORIGIN_RE.test(origin)) {
+        return origin;
+      }
+      return '';
+    },
+    allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowHeaders: ['Content-Type', 'Authorization'],
+    credentials: true,
+  })
+);
+
+app.onError((err, c) => {
+  if (err instanceof ApiError) {
+    return c.json(
+      {
+        success: false,
+        error: { code: err.code, message: err.message },
+      },
+      err.status as 400 | 401 | 403 | 404 | 409 | 410 | 422 | 429 | 500 | 502 | 503
+    );
+  }
+  return c.json(
+    {
+      success: false,
+      error: {
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'An unexpected error occurred. Please try again later.',
+      },
+    },
+    500
+  );
+});
 
 const healthHandler = async (c: { env: Env; json: (data: unknown, status?: number) => Response }) => {
   try {
@@ -43,5 +82,6 @@ const healthHandler = async (c: { env: Env; json: (data: unknown, status?: numbe
 
 app.get('/health', healthHandler);
 app.get('/api/v1/health', healthHandler);
+app.route('/api/v1/auth', authRouter);
 
 export default app;
