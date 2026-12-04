@@ -8,8 +8,10 @@ from app.models.meal import MEAL_LABELS, MealCollection
 from app.models.server import FoodServer
 from app.models.student import FoodCategory, Student
 from app.repositories.meal_repo import MealRepository
+from app.schemas.auth import ChangePasswordRequest
 from app.schemas.common import APIResponse
 from app.schemas.meal import ApproveQRRequest, VerifyQRRequest
+from app.services.auth_service import AuthService
 from app.services.meal_service import MealService
 from app.utils.time_utils import (
     ensure_aware,
@@ -243,3 +245,37 @@ def get_recent_collections(
         for r in rows
     ]
     return APIResponse(data=items, message="Recent collections retrieved.")
+
+
+@router.get("/profile", response_model=APIResponse[dict])
+def get_server_profile(server: FoodServer = Depends(get_current_server)):
+    return APIResponse(
+        data={
+            "server_code": server.server_code,
+            "name": server.name,
+            "email": server.email,
+            "counter_name": server.counter_name,
+            "is_active": server.is_active,
+        },
+        message="Server profile retrieved.",
+    )
+
+
+@router.post("/change-password", response_model=APIResponse[dict])
+def change_server_password(
+    req: ChangePasswordRequest,
+    request: Request,
+    server: FoodServer = Depends(get_current_server),
+    db: Session = Depends(get_db),
+):
+    ip = request.client.host if request.client else None
+    ua = request.headers.get("user-agent")
+    data = AuthService.change_password(
+        db=db,
+        user=server.user,
+        current_password=req.current_password,
+        new_password=req.new_password,
+        ip_address=ip,
+        user_agent=ua,
+    )
+    return APIResponse(data=data, message="Password updated successfully.")

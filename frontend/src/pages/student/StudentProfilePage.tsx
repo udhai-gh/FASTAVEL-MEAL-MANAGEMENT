@@ -1,7 +1,8 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../../contexts/AuthContext';
-import { studentService } from '../../services';
+import { authService, studentService } from '../../services';
+import { ChangePasswordCard } from '../../components/ChangePasswordCard';
 import { FoodCategoryBadge } from '../../components/FoodCategoryBadge';
 import { Building2, GraduationCap, IdCard, Lock, Mail, ShieldCheck, User } from 'lucide-react';
 
@@ -63,6 +64,12 @@ const StudentProfilePage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      <ChangePasswordCard
+        onSubmit={async (currentPassword, newPassword) => {
+          await authService.changePassword(currentPassword, newPassword);
+        }}
+      />
     </div>
   );
 };

@@ -39,6 +39,7 @@ const navByRole: Record<UserRole, NavItem[]> = {
     { to: '/server/dashboard', label: 'Live Counter', shortLabel: 'Counter', icon: <LayoutDashboard className="w-4 h-4" /> },
     { to: '/server/scanner', label: 'QR Scanner', shortLabel: 'Scan QR', icon: <ScanLine className="w-4 h-4" /> },
     { to: '/server/history', label: 'Recent Scans', shortLabel: 'History', icon: <History className="w-4 h-4" /> },
+    { to: '/server/profile', label: 'Profile', shortLabel: 'Profile', icon: <User className="w-4 h-4" /> },
   ],
   ADMIN: [
     { to: '/admin/dashboard', label: 'Overview', icon: <LayoutDashboard className="w-4 h-4" /> },

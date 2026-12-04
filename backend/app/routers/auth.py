@@ -5,6 +5,7 @@ from app.core.database import get_db
 from app.dependencies.auth import get_current_user
 from app.models.user import User, UserRole
 from app.schemas.auth import (
+    ChangePasswordRequest,
     ForgotPasswordRequest,
     LoginRequest,
     LogoutRequest,
@@ -121,6 +122,25 @@ def admin_login(req: LoginRequest, request: Request, db: Session = Depends(get_d
 def refresh_token(req: RefreshRequest, db: Session = Depends(get_db)):
     data = AuthService.refresh(db, req.refresh_token)
     return APIResponse(data=data, message="Token refreshed.")
+
+
+@router.post("/change-password", response_model=APIResponse[dict])
+def change_password(
+    req: ChangePasswordRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    ip, ua = _client_info(request)
+    data = AuthService.change_password(
+        db=db,
+        user=user,
+        current_password=req.current_password,
+        new_password=req.new_password,
+        ip_address=ip,
+        user_agent=ua,
+    )
+    return APIResponse(data=data, message="Password updated successfully.")
 
 
 @router.post("/logout", response_model=APIResponse[dict])

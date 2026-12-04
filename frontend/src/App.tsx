@@ -11,6 +11,7 @@ import StudentHistoryPage from './pages/student/StudentHistoryPage';
 import StudentProfilePage from './pages/student/StudentProfilePage';
 import ServerDashboard from './pages/server/ServerDashboard';
 import ServerScannerPage from './pages/server/ServerScannerPage';
+import ServerProfilePage from './pages/server/ServerProfilePage';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import AdminMealsPage from './pages/admin/AdminMealsPage';
 import AdminStudentsPage from './pages/admin/AdminStudentsPage';
@@ -77,6 +78,7 @@ function App() {
                     <Route path="dashboard" element={<ServerDashboard />} />
                     <Route path="scanner" element={<ServerScannerPage />} />
                     <Route path="history" element={<ServerDashboard />} />
+                    <Route path="profile" element={<ServerProfilePage />} />
                     <Route path="*" element={<Navigate to="dashboard" replace />} />
                   </Routes>
                 </AppLayout>

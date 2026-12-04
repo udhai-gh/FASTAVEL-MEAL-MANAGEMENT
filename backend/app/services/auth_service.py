@@ -685,6 +685,38 @@ class AuthService:
         return _issue_tokens(user, display_name)
 
     @staticmethod
+    def change_password(
+        db: Session,
+        user: User,
+        current_password: str,
+        new_password: str,
+        ip_address: str | None = None,
+        user_agent: str | None = None,
+    ) -> dict:
+        if not verify_password(current_password, user.password_hash):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail={"code": "INVALID_CURRENT_PASSWORD", "message": "Current password is incorrect."},
+            )
+        new_hash = hash_password(new_password)
+        user.password_hash = new_hash
+        if user.role == UserRole.STUDENT.value and user.student:
+            user.student.password_hash = new_hash
+        db.commit()
+
+        AuditRepository.log(
+            db=db,
+            action="PASSWORD_CHANGED",
+            user_id=user.id,
+            entity_type="User",
+            entity_id=str(user.id),
+            ip_address=ip_address,
+            user_agent=user_agent,
+            metadata={"role": user.role, "username": user.username},
+        )
+        return {"username": user.username, "changed": True}
+
+    @staticmethod
     def logout(db: Session, refresh_token: str | None, user_id: int | None) -> None:
         if refresh_token:
             payload = decode_refresh_token(refresh_token)
