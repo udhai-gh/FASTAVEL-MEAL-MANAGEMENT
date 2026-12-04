@@ -1,3 +1,4 @@
+import ssl
 from collections.abc import Generator
 
 from sqlalchemy import create_engine, event
@@ -5,16 +6,39 @@ from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.core.config import settings
 
-database_url = settings.DATABASE_URL
-if database_url.startswith("postgres://"):
-    database_url = database_url.replace("postgres://", "postgresql://", 1)
 
+def normalize_database_url(raw_url: str) -> str:
+    if raw_url.startswith("postgres://"):
+        return raw_url.replace("postgres://", "postgresql://", 1)
+    return raw_url
+
+
+def get_engine_connect_args(url: str, ssl_ca: str = "", ssl_required: bool = False) -> dict:
+    """Return driver-specific connect_args, enabling TLS for TiDB Cloud / SSL MySQL."""
+    if url.startswith("sqlite"):
+        return {"check_same_thread": False}
+    if url.startswith("mysql"):
+        lower_url = url.lower()
+        needs_tls = ssl_required or bool(ssl_ca.strip()) or "tidbcloud.com" in lower_url
+        if needs_tls and "ssl_ca=" not in lower_url:
+            ca_file = ssl_ca.strip() or None
+            ssl_ctx = ssl.create_default_context(cafile=ca_file)
+            return {"ssl": ssl_ctx}
+    return {}
+
+
+database_url = normalize_database_url(settings.DATABASE_URL)
 is_sqlite = database_url.startswith("sqlite")
 
 engine_kwargs: dict = {}
-if is_sqlite:
-    engine_kwargs["connect_args"] = {"check_same_thread": False}
-else:
+connect_args = get_engine_connect_args(
+    database_url,
+    ssl_ca=settings.DB_SSL_CA,
+    ssl_required=settings.DB_SSL_REQUIRED,
+)
+if connect_args:
+    engine_kwargs["connect_args"] = connect_args
+if not is_sqlite:
     engine_kwargs["pool_pre_ping"] = True
     engine_kwargs["pool_recycle"] = 3600
 

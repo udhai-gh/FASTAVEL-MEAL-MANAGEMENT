@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     DEBUG: bool = False
 
     DATABASE_URL: str = "sqlite:///./fastavel.db"
+    DB_SSL_REQUIRED: bool = False
+    DB_SSL_CA: str = ""
 
     JWT_SECRET: str = ""
     JWT_REFRESH_SECRET: str = ""
