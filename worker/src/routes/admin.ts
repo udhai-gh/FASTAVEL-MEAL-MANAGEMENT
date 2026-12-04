@@ -1,0 +1,1337 @@
+import { Hono } from 'hono';
+import * as XLSX from 'xlsx';
+import { requireAuth } from '../middleware/auth';
+import {
+  MEAL_LABELS,
+  MEAL_ORDER,
+  ensureDefaultConfigs,
+  ensureSessionsForDate,
+  getAdminWeeklyTimetable,
+  saveWeeklyTimetable,
+} from '../services/meal';
+import { ApiError, type AppVariables, type Env, type FoodServerRow, type StudentRow } from '../types';
+import { hashPassword } from '../utils/security';
+import { formatTime12h, formatTime24h, getKolkataDateAndTime, nowUtcIso } from '../utils/time';
+
+const adminRouter = new Hono<{ Bindings: Env; Variables: AppVariables }>();
+adminRouter.use('*', requireAuth('ADMIN'));
+
+const ID_CODE_RE = /^[A-Za-z0-9_-]{2,40}$/;
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+function defaultStudentPassword(studentId: string): string {
+  const clean = studentId.trim().toUpperCase();
+  return clean.length >= 6 ? clean.slice(-6) : clean;
+}
+
+function defaultStudentEmail(studentId: string): string {
+  return `${studentId.trim().toLowerCase()}@kce.ac.in`;
+}
+
+function parseHhmm(raw: string): string {
+  const match = raw.trim().match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+  if (!match) throw new ApiError(422, 'VALIDATION_ERROR', 'Time must be in HH:MM format.');
+  const h = Number(match[1]);
+  const m = Number(match[2]);
+  if (h < 0 || h > 23 || m < 0 || m > 59) {
+    throw new ApiError(422, 'VALIDATION_ERROR', 'Invalid hour or minute.');
+  }
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00`;
+}
+
+function toXlsxBytes(sheetName: string, headers: string[], rows: Array<Array<string | number>>): ArrayBuffer {
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+  XLSX.utils.book_append_sheet(wb, ws, sheetName);
+  return XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+}
+
+function toCsvResponse(headers: string[], rows: Array<Array<string | number | null | undefined>>, filename: string): Response {
+  const esc = (v: string | number | null | undefined) => {
+    const s = v === null || v === undefined ? '' : String(v);
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const body = [headers.join(','), ...rows.map((r) => r.map(esc).join(','))].join('\r\n');
+  return new Response(body, {
+    headers: {
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="${filename}"`,
+    },
+  });
+}
+
+function xlsxResponse(buf: ArrayBuffer, filename: string): Response {
+  return new Response(buf, {
+    headers: {
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': `attachment; filename="${filename}"`,
+    },
+  });
+}
+
+async function readUploadRows(
+  req: Request,
+  aliases: Record<string, string>,
+  requiredKeys: string[]
+): Promise<{ filename: string; rows: Array<{ rowNum: number; data: Record<string, string> }> }> {
+  const form = await req.formData();
+  const rawFile = form.get('file') as unknown as { name?: string; arrayBuffer?: () => Promise<ArrayBuffer> } | null;
+  if (!rawFile || typeof rawFile === 'string' || typeof rawFile.arrayBuffer !== 'function') {
+    throw new ApiError(422, 'VALIDATION_ERROR', 'File upload is required.');
+  }
+  const filename = rawFile.name || 'upload.xlsx';
+  const buf = await rawFile.arrayBuffer();
+  const wb = XLSX.read(buf, { type: 'array' });
+  const sheet = wb.Sheets[wb.SheetNames[0]];
+  if (!sheet) throw new ApiError(400, 'EMPTY_FILE', 'Uploaded spreadsheet is empty.');
+  const aoa = XLSX.utils.sheet_to_json<Array<string | number | boolean | null>>(sheet, { header: 1, defval: '' });
+  if (aoa.length < 2) throw new ApiError(400, 'EMPTY_FILE', 'Spreadsheet must contain a header row and at least one data row.');
+
+  const headerRow = aoa[0].map((h) => String(h ?? '').trim().toLowerCase());
+  const colIndexByKey = new Map<string, number>();
+  headerRow.forEach((h, idx) => {
+    const mapped = aliases[h];
+    if (mapped && !colIndexByKey.has(mapped)) colIndexByKey.set(mapped, idx);
+  });
+
+  const missing = requiredKeys.filter((k) => !colIndexByKey.has(k));
+  if (missing.length > 0) {
+    throw new ApiError(400, 'MISSING_COLUMNS', `Missing required columns: ${missing.join(', ')}`);
+  }
+
+  const rows: Array<{ rowNum: number; data: Record<string, string> }> = [];
+  for (let i = 1; i < aoa.length; i++) {
+    const raw = aoa[i];
+    if (!raw || raw.every((cell) => String(cell ?? '').trim() === '')) continue;
+    const rec: Record<string, string> = {};
+    for (const [key, idx] of colIndexByKey.entries()) {
+      rec[key] = String(raw[idx] ?? '').trim();
+    }
+    rows.push({ rowNum: i + 1, data: rec });
+  }
+  return { filename, rows };
+}
+
+// ---------------------------------------------------------------------------
+// Dashboard
+// ---------------------------------------------------------------------------
+adminRouter.get('/dashboard', async (c) => {
+  const { dateStr, timeStr, istIso } = getKolkataDateAndTime();
+  const sessions = await ensureSessionsForDate(c.env.DB, dateStr);
+
+  const stCounts = await c.env.DB.prepare(
+    `SELECT
+       COUNT(*) AS total,
+       SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END) AS active,
+       SUM(CASE WHEN is_active = 1 AND food_category = 'VEG' THEN 1 ELSE 0 END) AS veg,
+       SUM(CASE WHEN is_active = 1 AND food_category = 'NON_VEG' THEN 1 ELSE 0 END) AS non_veg
+     FROM students`
+  ).first<{ total: number; active: number | null; veg: number | null; non_veg: number | null }>();
+
+  const totalStudents = stCounts?.total ?? 0;
+  const activeStudents = stCounts?.active ?? 0;
+  const vegStudents = stCounts?.veg ?? 0;
+  const nonVegStudents = stCounts?.non_veg ?? 0;
+
+  const sessionIds = sessions.map((s) => s.id);
+  const placeholders = sessionIds.map(() => '?').join(',');
+  const todayCols = sessionIds.length
+    ? (
+        await c.env.DB.prepare(
+          `SELECT meal_session_id, food_category FROM meal_collections WHERE meal_session_id IN (${placeholders})`
+        )
+          .bind(...sessionIds)
+          .all<{ meal_session_id: number; food_category: string }>()
+      ).results
+    : [];
+
+  let activeMealType: string | null = null;
+  const mealStats = sessions.map((s) => {
+    const cols = todayCols.filter((col) => col.meal_session_id === s.id);
+    const vegC = cols.filter((col) => col.food_category === 'VEG').length;
+    const nonVegC = cols.filter((col) => col.food_category === 'NON_VEG').length;
+    const isLive = s.is_enabled === 1 && timeStr >= s.start_time && timeStr <= s.end_time;
+    if (isLive) activeMealType = s.meal_type;
+    const eligible = s.is_enabled === 1 ? activeStudents : 0;
+    return {
+      meal_type: s.meal_type,
+      meal_label: MEAL_LABELS[s.meal_type] || s.meal_type,
+      timing_display: `${formatTime12h(s.start_time)} – ${formatTime12h(s.end_time)}`,
+      is_enabled: s.is_enabled === 1,
+      is_live: isLive,
+      eligible,
+      collected: cols.length,
+      remaining: Math.max(0, eligible - cols.length),
+      veg_collected: vegC,
+      non_veg_collected: nonVegC,
+    };
+  });
+
+  const rejRow = await c.env.DB.prepare(
+    'SELECT COUNT(*) AS cnt FROM rejected_scan_attempts WHERE substr(created_at, 1, 10) = ?'
+  )
+    .bind(dateStr)
+    .first<{ cnt: number }>();
+
+  return c.json({
+    success: true,
+    data: {
+      date: dateStr,
+      server_time_ist: istIso,
+      active_meal_type: activeMealType,
+      total_students: totalStudents,
+      active_students: activeStudents,
+      veg_students: vegStudents,
+      non_veg_students: nonVegStudents,
+      total_distributed_today: todayCols.length,
+      rejected_today: rejRow?.cnt ?? 0,
+      meal_stats: mealStats,
+    },
+    message: 'Admin dashboard retrieved.',
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Students CRUD + Bulk Delete + Excel/CSV Import & Export
+// ---------------------------------------------------------------------------
+adminRouter.get('/students', async (c) => {
+  const search = c.req.query('search')?.trim().toLowerCase() || '';
+  const category = c.req.query('food_category')?.trim().toUpperCase() || '';
+  const where: string[] = [];
+  const params: unknown[] = [];
+
+  if (search) {
+    const like = `%${search}%`;
+    where.push('(LOWER(student_id) LIKE ? OR LOWER(name) LIKE ? OR LOWER(email) LIKE ? OR LOWER(department) LIKE ? OR LOWER(hostel_name) LIKE ?)');
+    params.push(like, like, like, like, like);
+  }
+  if (category === 'VEG' || category === 'NON_VEG') {
+    where.push('food_category = ?');
+    params.push(category);
+  }
+
+  const sql = `SELECT * FROM students ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY student_id ASC`;
+  const rows = await c.env.DB.prepare(sql).bind(...params).all<StudentRow>();
+  const data = rows.results.map((s) => ({
+    id: s.id,
+    student_id: s.student_id,
+    email: s.email,
+    name: s.name,
+    department: s.department,
+    hostel_name: s.hostel_name,
+    food_category: s.food_category,
+    first_login_completed: s.first_login_completed === 1,
+    account_status: s.account_status,
+    is_active: s.is_active === 1,
+    created_at: s.created_at,
+  }));
+  return c.json({ success: true, data, message: 'Students retrieved.' });
+});
+
+adminRouter.post('/students', async (c) => {
+  const admin = c.get('user');
+  const body = await c.req.json<{
+    student_id?: string;
+    name?: string;
+    email?: string | null;
+    department?: string;
+    hostel_name?: string;
+    food_category?: string;
+    password?: string | null;
+  }>();
+
+  const sid = body.student_id?.trim().toUpperCase() || '';
+  const name = body.name?.trim() || '';
+  const dept = body.department?.trim() || '';
+  const hostel = body.hostel_name?.trim() || '';
+  const category = (body.food_category || 'VEG').toUpperCase();
+  if (!ID_CODE_RE.test(sid) || name.length < 2 || dept.length < 2 || hostel.length < 2) {
+    throw new ApiError(422, 'VALIDATION_ERROR', 'Valid student_id, name, department, and hostel_name are required.');
+  }
+  if (category !== 'VEG' && category !== 'NON_VEG') {
+    throw new ApiError(422, 'VALIDATION_ERROR', 'food_category must be VEG or NON_VEG.');
+  }
+  const cleanEmail = (body.email?.trim() || defaultStudentEmail(sid)).toLowerCase();
+  if (!EMAIL_RE.test(cleanEmail)) {
+    throw new ApiError(422, 'VALIDATION_ERROR', 'Valid email address is required.');
+  }
+
+  const dupUser = await c.env.DB.prepare('SELECT id FROM users WHERE LOWER(username) = ? OR LOWER(email) = ?')
+    .bind(sid.toLowerCase(), cleanEmail)
+    .first<{ id: number }>();
+  const dupStudent = await c.env.DB.prepare('SELECT id FROM students WHERE UPPER(student_id) = ? OR LOWER(email) = ?')
+    .bind(sid, cleanEmail)
+    .first<{ id: number }>();
+  if (dupUser || dupStudent) {
+    throw new ApiError(409, 'DUPLICATE_STUDENT', 'Student ID or email already exists.');
+  }
+
+  const rawPw = body.password?.trim() || defaultStudentPassword(sid);
+  const pwHash = await hashPassword(rawPw);
+  const nowIso = nowUtcIso();
+
+  const uRes = await c.env.DB.prepare(
+    `INSERT INTO users (username, email, password_hash, role, account_status, first_login_completed, is_active, created_at, updated_at)
+     VALUES (?, ?, ?, 'STUDENT', 'ACTIVE', 0, 1, ?, ?)`
+  )
+    .bind(sid, cleanEmail, pwHash, nowIso, nowIso)
+    .run();
+  const userId = Number(uRes.meta.last_row_id);
+
+  const sRes = await c.env.DB.prepare(
+    `INSERT INTO students
+     (user_id, student_id, email, password_hash, name, department, hostel_name, food_category, first_login_completed, account_status, is_active, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 'ACTIVE', 1, ?, ?)`
+  )
+    .bind(userId, sid, cleanEmail, pwHash, name, dept, hostel, category, nowIso, nowIso)
+    .run();
+
+  await c.env.DB.prepare(
+    `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, metadata_json, created_at)
+     VALUES (?, 'STUDENT_CREATED', 'Student', ?, ?, ?)`
+  )
+    .bind(admin.id, String(sRes.meta.last_row_id), JSON.stringify({ student_id: sid, email: cleanEmail }), nowIso)
+    .run();
+
+  return c.json(
+    {
+      success: true,
+      data: {
+        id: Number(sRes.meta.last_row_id),
+        student_id: sid,
+        email: cleanEmail,
+        name,
+        department: dept,
+        hostel_name: hostel,
+        food_category: category,
+        is_active: true,
+      },
+      message: `Student ${sid} created successfully.`,
+    },
+    201
+  );
+});
+
+adminRouter.put('/students/:studentDbId', async (c) => {
+  const id = Number(c.req.param('studentDbId'));
+  const st = await c.env.DB.prepare('SELECT * FROM students WHERE id = ?').bind(id).first<StudentRow>();
+  if (!st) throw new ApiError(404, 'NOT_FOUND', 'Student not found.');
+
+  const body = await c.req.json<{
+    name?: string;
+    email?: string;
+    department?: string;
+    hostel_name?: string;
+    food_category?: string;
+    is_active?: boolean;
+  }>();
+
+  const name = body.name?.trim() || st.name;
+  const email = (body.email?.trim() || st.email).toLowerCase();
+  const dept = body.department?.trim() || st.department;
+  const hostel = body.hostel_name?.trim() || st.hostel_name;
+  const category = (body.food_category || st.food_category).toUpperCase();
+  const isActive = body.is_active !== undefined ? (body.is_active ? 1 : 0) : st.is_active;
+  const accStatus = isActive === 1 ? 'ACTIVE' : 'INACTIVE';
+  const nowIso = nowUtcIso();
+
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      `UPDATE students SET name = ?, email = ?, department = ?, hostel_name = ?, food_category = ?, is_active = ?, account_status = ?, updated_at = ? WHERE id = ?`
+    ).bind(name, email, dept, hostel, category, isActive, accStatus, nowIso, id),
+    c.env.DB.prepare(
+      `UPDATE users SET email = ?, is_active = ?, account_status = ?, updated_at = ? WHERE id = ?`
+    ).bind(email, isActive, accStatus, nowIso, st.user_id),
+  ]);
+
+  return c.json({
+    success: true,
+    data: {
+      id,
+      student_id: st.student_id,
+      email,
+      name,
+      department: dept,
+      hostel_name: hostel,
+      food_category: category,
+      is_active: isActive === 1,
+    },
+    message: `Student ${st.student_id} updated.`,
+  });
+});
+
+adminRouter.patch('/students/:studentDbId/status', async (c) => {
+  const id = Number(c.req.param('studentDbId'));
+  const st = await c.env.DB.prepare('SELECT * FROM students WHERE id = ?').bind(id).first<StudentRow>();
+  if (!st) throw new ApiError(404, 'NOT_FOUND', 'Student not found.');
+  const body = await c.req.json<{ is_active: boolean }>();
+  const active = body.is_active ? 1 : 0;
+  const statusStr = active === 1 ? 'ACTIVE' : 'INACTIVE';
+  const nowIso = nowUtcIso();
+  await c.env.DB.batch([
+    c.env.DB.prepare('UPDATE students SET is_active = ?, account_status = ?, updated_at = ? WHERE id = ?').bind(
+      active,
+      statusStr,
+      nowIso,
+      id
+    ),
+    c.env.DB.prepare('UPDATE users SET is_active = ?, account_status = ?, updated_at = ? WHERE id = ?').bind(
+      active,
+      statusStr,
+      nowIso,
+      st.user_id
+    ),
+  ]);
+  return c.json({
+    success: true,
+    data: { id, student_id: st.student_id, is_active: active === 1 },
+    message: `Student ${st.student_id} ${active === 1 ? 'activated' : 'deactivated'}.`,
+  });
+});
+
+async function permanentlyDeleteStudent(db: D1Database, st: StudentRow): Promise<void> {
+  await db.batch([
+    db.prepare('DELETE FROM meal_collections WHERE student_id = ?').bind(st.id),
+    db.prepare('DELETE FROM meal_transactions WHERE student_id = ?').bind(st.id),
+    db.prepare('DELETE FROM meal_tokens WHERE student_id = ?').bind(st.id),
+    db.prepare('DELETE FROM otp_verifications WHERE student_id = ? OR user_id = ?').bind(st.id, st.user_id),
+    db.prepare('DELETE FROM revoked_refresh_tokens WHERE user_id = ?').bind(st.user_id),
+    db.prepare('UPDATE rejected_scan_attempts SET student_id = NULL WHERE student_id = ?').bind(st.id),
+    db.prepare('DELETE FROM students WHERE id = ?').bind(st.id),
+    db.prepare('DELETE FROM users WHERE id = ?').bind(st.user_id),
+  ]);
+}
+
+adminRouter.delete('/students', async (c) => {
+  const body = await c.req.json<{ student_ids?: number[] }>();
+  const ids = Array.isArray(body.student_ids) ? body.student_ids.map(Number).filter((n) => n > 0) : [];
+  if (!ids.length) throw new ApiError(422, 'VALIDATION_ERROR', 'student_ids list is required.');
+
+  const placeholders = ids.map(() => '?').join(',');
+  const rows = await c.env.DB.prepare(`SELECT * FROM students WHERE id IN (${placeholders})`)
+    .bind(...ids)
+    .all<StudentRow>();
+  for (const st of rows.results) {
+    await permanentlyDeleteStudent(c.env.DB, st);
+  }
+  return c.json({
+    success: true,
+    data: { deleted_count: rows.results.length, deleted_student_ids: rows.results.map((s) => s.student_id) },
+    message: `Deleted ${rows.results.length} student(s).`,
+  });
+});
+
+adminRouter.delete('/students/:studentDbId', async (c) => {
+  const id = Number(c.req.param('studentDbId'));
+  const st = await c.env.DB.prepare('SELECT * FROM students WHERE id = ?').bind(id).first<StudentRow>();
+  if (!st) throw new ApiError(404, 'NOT_FOUND', 'Student not found.');
+  await permanentlyDeleteStudent(c.env.DB, st);
+  return c.json({
+    success: true,
+    data: { id, student_id: st.student_id },
+    message: `Student ${st.student_id} deleted permanently.`,
+  });
+});
+
+// Student Excel Template / Export / Import / Bulk Delete
+const STUDENT_ALIASES: Record<string, string> = {
+  'student id': 'student_id',
+  student_id: 'student_id',
+  studentid: 'student_id',
+  'roll no': 'student_id',
+  name: 'name',
+  'student name': 'name',
+  department: 'department',
+  dept: 'department',
+  hostel: 'hostel_name',
+  'hostel name': 'hostel_name',
+  hostel_name: 'hostel_name',
+  'food category': 'food_category',
+  food_category: 'food_category',
+  category: 'food_category',
+};
+
+adminRouter.get('/students/bulk-import/template', () => {
+  const buf = toXlsxBytes(
+    'Students',
+    ['Student ID', 'Name', 'Department', 'Hostel', 'Food Category'],
+    [
+      ['717825F201', 'Arjun Kumar', 'Computer Science', 'Emerald Hostel', 'VEG'],
+      ['717825F202', 'Priya Sharma', 'Electronics', 'Pearl Hostel', 'NON_VEG'],
+    ]
+  );
+  return xlsxResponse(buf, 'fastavel_students_template.xlsx');
+});
+
+adminRouter.get('/students/export-excel', async (c) => {
+  const rows = await c.env.DB.prepare('SELECT * FROM students ORDER BY student_id ASC').all<StudentRow>();
+  const buf = toXlsxBytes(
+    'Students Export',
+    ['Student ID', 'Name', 'Email', 'Department', 'Hostel', 'Food Category', 'Status', 'Created At'],
+    rows.results.map((s) => [
+      s.student_id,
+      s.name,
+      s.email,
+      s.department,
+      s.hostel_name,
+      s.food_category,
+      s.is_active === 1 ? 'Active' : 'Inactive',
+      s.created_at,
+    ])
+  );
+  return xlsxResponse(buf, 'fastavel_students_export.xlsx');
+});
+
+async function validateStudentImport(db: D1Database, req: Request) {
+  const { filename, rows } = await readUploadRows(req, STUDENT_ALIASES, [
+    'student_id',
+    'name',
+    'department',
+    'hostel_name',
+    'food_category',
+  ]);
+  const existingUsers = await db.prepare('SELECT LOWER(username) AS u, LOWER(email) AS e FROM users').all<{ u: string; e: string }>();
+  const existingStudents = await db.prepare('SELECT UPPER(student_id) AS sid FROM students').all<{ sid: string }>();
+  const dbUsernames = new Set(existingUsers.results.map((r) => r.u));
+  const dbEmails = new Set(existingUsers.results.map((r) => r.e));
+  const dbSids = new Set(existingStudents.results.map((r) => r.sid));
+  const seenSids = new Set<string>();
+  const seenEmails = new Set<string>();
+
+  const validated = [];
+  let validCount = 0;
+  let invalidCount = 0;
+  let duplicateCount = 0;
+
+  for (const { rowNum, data } of rows) {
+    const sid = (data.student_id || '').trim().toUpperCase();
+    const name = (data.name || '').trim();
+    const dept = (data.department || '').trim();
+    const hostel = (data.hostel_name || '').trim();
+    const catNorm = (data.food_category || '').trim().toUpperCase().replace(/[-\s]+/g, '_');
+    const foodCategory = catNorm === 'VEG' || catNorm === 'NON_VEG' ? catNorm : '';
+    const email = sid ? defaultStudentEmail(sid) : '';
+
+    const errs: string[] = [];
+    if (!ID_CODE_RE.test(sid)) errs.push('Invalid Student ID');
+    if (name.length < 2) errs.push('Name required');
+    if (dept.length < 2) errs.push('Department required');
+    if (hostel.length < 2) errs.push('Hostel required');
+    if (!foodCategory) errs.push('Food Category must be VEG or NON_VEG');
+
+    if (errs.length) {
+      invalidCount++;
+      validated.push({
+        row_number: rowNum,
+        student_id: sid,
+        name,
+        email,
+        department: dept,
+        hostel_name: hostel,
+        food_category: foodCategory || data.food_category || '',
+        status: 'invalid',
+        reason: errs.join('; '),
+      });
+      continue;
+    }
+
+    let dupReason: string | null = null;
+    if (dbSids.has(sid) || dbUsernames.has(sid.toLowerCase())) dupReason = `Duplicate Student ID '${sid}' already exists`;
+    else if (dbEmails.has(email)) dupReason = `Duplicate email '${email}' already exists`;
+    else if (seenSids.has(sid)) dupReason = `Duplicate Student ID '${sid}' in file`;
+    else if (seenEmails.has(email)) dupReason = `Duplicate email '${email}' in file`;
+
+    if (dupReason) {
+      duplicateCount++;
+      validated.push({
+        row_number: rowNum,
+        student_id: sid,
+        name,
+        email,
+        department: dept,
+        hostel_name: hostel,
+        food_category: foodCategory,
+        status: 'duplicate',
+        reason: dupReason,
+      });
+      continue;
+    }
+
+    seenSids.add(sid);
+    seenEmails.add(email);
+    validCount++;
+    validated.push({
+      row_number: rowNum,
+      student_id: sid,
+      name,
+      email,
+      department: dept,
+      hostel_name: hostel,
+      food_category: foodCategory,
+      status: 'valid',
+      reason: null,
+    });
+  }
+
+  return {
+    filename,
+    total_rows: validated.length,
+    valid_count: validCount,
+    invalid_count: invalidCount,
+    duplicate_count: duplicateCount,
+    skipped_count: invalidCount + duplicateCount,
+    validated,
+  };
+}
+
+adminRouter.post('/students/bulk-import/preview', async (c) => {
+  const res = await validateStudentImport(c.env.DB, c.req.raw);
+  return c.json({
+    success: true,
+    data: {
+      ...res,
+      preview_truncated: false,
+      preview_limit: 500,
+      preview_rows: res.validated.slice(0, 500),
+      rejected_rows: res.validated.filter((r) => r.status !== 'valid').slice(0, 500),
+    },
+    message: 'Student import preview completed.',
+  });
+});
+
+adminRouter.post('/students/bulk-import/commit', async (c) => {
+  const res = await validateStudentImport(c.env.DB, c.req.raw);
+  const validRows = res.validated.filter((r) => r.status === 'valid');
+  const nowIso = nowUtcIso();
+
+  for (const r of validRows) {
+    const pwHash = await hashPassword(defaultStudentPassword(r.student_id));
+    const uRes = await c.env.DB.prepare(
+      `INSERT INTO users (username, email, password_hash, role, account_status, first_login_completed, is_active, created_at, updated_at)
+       VALUES (?, ?, ?, 'STUDENT', 'ACTIVE', 0, 1, ?, ?)`
+    )
+      .bind(r.student_id, r.email, pwHash, nowIso, nowIso)
+      .run();
+    await c.env.DB.prepare(
+      `INSERT INTO students (user_id, student_id, email, password_hash, name, department, hostel_name, food_category, first_login_completed, account_status, is_active, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 'ACTIVE', 1, ?, ?)`
+    )
+      .bind(Number(uRes.meta.last_row_id), r.student_id, r.email, pwHash, r.name, r.department, r.hostel_name, r.food_category, nowIso, nowIso)
+      .run();
+  }
+
+  return c.json({
+    success: true,
+    data: {
+      filename: res.filename,
+      total_rows: res.total_rows,
+      imported_count: validRows.length,
+      valid_count: validRows.length,
+      invalid_count: res.invalid_count,
+      duplicate_count: res.duplicate_count,
+      skipped_count: res.skipped_count,
+      default_password: 'Last 6 characters of Student ID',
+      skipped_rows: res.validated.filter((r) => r.status !== 'valid'),
+    },
+    message: `Imported ${validRows.length} student(s).`,
+  });
+});
+
+adminRouter.get('/students/bulk-delete/template', () => {
+  const buf = toXlsxBytes('DeleteStudents', ['Student ID'], [['717825F201']]);
+  return xlsxResponse(buf, 'fastavel_students_delete_template.xlsx');
+});
+
+adminRouter.post('/students/bulk-delete/preview', async (c) => {
+  const { filename, rows } = await readUploadRows(c.env.DB ? c.req.raw : c.req.raw, { 'student id': 'student_id', student_id: 'student_id' }, ['student_id']);
+  const allSt = await c.env.DB.prepare('SELECT id, UPPER(student_id) AS sid, name, email, department FROM students').all<{
+    id: number;
+    sid: string;
+    name: string;
+    email: string;
+    department: string;
+  }>();
+  const bySid = new Map(allSt.results.map((s) => [s.sid, s]));
+  const previewRows = rows.map(({ rowNum, data }) => {
+    const sid = (data.student_id || '').trim().toUpperCase();
+    const match = bySid.get(sid);
+    return {
+      row_number: rowNum,
+      student_id: sid,
+      name: match?.name || '',
+      email: match?.email || '',
+      department: match?.department || '',
+      action: match ? 'delete' : 'not_found',
+      status: match ? 'valid' : 'invalid',
+      reason: match ? null : `Student ID '${sid}' not found`,
+    };
+  });
+  const validCount = previewRows.filter((r) => r.status === 'valid').length;
+  return c.json({
+    success: true,
+    data: {
+      filename,
+      total_rows: previewRows.length,
+      valid_count: validCount,
+      invalid_count: previewRows.length - validCount,
+      skipped_count: previewRows.length - validCount,
+      preview_rows: previewRows,
+      rejected_rows: previewRows.filter((r) => r.status !== 'valid'),
+    },
+    message: 'Student bulk delete preview completed.',
+  });
+});
+
+adminRouter.post('/students/bulk-delete/commit', async (c) => {
+  const { filename, rows } = await readUploadRows(c.req.raw, { 'student id': 'student_id', student_id: 'student_id' }, ['student_id']);
+  const allSt = await c.env.DB.prepare('SELECT * FROM students').all<StudentRow>();
+  const bySid = new Map(allSt.results.map((s) => [s.student_id.toUpperCase(), s]));
+  let deleted = 0;
+  const skipped: Array<Record<string, unknown>> = [];
+  for (const { rowNum, data } of rows) {
+    const sid = (data.student_id || '').trim().toUpperCase();
+    const st = bySid.get(sid);
+    if (!st) {
+      skipped.push({ row_number: rowNum, student_id: sid, status: 'invalid', reason: 'Not found' });
+      continue;
+    }
+    await permanentlyDeleteStudent(c.env.DB, st);
+    deleted++;
+  }
+  return c.json({
+    success: true,
+    data: { filename, total_rows: rows.length, deleted_count: deleted, skipped_count: skipped.length, skipped_rows: skipped },
+    message: `Deleted ${deleted} student(s).`,
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Food Servers CRUD + Excel/CSV Import & Export
+// ---------------------------------------------------------------------------
+adminRouter.get('/servers', async (c) => {
+  const rows = await c.env.DB.prepare('SELECT * FROM food_servers ORDER BY server_code ASC').all<FoodServerRow>();
+  return c.json({
+    success: true,
+    data: rows.results.map((s) => ({
+      id: s.id,
+      server_code: s.server_code,
+      email: s.email,
+      name: s.name,
+      counter_name: s.counter_name,
+      is_active: s.is_active === 1,
+      created_at: s.created_at,
+    })),
+    message: 'Food servers retrieved.',
+  });
+});
+
+adminRouter.post('/servers', async (c) => {
+  const body = await c.req.json<{
+    server_code?: string;
+    email?: string;
+    name?: string;
+    counter_name?: string;
+    password?: string;
+  }>();
+  const code = body.server_code?.trim().toLowerCase() || '';
+  const name = body.name?.trim() || '';
+  const counter = body.counter_name?.trim() || 'Main Counter';
+  const email = (body.email?.trim() || `${code}@server.fastavel.edu`).toLowerCase();
+  const pw = body.password || '';
+  if (!ID_CODE_RE.test(code) || name.length < 2 || !EMAIL_RE.test(email) || pw.length < 6) {
+    throw new ApiError(422, 'VALIDATION_ERROR', 'Valid server_code, name, email, and password (>=6 chars) are required.');
+  }
+
+  const dup = await c.env.DB.prepare(
+    'SELECT id FROM users WHERE LOWER(username) = ? OR LOWER(email) = ?'
+  )
+    .bind(code, email)
+    .first<{ id: number }>();
+  if (dup) throw new ApiError(409, 'DUPLICATE_SERVER', 'Server code or email already exists.');
+
+  const pwHash = await hashPassword(pw);
+  const nowIso = nowUtcIso();
+  const uRes = await c.env.DB.prepare(
+    `INSERT INTO users (username, email, password_hash, role, account_status, first_login_completed, is_active, created_at, updated_at)
+     VALUES (?, ?, ?, 'FOOD_SERVER', 'ACTIVE', 0, 1, ?, ?)`
+  )
+    .bind(code, email, pwHash, nowIso, nowIso)
+    .run();
+  const sRes = await c.env.DB.prepare(
+    `INSERT INTO food_servers (user_id, server_code, email, name, counter_name, is_active, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, 1, ?, ?)`
+  )
+    .bind(Number(uRes.meta.last_row_id), code, email, name, counter, nowIso, nowIso)
+    .run();
+
+  return c.json(
+    {
+      success: true,
+      data: { id: Number(sRes.meta.last_row_id), server_code: code, email, name, counter_name: counter, is_active: true },
+      message: `Food server ${code} created successfully.`,
+    },
+    201
+  );
+});
+
+adminRouter.put('/servers/:serverId', async (c) => {
+  const id = Number(c.req.param('serverId'));
+  const srv = await c.env.DB.prepare('SELECT * FROM food_servers WHERE id = ?').bind(id).first<FoodServerRow>();
+  if (!srv) throw new ApiError(404, 'NOT_FOUND', 'Food server not found.');
+  const body = await c.req.json<{ name?: string; email?: string; counter_name?: string; is_active?: boolean }>();
+  const name = body.name?.trim() || srv.name;
+  const email = (body.email?.trim() || srv.email).toLowerCase();
+  const counter = body.counter_name?.trim() || srv.counter_name;
+  const active = body.is_active !== undefined ? (body.is_active ? 1 : 0) : srv.is_active;
+  const nowIso = nowUtcIso();
+
+  await c.env.DB.batch([
+    c.env.DB.prepare('UPDATE food_servers SET name = ?, email = ?, counter_name = ?, is_active = ?, updated_at = ? WHERE id = ?').bind(
+      name,
+      email,
+      counter,
+      active,
+      nowIso,
+      id
+    ),
+    c.env.DB.prepare('UPDATE users SET email = ?, is_active = ?, updated_at = ? WHERE id = ?').bind(
+      email,
+      active,
+      nowIso,
+      srv.user_id
+    ),
+  ]);
+
+  return c.json({
+    success: true,
+    data: { id, server_code: srv.server_code, email, name, counter_name: counter, is_active: active === 1 },
+    message: `Food server ${srv.server_code} updated.`,
+  });
+});
+
+adminRouter.patch('/servers/:serverId/status', async (c) => {
+  const id = Number(c.req.param('serverId'));
+  const srv = await c.env.DB.prepare('SELECT * FROM food_servers WHERE id = ?').bind(id).first<FoodServerRow>();
+  if (!srv) throw new ApiError(404, 'NOT_FOUND', 'Food server not found.');
+  const body = await c.req.json<{ is_active: boolean }>();
+  const active = body.is_active ? 1 : 0;
+  const nowIso = nowUtcIso();
+  await c.env.DB.batch([
+    c.env.DB.prepare('UPDATE food_servers SET is_active = ?, updated_at = ? WHERE id = ?').bind(active, nowIso, id),
+    c.env.DB.prepare('UPDATE users SET is_active = ?, updated_at = ? WHERE id = ?').bind(active, nowIso, srv.user_id),
+  ]);
+  return c.json({
+    success: true,
+    data: { id, server_code: srv.server_code, is_active: active === 1 },
+    message: `Food server ${srv.server_code} ${active === 1 ? 'activated' : 'deactivated'}.`,
+  });
+});
+
+async function permanentlyDeleteServer(db: D1Database, srv: FoodServerRow): Promise<void> {
+  await db.batch([
+    db.prepare('UPDATE meal_collections SET server_id = NULL WHERE server_id = ?').bind(srv.id),
+    db.prepare('UPDATE meal_transactions SET server_id = NULL WHERE server_id = ?').bind(srv.id),
+    db.prepare('UPDATE meal_tokens SET used_by_server_id = NULL WHERE used_by_server_id = ?').bind(srv.id),
+    db.prepare('UPDATE rejected_scan_attempts SET server_id = NULL WHERE server_id = ?').bind(srv.id),
+    db.prepare('DELETE FROM otp_verifications WHERE user_id = ?').bind(srv.user_id),
+    db.prepare('DELETE FROM revoked_refresh_tokens WHERE user_id = ?').bind(srv.user_id),
+    db.prepare('DELETE FROM food_servers WHERE id = ?').bind(srv.id),
+    db.prepare('DELETE FROM users WHERE id = ?').bind(srv.user_id),
+  ]);
+}
+
+adminRouter.delete('/servers/:serverId', async (c) => {
+  const id = Number(c.req.param('serverId'));
+  const srv = await c.env.DB.prepare('SELECT * FROM food_servers WHERE id = ?').bind(id).first<FoodServerRow>();
+  if (!srv) throw new ApiError(404, 'NOT_FOUND', 'Food server not found.');
+  await permanentlyDeleteServer(c.env.DB, srv);
+  return c.json({
+    success: true,
+    data: { id, server_code: srv.server_code },
+    message: `Food server ${srv.server_code} deleted permanently.`,
+  });
+});
+
+adminRouter.get('/servers/export-excel', async (c) => {
+  const rows = await c.env.DB.prepare('SELECT * FROM food_servers ORDER BY server_code ASC').all<FoodServerRow>();
+  const buf = toXlsxBytes(
+    'Servers Export',
+    ['Server ID', 'Name', 'Email', 'Counter', 'Status', 'Created At'],
+    rows.results.map((s) => [s.server_code, s.name, s.email, s.counter_name, s.is_active === 1 ? 'Active' : 'Inactive', s.created_at])
+  );
+  return xlsxResponse(buf, 'fastavel_servers_export.xlsx');
+});
+
+adminRouter.get('/servers/bulk-import/template', () => {
+  const buf = toXlsxBytes(
+    'Servers',
+    ['Server ID', 'Name', 'Email', 'Counter'],
+    [
+      ['server03', 'Karthik M', 'karthik.m@gmail.com', 'Counter C'],
+      ['server04', 'Lakshmi N', 'lakshmi.n@gmail.com', 'Counter D'],
+    ]
+  );
+  return xlsxResponse(buf, 'fastavel_servers_template.xlsx');
+});
+
+const SERVER_ALIASES: Record<string, string> = {
+  'server id': 'server_code',
+  server_id: 'server_code',
+  serverid: 'server_code',
+  'server code': 'server_code',
+  server_code: 'server_code',
+  username: 'server_code',
+  name: 'name',
+  'server name': 'name',
+  email: 'email',
+  'email address': 'email',
+  counter: 'counter_name',
+  'counter name': 'counter_name',
+  counter_name: 'counter_name',
+};
+
+async function validateServerImport(db: D1Database, req: Request) {
+  const { filename, rows } = await readUploadRows(req, SERVER_ALIASES, ['server_code', 'name', 'email']);
+  const existingUsers = await db.prepare('SELECT LOWER(username) AS u, LOWER(email) AS e FROM users').all<{ u: string; e: string }>();
+  const dbUsernames = new Set(existingUsers.results.map((r) => r.u));
+  const dbEmails = new Set(existingUsers.results.map((r) => r.e));
+  const seenCodes = new Set<string>();
+  const seenEmails = new Set<string>();
+
+  const validated = [];
+  let validCount = 0;
+  let invalidCount = 0;
+  let duplicateCount = 0;
+
+  for (const { rowNum, data } of rows) {
+    const code = (data.server_code || '').trim().toLowerCase();
+    const name = (data.name || '').trim();
+    const email = (data.email || '').trim().toLowerCase();
+    const counter = (data.counter_name || '').trim() || 'Main Counter';
+
+    const errs: string[] = [];
+    if (!ID_CODE_RE.test(code)) errs.push('Invalid Server ID');
+    if (name.length < 2) errs.push('Name is required');
+    if (!EMAIL_RE.test(email)) errs.push('Valid Email address is required');
+
+    if (errs.length) {
+      invalidCount++;
+      validated.push({ row_number: rowNum, server_code: code, name, email, counter_name: counter, status: 'invalid', reason: errs.join('; ') });
+      continue;
+    }
+
+    let dupReason: string | null = null;
+    if (dbUsernames.has(code)) dupReason = `Duplicate Server ID '${code}' already exists`;
+    else if (dbEmails.has(email)) dupReason = `Duplicate email '${email}' already exists`;
+    else if (seenCodes.has(code)) dupReason = `Duplicate Server ID '${code}' in file`;
+    else if (seenEmails.has(email)) dupReason = `Duplicate email '${email}' in file`;
+
+    if (dupReason) {
+      duplicateCount++;
+      validated.push({ row_number: rowNum, server_code: code, name, email, counter_name: counter, status: 'duplicate', reason: dupReason });
+      continue;
+    }
+
+    seenCodes.add(code);
+    seenEmails.add(email);
+    validCount++;
+    validated.push({ row_number: rowNum, server_code: code, name, email, counter_name: counter, status: 'valid', reason: null });
+  }
+
+  return {
+    filename,
+    total_rows: validated.length,
+    valid_count: validCount,
+    invalid_count: invalidCount,
+    duplicate_count: duplicateCount,
+    skipped_count: invalidCount + duplicateCount,
+    validated,
+  };
+}
+
+adminRouter.post('/servers/bulk-import/preview', async (c) => {
+  const res = await validateServerImport(c.env.DB, c.req.raw);
+  return c.json({
+    success: true,
+    data: {
+      ...res,
+      preview_truncated: false,
+      preview_limit: 500,
+      preview_rows: res.validated.slice(0, 500),
+      rejected_rows: res.validated.filter((r) => r.status !== 'valid').slice(0, 500),
+    },
+    message: 'Server import preview completed.',
+  });
+});
+
+adminRouter.post('/servers/bulk-import/commit', async (c) => {
+  const res = await validateServerImport(c.env.DB, c.req.raw);
+  const validRows = res.validated.filter((r) => r.status === 'valid');
+  const pwHash = await hashPassword('Server@1234');
+  const nowIso = nowUtcIso();
+
+  for (const r of validRows) {
+    const uRes = await c.env.DB.prepare(
+      `INSERT INTO users (username, email, password_hash, role, account_status, first_login_completed, is_active, created_at, updated_at)
+       VALUES (?, ?, ?, 'FOOD_SERVER', 'ACTIVE', 0, 1, ?, ?)`
+    )
+      .bind(r.server_code, r.email, pwHash, nowIso, nowIso)
+      .run();
+    await c.env.DB.prepare(
+      `INSERT INTO food_servers (user_id, server_code, email, name, counter_name, is_active, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, 1, ?, ?)`
+    )
+      .bind(Number(uRes.meta.last_row_id), r.server_code, r.email, r.name, r.counter_name, nowIso, nowIso)
+      .run();
+  }
+
+  return c.json({
+    success: true,
+    data: {
+      filename: res.filename,
+      total_rows: res.total_rows,
+      imported_count: validRows.length,
+      valid_count: validRows.length,
+      invalid_count: res.invalid_count,
+      duplicate_count: res.duplicate_count,
+      skipped_count: res.skipped_count,
+      default_password: 'Server@1234',
+      skipped_rows: res.validated.filter((r) => r.status !== 'valid'),
+    },
+    message: `Imported ${validRows.length} food server(s).`,
+  });
+});
+
+adminRouter.get('/servers/bulk-delete/template', () => {
+  const buf = toXlsxBytes('DeleteServers', ['Server ID'], [['server03']]);
+  return xlsxResponse(buf, 'fastavel_servers_delete_template.xlsx');
+});
+
+adminRouter.post('/servers/bulk-delete/preview', async (c) => {
+  const { filename, rows } = await readUploadRows(c.req.raw, SERVER_ALIASES, ['server_code']);
+  const all = await c.env.DB.prepare('SELECT * FROM food_servers').all<FoodServerRow>();
+  const byCode = new Map(all.results.map((s) => [s.server_code.toLowerCase(), s]));
+  const previewRows = rows.map(({ rowNum, data }) => {
+    const code = (data.server_code || '').trim().toLowerCase();
+    const srv = byCode.get(code);
+    return {
+      row_number: rowNum,
+      server_code: code,
+      name: srv?.name || '',
+      email: srv?.email || '',
+      counter_name: srv?.counter_name || '',
+      action: srv ? 'delete' : 'not_found',
+      status: srv ? 'valid' : 'invalid',
+      reason: srv ? null : `Server ID '${code}' not found`,
+    };
+  });
+  const validCount = previewRows.filter((r) => r.status === 'valid').length;
+  return c.json({
+    success: true,
+    data: {
+      filename,
+      total_rows: previewRows.length,
+      valid_count: validCount,
+      invalid_count: previewRows.length - validCount,
+      skipped_count: previewRows.length - validCount,
+      preview_rows: previewRows,
+      rejected_rows: previewRows.filter((r) => r.status !== 'valid'),
+    },
+    message: 'Server bulk delete preview completed.',
+  });
+});
+
+adminRouter.post('/servers/bulk-delete/commit', async (c) => {
+  const { filename, rows } = await readUploadRows(c.req.raw, SERVER_ALIASES, ['server_code']);
+  const all = await c.env.DB.prepare('SELECT * FROM food_servers').all<FoodServerRow>();
+  const byCode = new Map(all.results.map((s) => [s.server_code.toLowerCase(), s]));
+  let deleted = 0;
+  const skipped: Array<Record<string, unknown>> = [];
+  for (const { rowNum, data } of rows) {
+    const code = (data.server_code || '').trim().toLowerCase();
+    const srv = byCode.get(code);
+    if (!srv) {
+      skipped.push({ row_number: rowNum, server_code: code, status: 'invalid', reason: 'Not found' });
+      continue;
+    }
+    await permanentlyDeleteServer(c.env.DB, srv);
+    deleted++;
+  }
+  return c.json({
+    success: true,
+    data: { filename, total_rows: rows.length, deleted_count: deleted, skipped_count: skipped.length, skipped_rows: skipped },
+    message: `Deleted ${deleted} food server(s).`,
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Meal Configs & Weekly Timetable
+// ---------------------------------------------------------------------------
+adminRouter.get('/meal-configs', async (c) => {
+  const { dateStr, timeStr } = getKolkataDateAndTime();
+  await ensureDefaultConfigs(c.env.DB);
+  const sessions = await ensureSessionsForDate(c.env.DB, dateStr);
+  const sessionByType = new Map(sessions.map((s) => [s.meal_type, s]));
+  const configs = await c.env.DB.prepare('SELECT * FROM meal_session_configs').all<{
+    meal_type: string;
+    display_name: string;
+    start_time: string;
+    end_time: string;
+    is_enabled: number;
+    veg_menu: string;
+    non_veg_menu: string;
+  }>();
+
+  const sorted = configs.results.sort(
+    (a, b) =>
+      MEAL_ORDER.indexOf(a.meal_type as (typeof MEAL_ORDER)[number]) -
+      MEAL_ORDER.indexOf(b.meal_type as (typeof MEAL_ORDER)[number])
+  );
+
+  const data = sorted.map((cfg) => {
+    const s = sessionByType.get(cfg.meal_type);
+    const startT = s?.start_time || cfg.start_time;
+    const endT = s?.end_time || cfg.end_time;
+    const enabled = (s ? s.is_enabled : cfg.is_enabled) === 1;
+    return {
+      meal_type: cfg.meal_type,
+      display_name: cfg.display_name,
+      start_time: formatTime24h(startT),
+      end_time: formatTime24h(endT),
+      timing_display: `${formatTime12h(startT)} – ${formatTime12h(endT)}`,
+      is_enabled: enabled,
+      is_live_now: enabled && timeStr >= startT && timeStr <= endT,
+      veg_menu: s ? s.veg_menu : cfg.veg_menu,
+      non_veg_menu: s ? s.non_veg_menu : cfg.non_veg_menu,
+    };
+  });
+  return c.json({ success: true, data, message: 'Meal session configurations retrieved.' });
+});
+
+adminRouter.put('/meal-configs/:mealType', async (c) => {
+  const mealType = c.req.param('mealType').toUpperCase().trim();
+  if (!MEAL_ORDER.includes(mealType as (typeof MEAL_ORDER)[number])) {
+    throw new ApiError(400, 'INVALID_MEAL_TYPE', 'Invalid meal type.');
+  }
+  const body = await c.req.json<{
+    start_time: string;
+    end_time: string;
+    is_enabled: boolean;
+    veg_menu?: string;
+    non_veg_menu?: string;
+  }>();
+  const startT = parseHhmm(body.start_time);
+  const endT = parseHhmm(body.end_time);
+  if (startT >= endT) {
+    throw new ApiError(400, 'INVALID_TIME_RANGE', 'End time must be after start time.');
+  }
+
+  await ensureDefaultConfigs(c.env.DB);
+  const cfg = await c.env.DB.prepare('SELECT display_name FROM meal_session_configs WHERE meal_type = ?')
+    .bind(mealType)
+    .first<{ display_name: string }>();
+  if (!cfg) throw new ApiError(404, 'NOT_FOUND', 'Meal config not found.');
+
+  const enabled = body.is_enabled ? 1 : 0;
+  const vegMenu = (body.veg_menu || '').trim();
+  const nonVegMenu = (body.non_veg_menu || '').trim();
+  const nowIso = nowUtcIso();
+  const { dateStr } = getKolkataDateAndTime();
+
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      'UPDATE meal_session_configs SET start_time = ?, end_time = ?, is_enabled = ?, veg_menu = ?, non_veg_menu = ?, updated_at = ? WHERE meal_type = ?'
+    ).bind(startT, endT, enabled, vegMenu, nonVegMenu, nowIso, mealType),
+    c.env.DB.prepare(
+      'UPDATE meal_sessions SET start_time = ?, end_time = ?, is_enabled = ?, veg_menu = ?, non_veg_menu = ? WHERE session_date = ? AND meal_type = ?'
+    ).bind(startT, endT, enabled, vegMenu, nonVegMenu, dateStr, mealType),
+  ]);
+
+  return c.json({
+    success: true,
+    data: {
+      meal_type: mealType,
+      display_name: cfg.display_name,
+      start_time: formatTime24h(startT),
+      end_time: formatTime24h(endT),
+      timing_display: `${formatTime12h(startT)} – ${formatTime12h(endT)}`,
+      is_enabled: enabled === 1,
+      veg_menu: vegMenu,
+      non_veg_menu: nonVegMenu,
+    },
+    message: `${cfg.display_name} session updated successfully.`,
+  });
+});
+
+adminRouter.get('/weekly-timetable', async (c) => {
+  const data = await getAdminWeeklyTimetable(c.env.DB);
+  return c.json({ success: true, data, message: 'Weekly meal timetable retrieved.' });
+});
+
+adminRouter.put('/weekly-timetable', async (c) => {
+  const admin = c.get('user');
+  const body = await c.req.json<{
+    entries: Array<{ day_of_week: number; meal_type: string; veg_dish: string; non_veg_dish: string }>;
+    publish: boolean;
+  }>();
+  const data = await saveWeeklyTimetable(c.env.DB, body.entries || [], Boolean(body.publish), admin.id);
+  return c.json({
+    success: true,
+    data,
+    message: body.publish ? 'Weekly meal timetable published to students.' : 'Weekly meal timetable draft saved.',
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Collections, Rejected Attempts & Audit Logs
+// ---------------------------------------------------------------------------
+async function queryCollections(db: D1Database, sessionDate?: string, mealType?: string, foodCategory?: string) {
+  const where: string[] = [];
+  const params: unknown[] = [];
+  if (sessionDate) {
+    where.push('ms.session_date = ?');
+    params.push(sessionDate);
+  }
+  if (mealType) {
+    where.push('mc.meal_type = ?');
+    params.push(mealType.toUpperCase());
+  }
+  if (foodCategory) {
+    where.push('mc.food_category = ?');
+    params.push(foodCategory.toUpperCase());
+  }
+  const sql = `
+    SELECT mc.id AS collection_id, mc.meal_type, mc.food_category, mc.collected_at,
+           ms.session_date, st.student_id, st.name AS student_name, st.department, st.hostel_name,
+           fs.name AS server_name
+    FROM meal_collections mc
+    JOIN meal_sessions ms ON ms.id = mc.meal_session_id
+    JOIN students st ON st.id = mc.student_id
+    LEFT JOIN food_servers fs ON fs.id = mc.server_id
+    ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+    ORDER BY mc.collected_at DESC
+    LIMIT 500
+  `;
+  return (
+    await db.prepare(sql).bind(...params).all<{
+      collection_id: number;
+      meal_type: string;
+      food_category: string;
+      collected_at: string;
+      session_date: string;
+      student_id: string;
+      student_name: string;
+      department: string;
+      hostel_name: string;
+      server_name: string | null;
+    }>()
+  ).results;
+}
+
+adminRouter.get('/collections', async (c) => {
+  const rows = await queryCollections(
+    c.env.DB,
+    c.req.query('session_date'),
+    c.req.query('meal_type'),
+    c.req.query('food_category')
+  );
+  return c.json({
+    success: true,
+    data: rows.map((r) => ({ ...r, meal_label: MEAL_LABELS[r.meal_type] || r.meal_type })),
+    message: 'Meal collections retrieved.',
+  });
+});
+
+adminRouter.get('/collections/export', async (c) => {
+  const rows = await queryCollections(
+    c.env.DB,
+    c.req.query('session_date'),
+    c.req.query('meal_type'),
+    c.req.query('food_category')
+  );
+  return toCsvResponse(
+    ['Collection ID', 'Date', 'Meal', 'Student ID', 'Student Name', 'Department', 'Hostel', 'Food Category', 'Served By', 'Collected At'],
+    rows.map((r) => [
+      r.collection_id,
+      r.session_date,
+      MEAL_LABELS[r.meal_type] || r.meal_type,
+      r.student_id,
+      r.student_name,
+      r.department,
+      r.hostel_name,
+      r.food_category,
+      r.server_name || 'Mess Counter',
+      r.collected_at,
+    ]),
+    'fastavel_collections_report.csv'
+  );
+});
+
+async function queryRejectedAttempts(db: D1Database) {
+  return (
+    await db
+      .prepare(
+        `SELECT r.id, r.reason, r.detail, r.meal_type, r.ip_address, r.created_at,
+                st.student_id, st.name AS student_name, fs.name AS server_name
+         FROM rejected_scan_attempts r
+         LEFT JOIN students st ON st.id = r.student_id
+         LEFT JOIN food_servers fs ON fs.id = r.server_id
+         ORDER BY r.created_at DESC
+         LIMIT 200`
+      )
+      .all<{
+        id: number;
+        reason: string;
+        detail: string;
+        meal_type: string | null;
+        ip_address: string | null;
+        created_at: string;
+        student_id: string | null;
+        student_name: string | null;
+        server_name: string | null;
+      }>()
+  ).results;
+}
+
+adminRouter.get('/rejected-attempts', async (c) => {
+  const rows = await queryRejectedAttempts(c.env.DB);
+  return c.json({ success: true, data: rows, message: 'Rejected scan attempts retrieved.' });
+});
+
+adminRouter.get('/rejected-attempts/export', async (c) => {
+  const rows = await queryRejectedAttempts(c.env.DB);
+  return toCsvResponse(
+    ['ID', 'Reason', 'Detail', 'Meal Type', 'Student ID', 'Student Name', 'Server', 'IP', 'Timestamp'],
+    rows.map((r) => [r.id, r.reason, r.detail, r.meal_type, r.student_id, r.student_name, r.server_name, r.ip_address, r.created_at]),
+    'fastavel_rejected_attempts.csv'
+  );
+});
+
+adminRouter.get('/audit-logs', async (c) => {
+  const rows = await c.env.DB.prepare('SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 200').all<{
+    id: number;
+    user_id: number | null;
+    action: string;
+    entity_type: string | null;
+    entity_id: string | null;
+    ip_address: string | null;
+    metadata_json: string | null;
+    created_at: string;
+  }>();
+  return c.json({
+    success: true,
+    data: rows.results.map((r) => ({
+      id: r.id,
+      user_id: r.user_id,
+      action: r.action,
+      entity_type: r.entity_type,
+      entity_id: r.entity_id,
+      ip_address: r.ip_address,
+      metadata: r.metadata_json,
+      created_at: r.created_at,
+    })),
+    message: 'Audit logs retrieved.',
+  });
+});
+
+export default adminRouter;
