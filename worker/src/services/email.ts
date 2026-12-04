@@ -49,7 +49,14 @@ export async function sendOtpEmail(
       }),
     });
     if (!res.ok) {
-      throw new ApiError(502, 'EMAIL_DELIVERY_FAILED', 'Unable to send verification email.');
+      let detail = 'Unable to send verification email.';
+      try {
+        const errBody = (await res.json()) as { message?: string };
+        if (errBody?.message) detail = errBody.message;
+      } catch {
+        // ignore JSON parse errors
+      }
+      throw new ApiError(502, 'EMAIL_DELIVERY_FAILED', detail);
     }
     return;
   }
@@ -69,6 +76,13 @@ export async function sendOtpEmail(
     }),
   });
   if (!res.ok) {
-    throw new ApiError(502, 'EMAIL_DELIVERY_FAILED', 'Unable to send verification email.');
+    let detail = 'Unable to send verification email.';
+    try {
+      const errBody = (await res.json()) as { message?: string };
+      if (errBody?.message) detail = errBody.message;
+    } catch {
+      // ignore JSON parse errors
+    }
+    throw new ApiError(502, 'EMAIL_DELIVERY_FAILED', detail);
   }
 }
