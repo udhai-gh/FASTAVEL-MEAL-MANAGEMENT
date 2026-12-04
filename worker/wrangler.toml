@@ -4,10 +4,10 @@ compatibility_date = "2025-02-14"
 
 # Non-secret configuration (secrets must be set via `wrangler secret put` or `.dev.vars` locally)
 [vars]
-APP_ENV = "development"
+APP_ENV = "production"
 APP_NAME = "Fastavel Meal Management"
 TIMEZONE = "Asia/Kolkata"
-CORS_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
+CORS_ORIGINS = "https://fastavel--meal.pages.dev,https://76935f94.fastavel--meal.pages.dev,https://fastavel-meal.pages.dev"
 
 # Cloudflare D1 binding
 # For remote deployment, run `npx wrangler d1 create fastavel_db` and replace database_id below.
