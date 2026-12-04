@@ -899,8 +899,8 @@ class ServerExcelService:
             headers=SERVER_TEMPLATE_COLUMNS,
             widths=[18, 24, 30, 24],
             rows=[
-                ["server03", "Karthik M", "server03@server.fastavel.edu", "Counter C"],
-                ["server04", "Lakshmi N", "server04@server.fastavel.edu", "Counter D"],
+                ["server03", "Karthik M", "karthik.m@gmail.com", "Counter C"],
+                ["server04", "Lakshmi N", "lakshmi.n@gmail.com", "Counter D"],
             ],
         )
 
@@ -940,11 +940,12 @@ class ServerExcelService:
             file_bytes=file_bytes,
             filename=filename,
             header_aliases=SERVER_HEADER_ALIASES,
-            required_keys={"server_code", "name"},
-            optional_keys={"email", "counter_name"},
+            required_keys={"server_code", "name", "email"},
+            optional_keys={"counter_name"},
             readable_names={
                 "server_code": "Server ID",
                 "name": "Name",
+                "email": "Email",
             },
             expected_columns=SERVER_TEMPLATE_COLUMNS,
         )
@@ -970,7 +971,7 @@ class ServerExcelService:
             name = raw["name"]
             counter = raw.get("counter_name", "") or "Main Counter"
             raw_email = raw.get("email", "").strip().lower()
-            resolved_email = raw_email if raw_email else (f"{code}@server.fastavel.edu" if code else "")
+            resolved_email = raw_email
 
             errors: list[str] = []
             if not code_raw:

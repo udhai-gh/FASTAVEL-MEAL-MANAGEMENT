@@ -1428,16 +1428,18 @@ def test_server_excel_import_export_and_delete(client: TestClient, db_session: S
     assert tpl_res.status_code == 200
     tpl_wb = openpyxl.load_workbook(io.BytesIO(tpl_res.content))
     assert [tpl_wb.active.cell(1, i).value for i in range(1, 5)] == ["Server ID", "Name", "Email", "Counter"]
+    assert tpl_wb.active.cell(2, 3).value == "karthik.m@gmail.com"
 
-    # Import servers: srv_xls_1 (valid), srv_xls_2 (valid), duplicate server01, invalid email, cross-role collision admin
+    # Import servers: srv_xls_1 (valid), srv_xls_2 (valid), duplicate server01, invalid email, blank email, cross-role collision admin
     imp_xlsx = _make_xlsx_bytes(
         ["Server ID", "Name", "Email", "Counter"],
         [
-            ["srv_xls_1", "Excel Server One", "srv_xls_1@kce.ac.in", "North Counter"],
-            ["srv_xls_2", "Excel Server Two", "srv_xls_2@kce.ac.in", "South Counter"],
-            ["server01", "Duplicate Seeded", "dup01@kce.ac.in", "Main Counter"],
+            ["srv_xls_1", "Excel Server One", "srv_xls_1@gmail.com", "North Counter"],
+            ["srv_xls_2", "Excel Server Two", "srv_xls_2@gmail.com", "South Counter"],
+            ["server01", "Duplicate Seeded", "dup01@gmail.com", "Main Counter"],
             ["srv_bad_email", "Bad Email", "not-an-email", "Counter X"],
-            ["23IT101", "Student Collision", "st_col@kce.ac.in", "Counter Y"],
+            ["srv_no_email", "Blank Email", "", "Counter Z"],
+            ["23IT101", "Student Collision", "st_col@gmail.com", "Counter Y"],
         ],
     )
     prev = client.post(
@@ -1449,7 +1451,7 @@ def test_server_excel_import_export_and_delete(client: TestClient, db_session: S
     pdata = prev.json()["data"]
     assert pdata["valid_count"] == 2
     assert pdata["duplicate_count"] == 2  # server01 & 23IT101
-    assert pdata["invalid_count"] == 1    # bad email
+    assert pdata["invalid_count"] == 2    # bad email & blank email
 
     commit = client.post(
         "/api/v1/admin/servers/bulk-import/commit",
