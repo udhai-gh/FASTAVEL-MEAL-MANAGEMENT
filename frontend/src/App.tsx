@@ -15,6 +15,7 @@ import ServerScannerPage from './pages/server/ServerScannerPage';
 import ServerProfilePage from './pages/server/ServerProfilePage';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import AdminMealsPage from './pages/admin/AdminMealsPage';
+import AdminWeeklyMenuPage from './pages/admin/AdminWeeklyMenuPage';
 import AdminStudentsPage from './pages/admin/AdminStudentsPage';
 import AdminServersPage from './pages/admin/AdminServersPage';
 import { AdminCollectionsPage, AdminRejectedAuditPage } from './pages/admin/AdminReportsPage';
@@ -97,6 +98,7 @@ function App() {
                     <Routes>
                       <Route path="dashboard" element={<AdminDashboard />} />
                       <Route path="meals" element={<AdminMealsPage />} />
+                      <Route path="weekly-menu" element={<AdminWeeklyMenuPage />} />
                       <Route path="students" element={<AdminStudentsPage />} />
                       <Route path="servers" element={<AdminServersPage />} />
                       <Route path="collections" element={<AdminCollectionsPage />} />

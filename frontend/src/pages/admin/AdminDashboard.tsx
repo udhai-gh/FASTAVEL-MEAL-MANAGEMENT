@@ -2,7 +2,6 @@ import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { adminService } from '../../services';
-import { AdminMealMenuSection } from '../../components/AdminMealMenuSection';
 import { MealIcon, mealThemes } from '../../components/MealIcon';
 import {
   BarChart,
@@ -75,13 +74,22 @@ const AdminDashboard: React.FC = () => {
             Real-time hostel meal analytics • {data.date} (Asia/Kolkata)
           </p>
         </div>
-        <Link
-          to="/admin/meals"
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] hover:brightness-110 text-slate-950 text-xs font-bold shadow-lg shadow-emerald-950/40 transition-all self-start sm:self-auto"
-        >
-          <CalendarClock className="w-4 h-4" />
-          Configure Meal Timings & Menus
-        </Link>
+        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+          <Link
+            to="/admin/weekly-menu"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] hover:brightness-110 text-slate-950 text-xs font-bold shadow-lg shadow-emerald-950/40 transition-all"
+          >
+            <UtensilsCrossed className="w-4 h-4" />
+            Weekly Mess Menu
+          </Link>
+          <Link
+            to="/admin/meals"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#1B2633] hover:bg-[#233142] border border-[#263442] text-[#F9FAFB] text-xs font-bold transition-all"
+          >
+            <CalendarClock className="w-4 h-4 text-[#34D399]" />
+            Meal Timings
+          </Link>
+        </div>
       </div>
 
       {/* KPI Row */}
@@ -216,9 +224,6 @@ const AdminDashboard: React.FC = () => {
           );
         })}
       </div>
-
-      {/* Separate Meal Menu Management Table */}
-      <AdminMealMenuSection defaultDate={data.date} />
     </div>
   );
 };

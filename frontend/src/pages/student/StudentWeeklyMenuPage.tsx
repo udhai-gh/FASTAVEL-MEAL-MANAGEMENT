@@ -13,6 +13,13 @@ const MEAL_COLUMNS: Array<{ key: MealType; label: string }> = [
   { key: 'DINNER', label: 'Dinner' },
 ];
 
+function splitDishes(raw: string): string[] {
+  return raw
+    .split(/[,\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
 const StudentWeeklyMenuPage: React.FC = () => {
   const { user } = useAuth();
 
@@ -37,11 +44,11 @@ const StudentWeeklyMenuPage: React.FC = () => {
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-xl sm:text-2xl font-extrabold text-[#F9FAFB]">My Weekly Menu</h1>
+              <h1 className="text-xl sm:text-2xl font-extrabold text-[#F9FAFB]">Weekly Mess Menu</h1>
               <FoodCategoryBadge category={activeCategory} size="md" />
             </div>
             <p className="text-xs text-[#9CA3AF] mt-1">
-              Showing {isNonVeg ? 'Non-Veg' : 'Veg'} dishes assigned to your hostel meal plan (Monday – Sunday)
+              Read-only {isNonVeg ? 'Non-Veg' : 'Veg'} weekly timetable (Monday – Sunday)
             </p>
           </div>
         </div>
@@ -71,12 +78,12 @@ const StudentWeeklyMenuPage: React.FC = () => {
               <thead>
                 <tr className="bg-[#111820] border-b border-[#263442]">
                   <th className="text-left px-5 py-4 text-[11px] font-bold text-[#9CA3AF] uppercase tracking-wider w-40">
-                    Day
+                    Days
                   </th>
                   {MEAL_COLUMNS.map((col) => (
                     <th
                       key={col.key}
-                      className="text-left px-5 py-4 text-[11px] font-bold text-[#9CA3AF] uppercase tracking-wider min-w-[180px]"
+                      className="text-left px-5 py-4 text-[11px] font-bold text-[#9CA3AF] uppercase tracking-wider min-w-[200px]"
                     >
                       {col.label}
                     </th>
@@ -88,9 +95,7 @@ const StudentWeeklyMenuPage: React.FC = () => {
                   <tr
                     key={day.day_of_week}
                     className={`transition-colors ${
-                      day.is_today
-                        ? 'bg-emerald-500/10'
-                        : 'hover:bg-[#1B2633]/50'
+                      day.is_today ? 'bg-emerald-500/10' : 'hover:bg-[#1B2633]/50'
                     }`}
                   >
                     <td className="px-5 py-4 align-top">
@@ -108,17 +113,23 @@ const StudentWeeklyMenuPage: React.FC = () => {
                     {MEAL_COLUMNS.map((col) => {
                       const cell = day.meals[col.key];
                       const scheduled = cell?.is_scheduled;
+                      const dishes = scheduled ? splitDishes(cell.dish) : [];
                       return (
                         <td key={col.key} className="px-5 py-4 align-top">
-                          {scheduled ? (
-                            <div className="flex items-start gap-2">
-                              <UtensilsCrossed className="w-3.5 h-3.5 text-[#10B981] flex-shrink-0 mt-0.5" />
-                              <span className="text-xs sm:text-sm font-medium text-[#F9FAFB] leading-relaxed">
-                                {cell.dish}
-                              </span>
-                            </div>
+                          {scheduled && dishes.length > 0 ? (
+                            <ul className="space-y-1">
+                              {dishes.map((d, dIdx) => (
+                                <li
+                                  key={dIdx}
+                                  className="flex items-start gap-2 text-xs sm:text-sm font-medium text-[#F9FAFB] leading-relaxed"
+                                >
+                                  <UtensilsCrossed className="w-3.5 h-3.5 text-[#10B981] flex-shrink-0 mt-0.5" />
+                                  <span>{d}</span>
+                                </li>
+                              ))}
+                            </ul>
                           ) : (
-                            <span className="text-xs italic text-[#9CA3AF]/70">Not scheduled</span>
+                            <span className="text-xs italic text-[#9CA3AF]/60">Not scheduled</span>
                           )}
                         </td>
                       );
