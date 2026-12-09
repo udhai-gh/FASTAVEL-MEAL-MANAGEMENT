@@ -112,7 +112,7 @@ export function resolveCategorySpecialDishes(cell: WeeklyMenuRow | undefined): {
   vegSpecialDish: string;
   nonVegSpecialDish: string;
 } {
-  if (!cell) return { vegSpecialDish: '', nonVegSpecialDish: '' };
+  if (!cell || cell.meal_type === 'SNACKS') return { vegSpecialDish: '', nonVegSpecialDish: '' };
   const vegSp = (cell.veg_special_dish || '').trim();
   const nonVegSp = (cell.non_veg_special_dish || '').trim();
   if (!vegSp && !nonVegSp && cell.special_dish_available === 1 && (cell.special_dish || '').trim()) {
@@ -877,6 +877,7 @@ export async function saveWeeklyTimetable(
   entries: Array<{
     day_of_week: number;
     meal_type: string;
+    meal_date?: string;
     regular_dish?: string;
     veg_dish?: string;
     non_veg_dish?: string;
@@ -893,12 +894,16 @@ export async function saveWeeklyTimetable(
 
   for (const item of entries) {
     const regDish = (item.regular_dish || item.veg_dish || item.non_veg_dish || '').trim();
-    let vegSp = (item.veg_special_dish || '').trim();
-    let nonVegSp = (item.non_veg_special_dish || '').trim();
-    const legacySp = (item.special_dish || '').trim();
-    if (!vegSp && !nonVegSp && item.special_dish_available && legacySp) {
-      vegSp = legacySp;
-      nonVegSp = legacySp;
+    let vegSp = '';
+    let nonVegSp = '';
+    if (item.meal_type !== 'SNACKS') {
+      vegSp = (item.veg_special_dish || '').trim();
+      nonVegSp = (item.non_veg_special_dish || '').trim();
+      const legacySp = (item.special_dish || '').trim();
+      if (!vegSp && !nonVegSp && item.special_dish_available && legacySp) {
+        vegSp = legacySp;
+        nonVegSp = legacySp;
+      }
     }
     const spSummary = vegSp || nonVegSp;
     const spAvail = spSummary ? 1 : 0;
@@ -939,6 +944,41 @@ export async function saveWeeklyTimetable(
     }
   }
 
+  const tokenSummary = {
+    generated_count: 0,
+    veg_generated_count: 0,
+    non_veg_generated_count: 0,
+    revoked_count: 0,
+    preserved_used_count: 0,
+    skipped_count: 0,
+  };
+
+  if (publish) {
+    for (const item of entries) {
+      const mealDate = (item.meal_date || '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(mealDate)) continue;
+      const savedCell = await db
+        .prepare('SELECT * FROM weekly_menu_entries WHERE day_of_week = ? AND meal_type = ?')
+        .bind(item.day_of_week, item.meal_type)
+        .first<WeeklyMenuRow>();
+      const { vegSpecialDish, nonVegSpecialDish } = resolveCategorySpecialDishes(savedCell ?? undefined);
+      const res = await syncSpecialDishTokensForDateMeal(
+        db,
+        mealDate,
+        item.meal_type,
+        vegSpecialDish,
+        nonVegSpecialDish,
+        adminUserId
+      );
+      tokenSummary.generated_count += res.generated_count;
+      tokenSummary.veg_generated_count += res.veg_generated_count;
+      tokenSummary.non_veg_generated_count += res.non_veg_generated_count;
+      tokenSummary.revoked_count += res.revoked_count;
+      tokenSummary.preserved_used_count += res.preserved_used_count;
+      tokenSummary.skipped_count += res.skipped_count;
+    }
+  }
+
   await db
     .prepare(
       `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, metadata_json, created_at)
@@ -947,12 +987,172 @@ export async function saveWeeklyTimetable(
     .bind(
       adminUserId,
       publish ? 'WEEKLY_TIMETABLE_PUBLISHED' : 'WEEKLY_TIMETABLE_SAVED',
-      JSON.stringify({ published: publish, updated_cells: entries.length }),
+      JSON.stringify({ published: publish, updated_cells: entries.length, token_summary: tokenSummary }),
       nowIso
     )
     .run();
 
-  return getAdminWeeklyTimetable(db);
+  const timetable = await getAdminWeeklyTimetable(db);
+  return { ...timetable, token_summary: tokenSummary };
+}
+
+async function syncSpecialDishTokensForDateMeal(
+  db: D1Database,
+  mealDate: string,
+  rawMealType: string,
+  vegSp: string,
+  nonVegSp: string,
+  adminUserId: number
+): Promise<{
+  generated_count: number;
+  veg_generated_count: number;
+  non_veg_generated_count: number;
+  revoked_count: number;
+  preserved_used_count: number;
+  skipped_count: number;
+}> {
+  const mt = rawMealType.toUpperCase().trim();
+  const vegDish = mt === 'SNACKS' ? '' : vegSp.trim();
+  const nonVegDish = mt === 'SNACKS' ? '' : nonVegSp.trim();
+
+  const sessions = await ensureSessionsForDate(db, mealDate);
+  const session = sessions.find((s) => s.meal_type === mt);
+  if (!session) {
+    return {
+      generated_count: 0,
+      veg_generated_count: 0,
+      non_veg_generated_count: 0,
+      revoked_count: 0,
+      preserved_used_count: 0,
+      skipped_count: 0,
+    };
+  }
+
+  const activeStudents = await db
+    .prepare("SELECT id, food_category FROM students WHERE is_active = 1 AND account_status = 'ACTIVE'")
+    .all<{ id: number; food_category: string }>();
+  const studentMap = new Map(activeStudents.results.map((s) => [s.id, s]));
+
+  const existingTokens = await db
+    .prepare(
+      "SELECT id, student_id, special_dish_name, status FROM meal_tokens WHERE meal_session_id = ? AND status IN ('ACTIVE', 'USED')"
+    )
+    .bind(session.id)
+    .all<{ id: number; student_id: number; special_dish_name: string; status: string }>();
+
+  const existingCols = await db
+    .prepare('SELECT student_id FROM meal_collections WHERE meal_session_id = ?')
+    .bind(session.id)
+    .all<{ student_id: number }>();
+
+  const usedStudentIds = new Set(existingCols.results.map((c) => c.student_id));
+  const activeTokensByStudent = new Map<number, Array<{ id: number; special_dish_name: string }>>();
+  let revokedCount = 0;
+  let preservedUsedCount = 0;
+  let skippedCount = 0;
+  let generatedCount = 0;
+  let vegGeneratedCount = 0;
+  let nonVegGeneratedCount = 0;
+
+  for (const tok of existingTokens.results) {
+    if (tok.status === 'USED') {
+      usedStudentIds.add(tok.student_id);
+      preservedUsedCount++;
+    } else if (tok.status === 'ACTIVE') {
+      const list = activeTokensByStudent.get(tok.student_id) || [];
+      list.push({ id: tok.id, special_dish_name: tok.special_dish_name });
+      activeTokensByStudent.set(tok.student_id, list);
+    }
+  }
+
+  for (const [studentId, toks] of activeTokensByStudent.entries()) {
+    const st = studentMap.get(studentId);
+    const targetSpecial = st ? (st.food_category === 'NON_VEG' ? nonVegDish : vegDish) : '';
+    for (const tok of toks) {
+      if (!targetSpecial || tok.special_dish_name !== targetSpecial) {
+        await db.prepare("UPDATE meal_tokens SET status = 'REVOKED' WHERE id = ?").bind(tok.id).run();
+        revokedCount++;
+      }
+    }
+  }
+
+  const expiresAt = combineKolkataUtcIso(mealDate, session.end_time);
+  const nowIso = nowUtcIso();
+
+  for (const st of activeStudents.results) {
+    const targetSpecial = st.food_category === 'NON_VEG' ? nonVegDish : vegDish;
+    if (!targetSpecial) continue;
+
+    await db
+      .prepare(
+        `INSERT OR IGNORE INTO meal_transactions (student_id, meal_id, meal_type, meal_date, collection_status)
+         VALUES (?, ?, ?, ?, 'Not Received')`
+      )
+      .bind(st.id, session.id, mt, mealDate)
+      .run();
+
+    if (usedStudentIds.has(st.id)) {
+      skippedCount++;
+      continue;
+    }
+
+    const alreadyMatching = (activeTokensByStudent.get(st.id) || []).some(
+      (t) => t.special_dish_name === targetSpecial
+    );
+    if (alreadyMatching) {
+      skippedCount++;
+      continue;
+    }
+
+    const rawToken = `FST-${crypto.randomUUID().replace(/-/g, '')}`;
+    const tokenHash = await sha256Hex(rawToken);
+    await db
+      .prepare(
+        `INSERT INTO meal_tokens (student_id, meal_session_id, token_hash, raw_token, special_dish_name, status, expires_at, generated_at)
+         VALUES (?, ?, ?, ?, ?, 'ACTIVE', ?, ?)`
+      )
+      .bind(st.id, session.id, tokenHash, rawToken, targetSpecial, expiresAt, nowIso)
+      .run();
+    generatedCount++;
+    if (st.food_category === 'NON_VEG') {
+      nonVegGeneratedCount++;
+    } else {
+      vegGeneratedCount++;
+    }
+  }
+
+  if (generatedCount > 0 || revokedCount > 0) {
+    await db
+      .prepare(
+        `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, metadata_json, created_at)
+         VALUES (?, 'ADMIN_TOKENS_AUTO_SYNCED', 'MealSession', ?, ?, ?)`
+      )
+      .bind(
+        adminUserId,
+        String(session.id),
+        JSON.stringify({
+          meal_date: mealDate,
+          meal_type: mt,
+          veg_special_dish: vegDish,
+          non_veg_special_dish: nonVegDish,
+          generated_count: generatedCount,
+          revoked_count: revokedCount,
+          preserved_used_count: preservedUsedCount,
+          skipped_count: skippedCount,
+        }),
+        nowIso
+      )
+      .run();
+  }
+
+  return {
+    generated_count: generatedCount,
+    veg_generated_count: vegGeneratedCount,
+    non_veg_generated_count: nonVegGeneratedCount,
+    revoked_count: revokedCount,
+    preserved_used_count: preservedUsedCount,
+    skipped_count: skippedCount,
+  };
 }
 
 export async function getStudentWeeklyMenu(db: D1Database, student: StudentRow): Promise<Record<string, unknown>> {

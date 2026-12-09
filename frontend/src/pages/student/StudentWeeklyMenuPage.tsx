@@ -134,7 +134,7 @@ const StudentWeeklyMenuPage: React.FC = () => {
                             <span className="text-xs italic text-[#9CA3AF]/60">Not scheduled</span>
                           )}
 
-                          {specialDish && (
+                          {col.key !== 'SNACKS' && specialDish && (
                             <div className="mt-2.5 pt-2 border-t border-[#263442]/70">
                               <div className="flex items-center justify-between gap-2">
                                 <span className="text-[10px] font-bold uppercase text-amber-400 flex items-center gap-1">
