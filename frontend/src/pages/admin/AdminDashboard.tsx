@@ -2,7 +2,6 @@ import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { adminService } from '../../services';
-import { AdminGenerateTokensSection } from '../../components/AdminGenerateTokensSection';
 import { AdminMealMenuSection } from '../../components/AdminMealMenuSection';
 import { MealIcon, mealThemes } from '../../components/MealIcon';
 import {
@@ -220,9 +219,6 @@ const AdminDashboard: React.FC = () => {
 
       {/* Separate Meal Menu Management Table */}
       <AdminMealMenuSection defaultDate={data.date} />
-
-      {/* Separate Manual Token Generation */}
-      <AdminGenerateTokensSection defaultDate={data.date} />
     </div>
   );
 };

@@ -1745,30 +1745,30 @@ def test_admin_date_menus_manual_tokens_and_student_isolation(client: TestClient
         "/api/v1/auth/login",
         json={"username": "23IT101", "password": "Student@1234"},
     ).json()["data"]["access_token"]
+    srv_tok = client.post(
+        "/api/v1/auth/login",
+        json={"username": "server01", "password": "Server@1234"},
+    ).json()["data"]["access_token"]
     adm_headers = {"Authorization": f"Bearer {adm_tok}"}
     st_headers = {"Authorization": f"Bearer {st_tok}"}
+    srv_headers = {"Authorization": f"Bearer {srv_tok}"}
 
-    # RBAC: student cannot create menus or generate tokens
+    # RBAC: student cannot create menus
     assert client.post(
         "/api/v1/admin/meal-menus",
-        json={"meal_date": "2026-12-10", "meal_type": "LUNCH", "veg_dish": "Paneer", "non_veg_dish": "Chicken"},
-        headers=st_headers,
-    ).status_code == 403
-    assert client.post(
-        "/api/v1/admin/tokens/generate",
-        json={"meal_date": "2026-12-10", "meal_type": "LUNCH"},
+        json={"meal_date": "2026-12-02", "meal_type": "BREAKFAST", "veg_dish": "Idli", "non_veg_dish": "Idli"},
         headers=st_headers,
     ).status_code == 403
 
-    # Case 1 & 2: Admin adds dishes for today and a future date -> NO tokens generated
+    # 1. Admin saves a menu with multiple dishes -> NO tokens generated
     r1 = client.post(
         "/api/v1/admin/meal-menus",
         json={
-            "meal_date": "2026-12-09",
-            "meal_type": "LUNCH",
-            "veg_dish": "Veg Pulao",
-            "non_veg_dish": "Chicken Biryani",
-            "description": "Special Lunch",
+            "meal_date": "2026-12-02",
+            "meal_type": "BREAKFAST",
+            "veg_dish": "Idli, Sambar, Bread, Chutney",
+            "non_veg_dish": "Idli, Sambar, Bread, Bread Omelette, Chutney",
+            "description": "Morning Breakfast",
         },
         headers=adm_headers,
     )
@@ -1785,44 +1785,33 @@ def test_admin_date_menus_manual_tokens_and_student_isolation(client: TestClient
         headers=adm_headers,
     )
     assert r2.status_code == 201
-
     assert client.get("/api/v1/student/tokens", headers=st_headers).json()["data"] == []
 
-    # Case 3: Admin generates tokens ONLY for 2026-12-09 LUNCH
-    gen1 = client.post(
-        "/api/v1/admin/tokens/generate",
-        json={"meal_date": "2026-12-09", "meal_type": "LUNCH"},
-        headers=adm_headers,
-    )
-    assert gen1.status_code == 200
-    gdata = gen1.json()["data"]
-    assert gdata["generated_count"] == 1
-    assert gdata["skipped_count"] == 0
-
-    # Case 4: Student sees saved menu (ONLY their NON_VEG dish, not veg_dish) and ONLY the 2026-12-09 LUNCH token
+    # 2. Student sees every saved dish even if no tokens exist
     st_menus = client.get("/api/v1/student/meal-menus", headers=st_headers).json()["data"]
     assert st_menus["food_category"] == "NON_VEG"
     assert len(st_menus["menus"]) == 2
-    assert st_menus["menus"][0]["dish"] == "Chicken Biryani"
-    assert "veg_dish" not in st_menus["menus"][0]
-    assert "non_veg_dish" not in st_menus["menus"][0]
+    assert st_menus["menus"][0]["dish"] == "Idli, Sambar, Bread, Bread Omelette, Chutney"
+    assert st_menus["menus"][1]["dish"] == "Chapati & Mutton Curry"
 
-    st_tokens = client.get("/api/v1/student/tokens", headers=st_headers).json()["data"]
-    assert len(st_tokens) == 1
-    assert st_tokens[0]["meal_date"] == "2026-12-09"
-    assert st_tokens[0]["meal_type"] == "LUNCH"
-    assert st_tokens[0]["qr_image"].startswith("data:image/png;base64,")
+    # 3 & 4. Generating a token via existing workflow & scanning does NOT hide any menu dishes
+    dt_8am = _ist_dt(8, 0)
+    with patch("app.services.meal_service.now_kolkata", return_value=dt_8am), \
+         patch("app.services.meal_service.today_kolkata", return_value=dt_8am.date()), \
+         patch("app.repositories.meal_repo.now_kolkata", return_value=dt_8am), \
+         patch("app.repositories.meal_repo.today_kolkata", return_value=dt_8am.date()):
+        qr_res = client.post("/api/v1/student/meals/BREAKFAST/qr", headers=st_headers)
+        assert qr_res.status_code == 200
+        qr_data = qr_res.json()["data"]
 
-    # Case 5: Generating tokens again for same date & meal does NOT create duplicates
-    gen2 = client.post(
-        "/api/v1/admin/tokens/generate",
-        json={"meal_date": "2026-12-09", "meal_type": "LUNCH"},
-        headers=adm_headers,
-    )
-    assert gen2.status_code == 200
-    assert gen2.json()["data"]["generated_count"] == 0
-    assert gen2.json()["data"]["skipped_count"] == 1
-    assert len(client.get("/api/v1/student/tokens", headers=st_headers).json()["data"]) == 1
+        ver = client.post("/api/v1/server/scan/verify", json={"token": qr_data["raw_token"]}, headers=srv_headers)
+        assert ver.status_code == 200
+        app_res = client.post("/api/v1/server/scan/approve", json={"token_id": qr_data["token_id"]}, headers=srv_headers)
+        assert app_res.status_code == 200
+
+    st_menus_after = client.get("/api/v1/student/meal-menus", headers=st_headers).json()["data"]
+    assert len(st_menus_after["menus"]) == 2
+    assert st_menus_after["menus"][0]["dish"] == "Idli, Sambar, Bread, Bread Omelette, Chutney"
 
 
 
