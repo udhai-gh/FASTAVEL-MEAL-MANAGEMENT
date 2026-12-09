@@ -139,7 +139,7 @@ studentRouter.get('/tokens', async (c) => {
   const user = c.get('user');
   const student = await loadActiveStudent(c.env.DB, user.id);
   const rows = await c.env.DB.prepare(
-    `SELECT mt.id AS token_id, mt.status, mt.raw_token, mt.expires_at, mt.generated_at, mt.used_at,
+    `SELECT mt.id AS token_id, mt.status, mt.raw_token, mt.special_dish_name, mt.expires_at, mt.generated_at, mt.used_at,
             ms.session_date AS meal_date, ms.meal_type, ms.start_time, ms.end_time
      FROM meal_tokens mt
      JOIN meal_sessions ms ON ms.id = mt.meal_session_id
@@ -151,6 +151,7 @@ studentRouter.get('/tokens', async (c) => {
       token_id: number;
       status: string;
       raw_token: string | null;
+      special_dish_name: string | null;
       expires_at: string;
       generated_at: string;
       used_at: string | null;
@@ -168,6 +169,7 @@ studentRouter.get('/tokens', async (c) => {
       meal_label: MEAL_LABELS[r.meal_type] || r.meal_type,
       timing_display: `${formatTime12h(r.start_time)} – ${formatTime12h(r.end_time)}`,
       food_category: student.food_category,
+      special_dish_name: r.special_dish_name,
       status: r.status,
       raw_token: r.raw_token,
       qr_image: r.raw_token ? await qrToSvgDataUrl(r.raw_token) : null,

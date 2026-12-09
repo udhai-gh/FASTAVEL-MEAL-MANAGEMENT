@@ -1537,14 +1537,31 @@ adminRouter.post('/tokens/generate', async (c) => {
   const session = sessions.find((s) => s.meal_type === mealType);
   if (!session) throw new ApiError(404, 'SESSION_NOT_FOUND', 'Meal session not found.');
 
+  const utcDate = new Date(`${mealDate}T12:00:00Z`);
+  const weekday = (utcDate.getUTCDay() + 6) % 7;
+  const weeklyEntry = await c.env.DB.prepare(
+    'SELECT special_dish, special_dish_available, is_published FROM weekly_menu_entries WHERE day_of_week = ? AND meal_type = ?'
+  )
+    .bind(weekday, mealType)
+    .first<{ special_dish: string; special_dish_available: number; is_published: number }>();
+
+  const specialDishName = weeklyEntry?.special_dish?.trim() || '';
+  if (!weeklyEntry || weeklyEntry.is_published !== 1 || !specialDishName || weeklyEntry.special_dish_available !== 1) {
+    throw new ApiError(
+      400,
+      'SPECIAL_DISH_NOT_AVAILABLE',
+      `No available Special Dish for ${MEAL_LABELS[mealType] || mealType} on ${mealDate}. QR tokens are only generated for Available Special Dishes.`
+    );
+  }
+
   const activeStudents = await c.env.DB.prepare(
     "SELECT id FROM students WHERE is_active = 1 AND account_status = 'ACTIVE'"
   ).all<{ id: number }>();
 
   const existingTokens = await c.env.DB.prepare(
-    "SELECT student_id FROM meal_tokens WHERE meal_session_id = ? AND status IN ('ACTIVE', 'USED')"
+    "SELECT student_id FROM meal_tokens WHERE meal_session_id = ? AND special_dish_name = ? AND status IN ('ACTIVE', 'USED')"
   )
-    .bind(session.id)
+    .bind(session.id, specialDishName)
     .all<{ student_id: number }>();
   const tokenStudentIds = new Set(existingTokens.results.map((r) => r.student_id));
 
@@ -1574,10 +1591,10 @@ adminRouter.post('/tokens/generate', async (c) => {
     const rawToken = `FST-${crypto.randomUUID().replace(/-/g, '')}`;
     const tokenHash = await sha256Hex(rawToken);
     await c.env.DB.prepare(
-      `INSERT INTO meal_tokens (student_id, meal_session_id, token_hash, raw_token, status, expires_at, generated_at)
-       VALUES (?, ?, ?, ?, 'ACTIVE', ?, ?)`
+      `INSERT INTO meal_tokens (student_id, meal_session_id, token_hash, raw_token, special_dish_name, status, expires_at, generated_at)
+       VALUES (?, ?, ?, ?, ?, 'ACTIVE', ?, ?)`
     )
-      .bind(st.id, session.id, tokenHash, rawToken, expiresAt, nowIso)
+      .bind(st.id, session.id, tokenHash, rawToken, specialDishName, expiresAt, nowIso)
       .run();
     generatedCount++;
   }
@@ -1600,6 +1617,7 @@ adminRouter.post('/tokens/generate', async (c) => {
       meal_date: mealDate,
       meal_type: mealType,
       meal_label: MEAL_LABELS[mealType] || mealType,
+      special_dish: specialDishName,
       session_id: session.id,
       generated_count: generatedCount,
       skipped_count: skippedCount,

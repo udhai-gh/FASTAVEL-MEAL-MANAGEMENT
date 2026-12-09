@@ -51,6 +51,8 @@ export interface StudentMealCard {
   veg_menu: string;
   non_veg_menu: string;
   assigned_menu: string;
+  special_dish?: string;
+  special_dish_available?: boolean;
   availability: MealAvailability;
   collection_status: string;
   can_generate_qr: boolean;
@@ -389,6 +391,8 @@ export interface WeeklyMenuCellAdmin {
   meal_label: string;
   veg_dish: string;
   non_veg_dish: string;
+  special_dish?: string;
+  special_dish_available?: boolean;
   is_published: boolean;
 }
 
@@ -409,6 +413,8 @@ export interface StudentWeeklyMenuCell {
   meal_label: string;
   dish: string;
   is_scheduled: boolean;
+  special_dish?: string;
+  special_dish_available?: boolean;
 }
 
 export interface StudentWeeklyMenuDay {
@@ -468,6 +474,7 @@ export interface StudentTokenItem {
   meal_label: string;
   timing_display: string;
   food_category: FoodCategory;
+  special_dish_name?: string | null;
   status: 'ACTIVE' | 'USED' | 'EXPIRED' | 'REVOKED';
   raw_token: string | null;
   qr_image: string | null;

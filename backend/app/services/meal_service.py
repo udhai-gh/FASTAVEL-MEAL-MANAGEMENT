@@ -104,8 +104,8 @@ class MealService:
             timing_display = f"{format_time_12h(s.start_time)} – {format_time_12h(s.end_time)}"
             expires_dt = combine_kolkata(today, s.end_time)
 
+            weekly_cell = today_weekly_entries.get(s.meal_type)
             if has_published_timetable:
-                weekly_cell = today_weekly_entries.get(s.meal_type)
                 raw_dish = (
                     (weekly_cell.non_veg_dish if student.food_category == FoodCategory.NON_VEG.value else weekly_cell.veg_dish).strip()
                     if weekly_cell
@@ -113,9 +113,13 @@ class MealService:
                 )
                 is_meal_scheduled = bool(raw_dish)
                 assigned_menu = raw_dish or "Not scheduled"
+                special_dish = weekly_cell.special_dish.strip() if weekly_cell else ""
+                special_dish_available = bool(weekly_cell and weekly_cell.special_dish_available and special_dish)
             else:
                 is_meal_scheduled = True
                 assigned_menu = _menu_for_category(s, student.food_category)
+                special_dish = ""
+                special_dish_available = False
 
             if is_received:
                 availability = "RECEIVED"
@@ -171,6 +175,8 @@ class MealService:
                     "veg_menu": s.veg_menu,
                     "non_veg_menu": s.non_veg_menu,
                     "assigned_menu": assigned_menu,
+                    "special_dish": special_dish,
+                    "special_dish_available": special_dish_available,
                     "availability": availability,
                     "collection_status": collection_status,
                     "can_generate_qr": can_generate,
@@ -574,6 +580,8 @@ class MealService:
                     "meal_label": MEAL_LABELS.get(meal_type, meal_type.title()),
                     "veg_dish": cell.veg_dish,
                     "non_veg_dish": cell.non_veg_dish,
+                    "special_dish": cell.special_dish,
+                    "special_dish_available": cell.special_dish_available,
                     "is_published": cell.is_published,
                 }
             days.append(
@@ -617,6 +625,9 @@ class MealService:
             else:
                 cell.veg_dish = item.veg_dish.strip()
                 cell.non_veg_dish = item.non_veg_dish.strip()
+            sp_dish = getattr(item, "special_dish", "").strip()
+            cell.special_dish = sp_dish
+            cell.special_dish_available = bool(getattr(item, "special_dish_available", False) and sp_dish)
             cell.updated_at = now_dt
 
         if publish:
@@ -664,13 +675,19 @@ class MealService:
                 cell = by_key[(day_idx, meal_type)]
                 if cell.is_published:
                     raw = (cell.non_veg_dish if is_non_veg else cell.veg_dish).strip()
+                    sp = cell.special_dish.strip()
+                    sp_avail = bool(cell.special_dish_available and sp)
                 else:
                     raw = ""
+                    sp = ""
+                    sp_avail = False
                 meals_map[meal_type] = {
                     "meal_type": meal_type,
                     "meal_label": MEAL_LABELS.get(meal_type, meal_type.title()),
                     "dish": raw if raw else "Not scheduled",
                     "is_scheduled": bool(raw),
+                    "special_dish": sp,
+                    "special_dish_available": sp_avail,
                 }
             days.append(
                 {
@@ -862,6 +879,23 @@ class MealService:
         if not session:
             raise HTTPException(status_code=404, detail={"code": "SESSION_NOT_FOUND", "message": "Meal session not found."})
 
+        weekly_entry = db.scalar(
+            select(WeeklyMenuEntry).where(
+                WeeklyMenuEntry.day_of_week == d.weekday(),
+                WeeklyMenuEntry.meal_type == mt,
+                WeeklyMenuEntry.is_published.is_(True),
+            )
+        )
+        special_dish_name = weekly_entry.special_dish.strip() if weekly_entry else ""
+        if not weekly_entry or not special_dish_name or not weekly_entry.special_dish_available:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "code": "SPECIAL_DISH_NOT_AVAILABLE",
+                    "message": f"No available Special Dish for {MEAL_LABELS.get(mt, mt)} on {meal_date_str}. QR tokens are only generated for Available Special Dishes.",
+                },
+            )
+
         active_students = db.scalars(
             select(Student).where(Student.is_active.is_(True), Student.account_status == "ACTIVE")
         ).all()
@@ -870,6 +904,7 @@ class MealService:
             db.scalars(
                 select(MealToken.student_id).where(
                     MealToken.meal_session_id == session.id,
+                    MealToken.special_dish_name == special_dish_name,
                     MealToken.status.in_([TokenStatus.ACTIVE.value, TokenStatus.USED.value]),
                 )
             ).all()
@@ -915,6 +950,7 @@ class MealService:
                     meal_session_id=session.id,
                     token_hash=token_hash,
                     raw_token=raw_token,
+                    special_dish_name=special_dish_name,
                     status=TokenStatus.ACTIVE.value,
                     expires_at=expires_at,
                 )
@@ -941,6 +977,7 @@ class MealService:
             "meal_date": meal_date_str,
             "meal_type": mt,
             "meal_label": MEAL_LABELS.get(mt, mt.title()),
+            "special_dish": special_dish_name,
             "session_id": session.id,
             "generated_count": generated_count,
             "skipped_count": skipped_count,
@@ -991,6 +1028,7 @@ class MealService:
                     "meal_label": MEAL_LABELS.get(sess.meal_type, sess.meal_type.title()),
                     "timing_display": f"{format_time_12h(sess.start_time)} – {format_time_12h(sess.end_time)}",
                     "food_category": student.food_category,
+                    "special_dish_name": tok.special_dish_name,
                     "status": tok.status,
                     "raw_token": tok.raw_token,
                     "qr_image": _qr_to_base64_png(tok.raw_token) if tok.raw_token else None,

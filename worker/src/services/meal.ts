@@ -93,6 +93,8 @@ export interface WeeklyMenuRow {
   meal_type: string;
   veg_dish: string;
   non_veg_dish: string;
+  special_dish: string;
+  special_dish_available: number;
   is_published: number;
   published_at: string | null;
   updated_at: string;
@@ -282,6 +284,8 @@ export async function getStudentMealsDashboard(db: D1Database, student: StudentR
 
     let isMealScheduled = true;
     let assignedMenu = menuForCategory(s, student.food_category);
+    let specialDish = '';
+    let specialDishAvailable = false;
     if (hasPublishedTimetable) {
       const cell = weeklyByMeal.get(s.meal_type);
       const rawDish = cell
@@ -289,6 +293,8 @@ export async function getStudentMealsDashboard(db: D1Database, student: StudentR
         : '';
       isMealScheduled = Boolean(rawDish);
       assignedMenu = rawDish || 'Not scheduled';
+      specialDish = cell?.special_dish?.trim() || '';
+      specialDishAvailable = Boolean(cell && cell.special_dish_available === 1 && specialDish);
     }
 
     let availability: string;
@@ -342,6 +348,8 @@ export async function getStudentMealsDashboard(db: D1Database, student: StudentR
       veg_menu: s.veg_menu,
       non_veg_menu: s.non_veg_menu,
       assigned_menu: assignedMenu,
+      special_dish: specialDish,
+      special_dish_available: specialDishAvailable,
       availability,
       collection_status: collectionStatus,
       can_generate_qr: canGenerate,
@@ -824,6 +832,8 @@ export async function getAdminWeeklyTimetable(db: D1Database): Promise<Record<st
         meal_label: MEAL_LABELS[mealType],
         veg_dish: cell?.veg_dish ?? '',
         non_veg_dish: cell?.non_veg_dish ?? '',
+        special_dish: cell?.special_dish ?? '',
+        special_dish_available: cell?.special_dish_available === 1,
         is_published: cell?.is_published === 1,
       };
     }
@@ -835,7 +845,14 @@ export async function getAdminWeeklyTimetable(db: D1Database): Promise<Record<st
 
 export async function saveWeeklyTimetable(
   db: D1Database,
-  entries: Array<{ day_of_week: number; meal_type: string; veg_dish: string; non_veg_dish: string }>,
+  entries: Array<{
+    day_of_week: number;
+    meal_type: string;
+    veg_dish: string;
+    non_veg_dish: string;
+    special_dish?: string;
+    special_dish_available?: boolean;
+  }>,
   publish: boolean,
   adminUserId: number
 ): Promise<Record<string, unknown>> {
@@ -845,13 +862,15 @@ export async function saveWeeklyTimetable(
   for (const item of entries) {
     const veg = item.meal_type === 'SNACKS' ? (item.veg_dish || item.non_veg_dish).trim() : item.veg_dish.trim();
     const nonVeg = item.meal_type === 'SNACKS' ? veg : item.non_veg_dish.trim();
+    const spDish = (item.special_dish || '').trim();
+    const spAvail = item.special_dish_available && spDish ? 1 : 0;
     await db
       .prepare(
         `UPDATE weekly_menu_entries
-         SET veg_dish = ?, non_veg_dish = ?, updated_at = ?
+         SET veg_dish = ?, non_veg_dish = ?, special_dish = ?, special_dish_available = ?, updated_at = ?
          WHERE day_of_week = ? AND meal_type = ?`
       )
-      .bind(veg, nonVeg, nowIso, item.day_of_week, item.meal_type)
+      .bind(veg, nonVeg, spDish, spAvail, nowIso, item.day_of_week, item.meal_type)
       .run();
   }
 
@@ -913,11 +932,15 @@ export async function getStudentWeeklyMenu(db: D1Database, student: StudentRow):
     for (const mealType of MEAL_ORDER) {
       const cell = byKey.get(`${dayIdx}:${mealType}`);
       const raw = cell && cell.is_published === 1 ? (isNonVeg ? cell.non_veg_dish : cell.veg_dish).trim() : '';
+      const sp = cell && cell.is_published === 1 ? (cell.special_dish || '').trim() : '';
+      const spAvail = Boolean(cell && cell.is_published === 1 && cell.special_dish_available === 1 && sp);
       meals[mealType] = {
         meal_type: mealType,
         meal_label: MEAL_LABELS[mealType],
         dish: raw || 'Not scheduled',
         is_scheduled: Boolean(raw),
+        special_dish: sp,
+        special_dish_available: spAvail,
       };
     }
     return { day_of_week: dayIdx, day_name: dayName, is_today: dayIdx === weekday, meals };

@@ -22,6 +22,8 @@ class WeeklyMenuCellInput(BaseModel):
     meal_type: str = Field(..., pattern=r"^(BREAKFAST|LUNCH|SNACKS|DINNER)$")
     veg_dish: str = Field(default="", max_length=500)
     non_veg_dish: str = Field(default="", max_length=500)
+    special_dish: str = Field(default="", max_length=255)
+    special_dish_available: bool = False
 
 
 class WeeklyTimetableSaveRequest(BaseModel):
