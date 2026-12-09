@@ -31,7 +31,7 @@ interface NavItem {
 const navByRole: Record<UserRole, NavItem[]> = {
   STUDENT: [
     { to: '/student/dashboard', label: 'Today’s Meals', shortLabel: 'Meals', icon: <LayoutDashboard className="w-4 h-4" /> },
-    { to: '/student/weekly-menu', label: 'My Weekly Menu', shortLabel: 'Menu', icon: <CalendarDays className="w-4 h-4" /> },
+    { to: '/student/weekly-menu', label: 'Weekly Mess Menu', shortLabel: 'Menu', icon: <CalendarDays className="w-4 h-4" /> },
     { to: '/student/history', label: 'Meal History', shortLabel: 'History', icon: <History className="w-4 h-4" /> },
     { to: '/student/profile', label: 'My Profile', shortLabel: 'Profile', icon: <User className="w-4 h-4" /> },
   ],
@@ -43,7 +43,8 @@ const navByRole: Record<UserRole, NavItem[]> = {
   ],
   ADMIN: [
     { to: '/admin/dashboard', label: 'Overview', icon: <LayoutDashboard className="w-4 h-4" /> },
-    { to: '/admin/meals', label: 'Meal Timings & Menu', icon: <CalendarClock className="w-4 h-4" /> },
+    { to: '/admin/weekly-menu', label: 'Weekly Mess Menu', icon: <UtensilsCrossed className="w-4 h-4" /> },
+    { to: '/admin/meals', label: 'Meal Timings', icon: <CalendarClock className="w-4 h-4" /> },
     { to: '/admin/students', label: 'Students', icon: <Users className="w-4 h-4" /> },
     { to: '/admin/servers', label: 'Food Servers', icon: <ShieldCheck className="w-4 h-4" /> },
     { to: '/admin/collections', label: 'Meal Collections', icon: <ClipboardList className="w-4 h-4" /> },

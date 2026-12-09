@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { studentService } from '../../services';
 import { FoodCategoryBadge } from '../../components/FoodCategoryBadge';
@@ -22,7 +23,6 @@ import type {
   MealType,
   StudentMealCard,
   StudentMealsDashboard,
-  StudentSavedMenusResponse,
 } from '../../types';
 
 function qrCacheKey(studentId: string, mealType: MealType, sessionDate: string) {
@@ -97,14 +97,6 @@ const StudentDashboard: React.FC = () => {
     refetchInterval: activeQR ? 3500 : 15000,
   });
 
-  const { data: savedMenusData, refetch: refetchMenus } = useQuery({
-    queryKey: ['student-saved-menus', user?.user_id],
-    queryFn: () => studentService.getSavedMenus().then((r) => r.data.data as StudentSavedMenusResponse),
-    enabled: !!user?.user_id,
-    staleTime: 0,
-    refetchOnMount: 'always',
-  });
-
   // Detect live transition from QR Active -> Received for the logged-in student only
   useEffect(() => {
     if (!activeQR || !data) return;
@@ -160,10 +152,6 @@ const StudentDashboard: React.FC = () => {
     generateMutation.mutate(card.meal_type);
   };
 
-  const scrollToSection = (id: string) => {
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-
   return (
     <div className="space-y-6 animate-fade-slide-up">
       {/* Student Profile Banner */}
@@ -192,37 +180,23 @@ const StudentDashboard: React.FC = () => {
             </div>
           </div>
 
-          <button
-            onClick={() => {
-              refetch();
-              refetchMenus();
-            }}
-            className="self-start sm:self-center inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1B2633] hover:bg-[#233142] border border-[#263442] text-[#F9FAFB] text-xs font-semibold transition-colors"
-          >
-            <RefreshCw className="w-3.5 h-3.5 text-[#34D399]" />
-            Refresh Status
-          </button>
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+            <Link
+              to="/student/weekly-menu"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] hover:brightness-110 text-slate-950 text-xs font-bold shadow-md transition-all"
+            >
+              <CalendarDays className="w-3.5 h-3.5" />
+              Weekly Mess Menu
+            </Link>
+            <button
+              onClick={() => refetch()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1B2633] hover:bg-[#233142] border border-[#263442] text-[#F9FAFB] text-xs font-semibold transition-colors"
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-[#34D399]" />
+              Refresh Status
+            </button>
+          </div>
         </div>
-      </div>
-
-      {/* Sticky Quick-Jump Navigation */}
-      <div className="sticky top-2 z-20 flex flex-wrap items-center gap-2 bg-[#111820]/95 backdrop-blur-md border border-[#263442] rounded-2xl p-2 shadow-lg">
-        <button
-          type="button"
-          onClick={() => scrollToSection('student-today-section')}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1B2633] hover:bg-[#263442] text-xs font-bold text-[#F9FAFB] transition"
-        >
-          <Clock className="w-3.5 h-3.5 text-[#34D399]" />
-          Today’s Schedule
-        </button>
-        <button
-          type="button"
-          onClick={() => scrollToSection('student-menu-section')}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#10B981]/15 hover:bg-[#10B981]/25 border border-[#10B981]/35 text-xs font-bold text-[#34D399] transition"
-        >
-          <Utensils className="w-3.5 h-3.5" />
-          Saved Meal Menu ({savedMenusData?.menus?.length ?? 0})
-        </button>
       </div>
 
       {/* Inline Error Banner */}
@@ -412,55 +386,6 @@ const StudentDashboard: React.FC = () => {
           })}
         </div>
       )}
-
-      {/* Admin Saved Meal Menu (Read-Only, Filtered to Student Preference) */}
-      <div id="student-menu-section" className="bg-[#151D27] rounded-3xl border border-[#263442] shadow-lg p-5 sm:p-6 space-y-4 scroll-mt-20">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center flex-shrink-0">
-              <CalendarDays className="w-5 h-5 text-[#34D399]" />
-            </div>
-            <div>
-              <h2 className="text-lg font-extrabold text-[#F9FAFB]">Saved Meal Menu</h2>
-              <p className="text-xs text-[#9CA3AF]">
-                Showing only your {user?.food_category === 'NON_VEG' ? 'Non-Veg' : 'Veg'} dishes configured by Admin
-              </p>
-            </div>
-          </div>
-          {user?.food_category && <FoodCategoryBadge category={user.food_category} size="md" />}
-        </div>
-
-        {!savedMenusData?.menus?.length ? (
-          <div className="rounded-2xl bg-[#111820] border border-[#263442] p-5 text-center text-xs text-[#9CA3AF]">
-            No upcoming meal menus have been published by Admin yet.
-          </div>
-        ) : (
-          <div className="overflow-x-auto rounded-2xl border border-[#263442]">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-[#1B2633] text-[#9CA3AF] uppercase text-[11px]">
-                <tr>
-                  <th className="px-4 py-3 font-semibold">Date</th>
-                  <th className="px-4 py-3 font-semibold">Meal Type</th>
-                  <th className="px-4 py-3 font-semibold">
-                    {user?.food_category === 'NON_VEG' ? 'Non-Veg Dish' : 'Veg Dish'}
-                  </th>
-                  <th className="px-4 py-3 font-semibold">Description</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#263442] bg-[#111820]">
-                {savedMenusData.menus.map((m) => (
-                  <tr key={m.id} className="hover:bg-[#151D27]/80 transition-colors">
-                    <td className="px-4 py-3 font-mono font-semibold text-[#F9FAFB] whitespace-nowrap">{m.meal_date}</td>
-                    <td className="px-4 py-3 font-bold text-[#34D399] whitespace-nowrap">{m.meal_label}</td>
-                    <td className="px-4 py-3 font-medium text-[#F9FAFB]">{m.dish}</td>
-                    <td className="px-4 py-3 text-[#9CA3AF]">{m.description || '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
 
       {/* Digital Meal Pass QR Modal */}
       {activeQR && (
