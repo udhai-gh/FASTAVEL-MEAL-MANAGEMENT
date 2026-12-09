@@ -87,3 +87,21 @@ def get_meal_history(
         for row in rows
     ]
     return APIResponse(data=history, message="Meal collection history retrieved.")
+
+
+@router.get("/meal-menus", response_model=APIResponse[dict])
+def get_student_saved_menus(
+    student: Student = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    data = MealService.get_student_saved_menus(db, student)
+    return APIResponse(data=data, message="Saved meal menus retrieved.")
+
+
+@router.get("/tokens", response_model=APIResponse[list])
+def get_student_tokens(
+    student: Student = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    data = MealService.get_student_tokens(db, student)
+    return APIResponse(data=data, message="Student meal tokens retrieved.")

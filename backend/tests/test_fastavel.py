@@ -1734,6 +1734,97 @@ def test_change_password_student_and_server(client: TestClient, db_session: Sess
     ).status_code == 200
 
 
+def test_admin_date_menus_manual_tokens_and_student_isolation(client: TestClient, db_session: Session):
+    _seed_entities(db_session)
+
+    adm_tok = client.post(
+        "/api/v1/auth/login",
+        json={"username": "admin@fastavel.edu", "password": "Admin@1234"},
+    ).json()["data"]["access_token"]
+    st_tok = client.post(
+        "/api/v1/auth/login",
+        json={"username": "23IT101", "password": "Student@1234"},
+    ).json()["data"]["access_token"]
+    adm_headers = {"Authorization": f"Bearer {adm_tok}"}
+    st_headers = {"Authorization": f"Bearer {st_tok}"}
+
+    # RBAC: student cannot create menus or generate tokens
+    assert client.post(
+        "/api/v1/admin/meal-menus",
+        json={"meal_date": "2026-12-10", "meal_type": "LUNCH", "veg_dish": "Paneer", "non_veg_dish": "Chicken"},
+        headers=st_headers,
+    ).status_code == 403
+    assert client.post(
+        "/api/v1/admin/tokens/generate",
+        json={"meal_date": "2026-12-10", "meal_type": "LUNCH"},
+        headers=st_headers,
+    ).status_code == 403
+
+    # Case 1 & 2: Admin adds dishes for today and a future date -> NO tokens generated
+    r1 = client.post(
+        "/api/v1/admin/meal-menus",
+        json={
+            "meal_date": "2026-12-09",
+            "meal_type": "LUNCH",
+            "veg_dish": "Veg Pulao",
+            "non_veg_dish": "Chicken Biryani",
+            "description": "Special Lunch",
+        },
+        headers=adm_headers,
+    )
+    assert r1.status_code == 201
+    r2 = client.post(
+        "/api/v1/admin/meal-menus",
+        json={
+            "meal_date": "2026-12-15",
+            "meal_type": "DINNER",
+            "veg_dish": "Chapati & Dal",
+            "non_veg_dish": "Chapati & Mutton Curry",
+            "description": "Future Menu",
+        },
+        headers=adm_headers,
+    )
+    assert r2.status_code == 201
+
+    assert client.get("/api/v1/student/tokens", headers=st_headers).json()["data"] == []
+
+    # Case 3: Admin generates tokens ONLY for 2026-12-09 LUNCH
+    gen1 = client.post(
+        "/api/v1/admin/tokens/generate",
+        json={"meal_date": "2026-12-09", "meal_type": "LUNCH"},
+        headers=adm_headers,
+    )
+    assert gen1.status_code == 200
+    gdata = gen1.json()["data"]
+    assert gdata["generated_count"] == 1
+    assert gdata["skipped_count"] == 0
+
+    # Case 4: Student sees saved menu (ONLY their NON_VEG dish, not veg_dish) and ONLY the 2026-12-09 LUNCH token
+    st_menus = client.get("/api/v1/student/meal-menus", headers=st_headers).json()["data"]
+    assert st_menus["food_category"] == "NON_VEG"
+    assert len(st_menus["menus"]) == 2
+    assert st_menus["menus"][0]["dish"] == "Chicken Biryani"
+    assert "veg_dish" not in st_menus["menus"][0]
+    assert "non_veg_dish" not in st_menus["menus"][0]
+
+    st_tokens = client.get("/api/v1/student/tokens", headers=st_headers).json()["data"]
+    assert len(st_tokens) == 1
+    assert st_tokens[0]["meal_date"] == "2026-12-09"
+    assert st_tokens[0]["meal_type"] == "LUNCH"
+    assert st_tokens[0]["qr_image"].startswith("data:image/png;base64,")
+
+    # Case 5: Generating tokens again for same date & meal does NOT create duplicates
+    gen2 = client.post(
+        "/api/v1/admin/tokens/generate",
+        json={"meal_date": "2026-12-09", "meal_type": "LUNCH"},
+        headers=adm_headers,
+    )
+    assert gen2.status_code == 200
+    assert gen2.json()["data"]["generated_count"] == 0
+    assert gen2.json()["data"]["skipped_count"] == 1
+    assert len(client.get("/api/v1/student/tokens", headers=st_headers).json()["data"]) == 1
+
+
 
 
 

@@ -190,6 +190,7 @@ class MealRepository:
             student_id=student_id,
             meal_session_id=meal_session_id,
             token_hash=token_hash,
+            raw_token=raw_token,
             status=TokenStatus.ACTIVE.value,
             expires_at=expires_at,
         )

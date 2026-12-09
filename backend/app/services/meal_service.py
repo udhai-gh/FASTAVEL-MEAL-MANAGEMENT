@@ -1,6 +1,8 @@
+from datetime import date
 import base64
 import hashlib
 import io
+import secrets
 
 import qrcode
 from fastapi import HTTPException, status
@@ -12,6 +14,7 @@ from app.models.meal import (
     MEAL_LABELS,
     MEAL_ORDER,
     WEEKDAY_NAMES,
+    DateMealMenu,
     MealCollection,
     MealSession,
     MealToken,
@@ -685,4 +688,316 @@ class MealService:
             "today_day_of_week": today_weekday,
             "days": days,
         }
+
+    @staticmethod
+    def list_date_meal_menus(db: Session, meal_date_str: str | None = None) -> list[dict]:
+        DateMealMenu.__table__.create(bind=db.get_bind(), checkfirst=True)
+        stmt = select(DateMealMenu)
+        if meal_date_str:
+            stmt = stmt.where(DateMealMenu.meal_date == date.fromisoformat(meal_date_str))
+        rows = db.scalars(stmt.order_by(DateMealMenu.meal_date.asc(), DateMealMenu.meal_type.asc())).all()
+        return [
+            {
+                "id": r.id,
+                "meal_date": str(r.meal_date),
+                "meal_type": r.meal_type,
+                "meal_label": MEAL_LABELS.get(r.meal_type, r.meal_type.title()),
+                "veg_dish": r.veg_dish,
+                "non_veg_dish": r.non_veg_dish,
+                "description": r.description,
+                "updated_at": ensure_aware(r.updated_at).isoformat(),
+            }
+            for r in rows
+        ]
+
+    @staticmethod
+    def create_date_meal_menu(
+        db: Session,
+        meal_date_str: str,
+        meal_type: str,
+        veg_dish: str,
+        non_veg_dish: str,
+        description: str,
+        admin_user_id: int,
+    ) -> dict:
+        DateMealMenu.__table__.create(bind=db.get_bind(), checkfirst=True)
+        d = date.fromisoformat(meal_date_str)
+        mt = meal_type.upper().strip()
+        existing = db.scalar(
+            select(DateMealMenu).where(DateMealMenu.meal_date == d, DateMealMenu.meal_type == mt)
+        )
+        if existing:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "code": "DUPLICATE_MENU_ENTRY",
+                    "message": f"A menu entry for {meal_date_str} ({MEAL_LABELS.get(mt, mt)}) already exists.",
+                },
+            )
+        row = DateMealMenu(
+            meal_date=d,
+            meal_type=mt,
+            veg_dish=veg_dish.strip(),
+            non_veg_dish=non_veg_dish.strip(),
+            description=description.strip(),
+        )
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+
+        AuditRepository.log(
+            db=db,
+            action="DATE_MEAL_MENU_CREATED",
+            user_id=admin_user_id,
+            entity_type="DateMealMenu",
+            entity_id=str(row.id),
+            metadata={"meal_date": meal_date_str, "meal_type": mt},
+        )
+        return {
+            "id": row.id,
+            "meal_date": str(row.meal_date),
+            "meal_type": row.meal_type,
+            "meal_label": MEAL_LABELS.get(row.meal_type, row.meal_type.title()),
+            "veg_dish": row.veg_dish,
+            "non_veg_dish": row.non_veg_dish,
+            "description": row.description,
+            "updated_at": ensure_aware(row.updated_at).isoformat(),
+        }
+
+    @staticmethod
+    def update_date_meal_menu(
+        db: Session,
+        menu_id: int,
+        meal_date_str: str,
+        meal_type: str,
+        veg_dish: str,
+        non_veg_dish: str,
+        description: str,
+        admin_user_id: int,
+    ) -> dict:
+        DateMealMenu.__table__.create(bind=db.get_bind(), checkfirst=True)
+        row = db.get(DateMealMenu, menu_id)
+        if not row:
+            raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "Menu entry not found."})
+
+        d = date.fromisoformat(meal_date_str)
+        mt = meal_type.upper().strip()
+        conflict = db.scalar(
+            select(DateMealMenu).where(
+                DateMealMenu.meal_date == d,
+                DateMealMenu.meal_type == mt,
+                DateMealMenu.id != menu_id,
+            )
+        )
+        if conflict:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "code": "DUPLICATE_MENU_ENTRY",
+                    "message": f"Another menu entry for {meal_date_str} ({MEAL_LABELS.get(mt, mt)}) already exists.",
+                },
+            )
+
+        row.meal_date = d
+        row.meal_type = mt
+        row.veg_dish = veg_dish.strip()
+        row.non_veg_dish = non_veg_dish.strip()
+        row.description = description.strip()
+        row.updated_at = now_kolkata()
+        db.commit()
+        db.refresh(row)
+
+        AuditRepository.log(
+            db=db,
+            action="DATE_MEAL_MENU_UPDATED",
+            user_id=admin_user_id,
+            entity_type="DateMealMenu",
+            entity_id=str(row.id),
+            metadata={"meal_date": meal_date_str, "meal_type": mt},
+        )
+        return {
+            "id": row.id,
+            "meal_date": str(row.meal_date),
+            "meal_type": row.meal_type,
+            "meal_label": MEAL_LABELS.get(row.meal_type, row.meal_type.title()),
+            "veg_dish": row.veg_dish,
+            "non_veg_dish": row.non_veg_dish,
+            "description": row.description,
+            "updated_at": ensure_aware(row.updated_at).isoformat(),
+        }
+
+    @staticmethod
+    def delete_date_meal_menu(db: Session, menu_id: int, admin_user_id: int) -> dict:
+        DateMealMenu.__table__.create(bind=db.get_bind(), checkfirst=True)
+        row = db.get(DateMealMenu, menu_id)
+        if not row:
+            raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "Menu entry not found."})
+        info = {"id": row.id, "meal_date": str(row.meal_date), "meal_type": row.meal_type}
+        db.delete(row)
+        db.commit()
+        AuditRepository.log(
+            db=db,
+            action="DATE_MEAL_MENU_DELETED",
+            user_id=admin_user_id,
+            entity_type="DateMealMenu",
+            entity_id=str(menu_id),
+            metadata=info,
+        )
+        return info
+
+    @staticmethod
+    def generate_tokens_for_date_meal(
+        db: Session,
+        meal_date_str: str,
+        meal_type: str,
+        admin_user_id: int,
+    ) -> dict:
+        d = date.fromisoformat(meal_date_str)
+        mt = meal_type.upper().strip()
+        if mt not in MEAL_ORDER:
+            raise HTTPException(status_code=400, detail={"code": "INVALID_MEAL_TYPE", "message": "Invalid meal type."})
+
+        sessions = MealRepository.ensure_sessions_for_date(db, d)
+        session = next((s for s in sessions if s.meal_type == mt), None)
+        if not session:
+            raise HTTPException(status_code=404, detail={"code": "SESSION_NOT_FOUND", "message": "Meal session not found."})
+
+        active_students = db.scalars(
+            select(Student).where(Student.is_active.is_(True), Student.account_status == "ACTIVE")
+        ).all()
+
+        existing_token_student_ids = set(
+            db.scalars(
+                select(MealToken.student_id).where(
+                    MealToken.meal_session_id == session.id,
+                    MealToken.status.in_([TokenStatus.ACTIVE.value, TokenStatus.USED.value]),
+                )
+            ).all()
+        )
+        existing_collection_student_ids = set(
+            db.scalars(
+                select(MealCollection.student_id).where(MealCollection.meal_session_id == session.id)
+            ).all()
+        )
+        existing_tx_student_ids = set(
+            db.scalars(
+                select(MealTransaction.student_id).where(
+                    MealTransaction.meal_id == session.id,
+                    MealTransaction.meal_date == d,
+                )
+            ).all()
+        )
+
+        expires_at = combine_kolkata(d, session.end_time)
+        generated_count = 0
+        skipped_count = 0
+
+        for st in active_students:
+            if st.id not in existing_tx_student_ids:
+                db.add(
+                    MealTransaction(
+                        student_id=st.id,
+                        meal_id=session.id,
+                        meal_type=mt,
+                        meal_date=d,
+                        collection_status=MealTransactionStatus.NOT_RECEIVED.value,
+                    )
+                )
+            if st.id in existing_token_student_ids or st.id in existing_collection_student_ids:
+                skipped_count += 1
+                continue
+
+            raw_token = f"FST_{secrets.token_hex(32)}"
+            token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+            db.add(
+                MealToken(
+                    student_id=st.id,
+                    meal_session_id=session.id,
+                    token_hash=token_hash,
+                    raw_token=raw_token,
+                    status=TokenStatus.ACTIVE.value,
+                    expires_at=expires_at,
+                )
+            )
+            generated_count += 1
+
+        db.commit()
+
+        AuditRepository.log(
+            db=db,
+            action="ADMIN_TOKENS_GENERATED",
+            user_id=admin_user_id,
+            entity_type="MealSession",
+            entity_id=str(session.id),
+            metadata={
+                "meal_date": meal_date_str,
+                "meal_type": mt,
+                "generated_count": generated_count,
+                "skipped_count": skipped_count,
+            },
+        )
+
+        return {
+            "meal_date": meal_date_str,
+            "meal_type": mt,
+            "meal_label": MEAL_LABELS.get(mt, mt.title()),
+            "session_id": session.id,
+            "generated_count": generated_count,
+            "skipped_count": skipped_count,
+            "total_active_students": len(active_students),
+        }
+
+    @staticmethod
+    def get_student_saved_menus(db: Session, student: Student) -> dict:
+        DateMealMenu.__table__.create(bind=db.get_bind(), checkfirst=True)
+        rows = db.scalars(
+            select(DateMealMenu).order_by(DateMealMenu.meal_date.asc(), DateMealMenu.meal_type.asc())
+        ).all()
+        is_non_veg = student.food_category == FoodCategory.NON_VEG.value
+        menus = []
+        for r in rows:
+            dish = (r.non_veg_dish if is_non_veg else r.veg_dish).strip()
+            menus.append(
+                {
+                    "id": r.id,
+                    "meal_date": str(r.meal_date),
+                    "meal_type": r.meal_type,
+                    "meal_label": MEAL_LABELS.get(r.meal_type, r.meal_type.title()),
+                    "dish": dish or "Not scheduled",
+                    "description": r.description,
+                }
+            )
+        return {"food_category": student.food_category, "menus": menus}
+
+    @staticmethod
+    def get_student_tokens(db: Session, student: Student) -> list[dict]:
+        rows = db.execute(
+            select(MealToken, MealSession)
+            .join(MealSession, MealSession.id == MealToken.meal_session_id)
+            .where(
+                MealToken.student_id == student.id,
+                MealToken.status.in_([TokenStatus.ACTIVE.value, TokenStatus.USED.value]),
+            )
+            .order_by(MealSession.session_date.asc(), MealSession.meal_type.asc())
+        ).all()
+
+        items = []
+        for tok, sess in rows:
+            items.append(
+                {
+                    "token_id": tok.id,
+                    "meal_date": str(sess.session_date),
+                    "meal_type": sess.meal_type,
+                    "meal_label": MEAL_LABELS.get(sess.meal_type, sess.meal_type.title()),
+                    "timing_display": f"{format_time_12h(sess.start_time)} – {format_time_12h(sess.end_time)}",
+                    "food_category": student.food_category,
+                    "status": tok.status,
+                    "raw_token": tok.raw_token,
+                    "qr_image": _qr_to_base64_png(tok.raw_token) if tok.raw_token else None,
+                    "expires_at": ensure_aware(tok.expires_at).isoformat(),
+                    "generated_at": ensure_aware(tok.generated_at).isoformat(),
+                    "used_at": ensure_aware(tok.used_at).isoformat() if tok.used_at else None,
+                }
+            )
+        return items
 

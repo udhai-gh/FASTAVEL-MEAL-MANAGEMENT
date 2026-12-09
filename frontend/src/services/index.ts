@@ -40,6 +40,8 @@ export const studentService = {
   getProfile: () => api.get('/student/profile'),
   getTodayMeals: () => api.get('/student/meals/today'),
   getWeeklyMenu: () => api.get('/student/weekly-menu'),
+  getSavedMenus: () => api.get('/student/meal-menus'),
+  getMyTokens: () => api.get('/student/tokens'),
   generateMealQR: (mealType: MealType) => api.post(`/student/meals/${mealType}/qr`),
   getHistory: () => api.get('/student/meals/history'),
 };
@@ -126,6 +128,28 @@ export const adminService = {
     entries: Array<{ day_of_week: number; meal_type: MealType; veg_dish: string; non_veg_dish: string }>;
     publish: boolean;
   }) => api.put('/admin/weekly-timetable', payload),
+  listMealMenus: (mealDate?: string) =>
+    api.get('/admin/meal-menus', { params: mealDate ? { meal_date: mealDate } : undefined }),
+  createMealMenu: (payload: {
+    meal_date: string;
+    meal_type: MealType;
+    veg_dish: string;
+    non_veg_dish: string;
+    description?: string;
+  }) => api.post('/admin/meal-menus', payload),
+  updateMealMenu: (
+    id: number,
+    payload: {
+      meal_date: string;
+      meal_type: MealType;
+      veg_dish: string;
+      non_veg_dish: string;
+      description?: string;
+    }
+  ) => api.put(`/admin/meal-menus/${id}`, payload),
+  deleteMealMenu: (id: number) => api.delete(`/admin/meal-menus/${id}`),
+  generateMealTokens: (payload: { meal_date: string; meal_type: MealType }) =>
+    api.post('/admin/tokens/generate', payload),
   listCollections: (params?: { meal_type?: string; session_date?: string }) =>
     api.get('/admin/collections', { params }),
   exportCollectionsCsv: async (params?: { meal_type?: string; session_date?: string }) => {
