@@ -20,8 +20,11 @@ class MealConfigUpdateRequest(BaseModel):
 class WeeklyMenuCellInput(BaseModel):
     day_of_week: int = Field(..., ge=0, le=6)
     meal_type: str = Field(..., pattern=r"^(BREAKFAST|LUNCH|SNACKS|DINNER)$")
+    regular_dish: str = Field(default="", max_length=500)
     veg_dish: str = Field(default="", max_length=500)
     non_veg_dish: str = Field(default="", max_length=500)
+    veg_special_dish: str = Field(default="", max_length=255)
+    non_veg_special_dish: str = Field(default="", max_length=255)
     special_dish: str = Field(default="", max_length=255)
     special_dish_available: bool = False
 

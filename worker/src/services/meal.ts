@@ -91,13 +91,40 @@ export interface WeeklyMenuRow {
   id: number;
   day_of_week: number;
   meal_type: string;
+  regular_dish: string;
   veg_dish: string;
   non_veg_dish: string;
+  veg_special_dish: string;
+  non_veg_special_dish: string;
   special_dish: string;
   special_dish_available: number;
   is_published: number;
   published_at: string | null;
   updated_at: string;
+}
+
+function resolveRegularDish(cell: WeeklyMenuRow | undefined): string {
+  if (!cell) return '';
+  return (cell.regular_dish || cell.veg_dish || cell.non_veg_dish || '').trim();
+}
+
+export function resolveCategorySpecialDishes(cell: WeeklyMenuRow | undefined): {
+  vegSpecialDish: string;
+  nonVegSpecialDish: string;
+} {
+  if (!cell) return { vegSpecialDish: '', nonVegSpecialDish: '' };
+  const vegSp = (cell.veg_special_dish || '').trim();
+  const nonVegSp = (cell.non_veg_special_dish || '').trim();
+  if (!vegSp && !nonVegSp && cell.special_dish_available === 1 && (cell.special_dish || '').trim()) {
+    const legacy = cell.special_dish.trim();
+    return { vegSpecialDish: legacy, nonVegSpecialDish: legacy };
+  }
+  return { vegSpecialDish: vegSp, nonVegSpecialDish: nonVegSp };
+}
+
+function resolveStudentSpecialDish(cell: WeeklyMenuRow | undefined, foodCategory: string): string {
+  const { vegSpecialDish, nonVegSpecialDish } = resolveCategorySpecialDishes(cell);
+  return foodCategory === 'NON_VEG' ? nonVegSpecialDish : vegSpecialDish;
 }
 
 export async function sha256Hex(input: string): Promise<string> {
@@ -288,13 +315,11 @@ export async function getStudentMealsDashboard(db: D1Database, student: StudentR
     let specialDishAvailable = false;
     if (hasPublishedTimetable) {
       const cell = weeklyByMeal.get(s.meal_type);
-      const rawDish = cell
-        ? (student.food_category === 'NON_VEG' ? cell.non_veg_dish : cell.veg_dish).trim()
-        : '';
+      const rawDish = resolveRegularDish(cell);
       isMealScheduled = Boolean(rawDish);
       assignedMenu = rawDish || 'Not scheduled';
-      specialDish = cell?.special_dish?.trim() || '';
-      specialDishAvailable = Boolean(cell && cell.special_dish_available === 1 && specialDish);
+      specialDish = resolveStudentSpecialDish(cell, student.food_category);
+      specialDishAvailable = Boolean(specialDish);
     }
 
     let availability: string;
@@ -326,7 +351,7 @@ export async function getStudentMealsDashboard(db: D1Database, student: StudentR
     } else if (timeStr >= s.start_time && timeStr <= s.end_time) {
       availability = 'AVAILABLE';
       collectionStatus = activeToken ? 'ACTIVE_QR' : 'PENDING';
-      canGenerate = student.is_active === 1;
+      canGenerate = student.is_active === 1 && specialDishAvailable;
       statusLabel = 'Available';
       nextText = `Open until ${formatTime12h(s.end_time)}`;
     } else {
@@ -400,18 +425,17 @@ export async function generateMealQr(
     throw new ApiError(400, 'SESSION_DISABLED', `${mealLabel} session is currently disabled.`);
   }
 
-  const pubCheck = await db
-    .prepare('SELECT id FROM weekly_menu_entries WHERE is_published = 1 LIMIT 1')
-    .first<{ id: number }>();
-  if (pubCheck) {
-    const cell = await db
-      .prepare('SELECT * FROM weekly_menu_entries WHERE day_of_week = ? AND meal_type = ? AND is_published = 1')
-      .bind(weekday, mealType)
-      .first<WeeklyMenuRow>();
-    const rawDish = cell ? (student.food_category === 'NON_VEG' ? cell.non_veg_dish : cell.veg_dish).trim() : '';
-    if (!rawDish) {
-      throw new ApiError(400, 'MEAL_NOT_SCHEDULED', `${mealLabel} is not scheduled for today.`);
-    }
+  const cell = await db
+    .prepare('SELECT * FROM weekly_menu_entries WHERE day_of_week = ? AND meal_type = ? AND is_published = 1')
+    .bind(weekday, mealType)
+    .first<WeeklyMenuRow>();
+  const specialDishName = resolveStudentSpecialDish(cell ?? undefined, student.food_category);
+  if (!cell || !specialDishName) {
+    throw new ApiError(
+      400,
+      'SPECIAL_DISH_NOT_AVAILABLE',
+      `No Special Dish available for your food preference in ${mealLabel}. Regular dishes do not generate QR tokens.`
+    );
   }
 
   const existingCol = await db
@@ -450,10 +474,10 @@ export async function generateMealQr(
 
   const insertRes = await db
     .prepare(
-      `INSERT INTO meal_tokens (student_id, meal_session_id, token_hash, raw_token, status, expires_at, generated_at)
-       VALUES (?, ?, ?, ?, 'ACTIVE', ?, ?)`
+      `INSERT INTO meal_tokens (student_id, meal_session_id, token_hash, raw_token, special_dish_name, status, expires_at, generated_at)
+       VALUES (?, ?, ?, ?, ?, 'ACTIVE', ?, ?)`
     )
-    .bind(student.id, session.id, tokenHash, rawToken, expiresAt, nowIso)
+    .bind(student.id, session.id, tokenHash, rawToken, specialDishName, expiresAt, nowIso)
     .run();
   const tokenId = Number(insertRes.meta.last_row_id);
 
@@ -826,14 +850,19 @@ export async function getAdminWeeklyTimetable(db: D1Database): Promise<Record<st
     const meals: Record<string, unknown> = {};
     for (const mealType of MEAL_ORDER) {
       const cell = byKey.get(`${dayIdx}:${mealType}`);
+      const regDish = resolveRegularDish(cell);
+      const { vegSpecialDish, nonVegSpecialDish } = resolveCategorySpecialDishes(cell);
       meals[mealType] = {
         day_of_week: dayIdx,
         meal_type: mealType,
         meal_label: MEAL_LABELS[mealType],
-        veg_dish: cell?.veg_dish ?? '',
-        non_veg_dish: cell?.non_veg_dish ?? '',
-        special_dish: cell?.special_dish ?? '',
-        special_dish_available: cell?.special_dish_available === 1,
+        regular_dish: regDish,
+        veg_dish: regDish || cell?.veg_dish || '',
+        non_veg_dish: regDish || cell?.non_veg_dish || '',
+        veg_special_dish: vegSpecialDish,
+        non_veg_special_dish: nonVegSpecialDish,
+        special_dish: vegSpecialDish || nonVegSpecialDish,
+        special_dish_available: Boolean(vegSpecialDish || nonVegSpecialDish),
         is_published: cell?.is_published === 1,
       };
     }
@@ -848,8 +877,11 @@ export async function saveWeeklyTimetable(
   entries: Array<{
     day_of_week: number;
     meal_type: string;
-    veg_dish: string;
-    non_veg_dish: string;
+    regular_dish?: string;
+    veg_dish?: string;
+    non_veg_dish?: string;
+    veg_special_dish?: string;
+    non_veg_special_dish?: string;
     special_dish?: string;
     special_dish_available?: boolean;
   }>,
@@ -860,17 +892,25 @@ export async function saveWeeklyTimetable(
   const nowIso = nowUtcIso();
 
   for (const item of entries) {
-    const veg = item.meal_type === 'SNACKS' ? (item.veg_dish || item.non_veg_dish).trim() : item.veg_dish.trim();
-    const nonVeg = item.meal_type === 'SNACKS' ? veg : item.non_veg_dish.trim();
-    const spDish = (item.special_dish || '').trim();
-    const spAvail = item.special_dish_available && spDish ? 1 : 0;
+    const regDish = (item.regular_dish || item.veg_dish || item.non_veg_dish || '').trim();
+    let vegSp = (item.veg_special_dish || '').trim();
+    let nonVegSp = (item.non_veg_special_dish || '').trim();
+    const legacySp = (item.special_dish || '').trim();
+    if (!vegSp && !nonVegSp && item.special_dish_available && legacySp) {
+      vegSp = legacySp;
+      nonVegSp = legacySp;
+    }
+    const spSummary = vegSp || nonVegSp;
+    const spAvail = spSummary ? 1 : 0;
     await db
       .prepare(
         `UPDATE weekly_menu_entries
-         SET veg_dish = ?, non_veg_dish = ?, special_dish = ?, special_dish_available = ?, updated_at = ?
+         SET regular_dish = ?, veg_dish = ?, non_veg_dish = ?,
+             veg_special_dish = ?, non_veg_special_dish = ?,
+             special_dish = ?, special_dish_available = ?, updated_at = ?
          WHERE day_of_week = ? AND meal_type = ?`
       )
-      .bind(veg, nonVeg, spDish, spAvail, nowIso, item.day_of_week, item.meal_type)
+      .bind(regDish, regDish, regDish, vegSp, nonVegSp, spSummary, spAvail, nowIso, item.day_of_week, item.meal_type)
       .run();
   }
 
@@ -931,13 +971,15 @@ export async function getStudentWeeklyMenu(db: D1Database, student: StudentRow):
     const meals: Record<string, unknown> = {};
     for (const mealType of MEAL_ORDER) {
       const cell = byKey.get(`${dayIdx}:${mealType}`);
-      const raw = cell && cell.is_published === 1 ? (isNonVeg ? cell.non_veg_dish : cell.veg_dish).trim() : '';
-      const sp = cell && cell.is_published === 1 ? (cell.special_dish || '').trim() : '';
-      const spAvail = Boolean(cell && cell.is_published === 1 && cell.special_dish_available === 1 && sp);
+      const isPub = cell && cell.is_published === 1;
+      const raw = isPub ? resolveRegularDish(cell) : '';
+      const sp = isPub ? resolveStudentSpecialDish(cell, student.food_category) : '';
+      const spAvail = Boolean(sp);
       meals[mealType] = {
         meal_type: mealType,
         meal_label: MEAL_LABELS[mealType],
         dish: raw || 'Not scheduled',
+        regular_dish: raw,
         is_scheduled: Boolean(raw),
         special_dish: sp,
         special_dish_available: spAvail,

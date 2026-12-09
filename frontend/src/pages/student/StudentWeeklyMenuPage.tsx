@@ -48,7 +48,7 @@ const StudentWeeklyMenuPage: React.FC = () => {
               <FoodCategoryBadge category={activeCategory} size="md" />
             </div>
             <p className="text-xs text-[#9CA3AF] mt-1">
-              Read-only {isNonVeg ? 'Non-Veg' : 'Veg'} weekly timetable (Monday – Sunday)
+              Read-only weekly timetable (Monday – Sunday) • Regular dishes for all students &amp; {isNonVeg ? 'Non-Veg' : 'Veg'} Special Dishes
             </p>
           </div>
         </div>

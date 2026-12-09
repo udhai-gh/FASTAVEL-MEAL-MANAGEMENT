@@ -23,10 +23,9 @@ const MEAL_COLS: Array<{ key: MealType; label: string }> = [
 ];
 
 type CellState = {
-  veg_dish: string;
-  non_veg_dish: string;
-  special_dish: string;
-  special_dish_available: boolean;
+  regular_dish: string;
+  veg_special_dish: string;
+  non_veg_special_dish: string;
 };
 
 type GridState = Record<string, CellState>;
@@ -83,10 +82,9 @@ const AdminWeeklyMenuPage: React.FC = () => {
       for (const col of MEAL_COLS) {
         const cell = day.meals[col.key];
         next[cellKey(day.day_of_week, col.key)] = {
-          veg_dish: cell?.veg_dish ?? '',
-          non_veg_dish: cell?.non_veg_dish ?? '',
-          special_dish: cell?.special_dish ?? '',
-          special_dish_available: Boolean(cell?.special_dish_available),
+          regular_dish: cell?.regular_dish || cell?.veg_dish || cell?.non_veg_dish || '',
+          veg_special_dish: cell?.veg_special_dish ?? '',
+          non_veg_special_dish: cell?.non_veg_special_dish ?? '',
         };
       }
     }
@@ -98,18 +96,18 @@ const AdminWeeklyMenuPage: React.FC = () => {
       const entries = (data?.days ?? []).flatMap((day) =>
         MEAL_COLS.map((col) => {
           const val = grid[cellKey(day.day_of_week, col.key)] || {
-            veg_dish: '',
-            non_veg_dish: '',
-            special_dish: '',
-            special_dish_available: false,
+            regular_dish: '',
+            veg_special_dish: '',
+            non_veg_special_dish: '',
           };
           return {
             day_of_week: day.day_of_week,
             meal_type: col.key,
-            veg_dish: val.veg_dish,
-            non_veg_dish: val.non_veg_dish,
-            special_dish: val.special_dish,
-            special_dish_available: val.special_dish_available,
+            regular_dish: val.regular_dish,
+            veg_dish: val.regular_dish,
+            non_veg_dish: val.regular_dish,
+            veg_special_dish: val.veg_special_dish,
+            non_veg_special_dish: val.non_veg_special_dish,
           };
         })
       );
@@ -160,16 +158,15 @@ const AdminWeeklyMenuPage: React.FC = () => {
     dayOfWeek: number,
     mealType: MealType,
     field: keyof CellState,
-    value: string | boolean
+    value: string
   ) => {
     const key = cellKey(dayOfWeek, mealType);
     setGrid((prev) => ({
       ...prev,
       [key]: {
-        veg_dish: prev[key]?.veg_dish ?? '',
-        non_veg_dish: prev[key]?.non_veg_dish ?? '',
-        special_dish: prev[key]?.special_dish ?? '',
-        special_dish_available: prev[key]?.special_dish_available ?? false,
+        regular_dish: prev[key]?.regular_dish ?? '',
+        veg_special_dish: prev[key]?.veg_special_dish ?? '',
+        non_veg_special_dish: prev[key]?.non_veg_special_dish ?? '',
         [field]: value,
       },
     }));
@@ -299,92 +296,77 @@ const AdminWeeklyMenuPage: React.FC = () => {
                       {MEAL_COLS.map((col) => {
                         const key = cellKey(day.day_of_week, col.key);
                         const val = grid[key] || {
-                          veg_dish: '',
-                          non_veg_dish: '',
-                          special_dish: '',
-                          special_dish_available: false,
+                          regular_dish: '',
+                          veg_special_dish: '',
+                          non_veg_special_dish: '',
                         };
-                        const vegList = splitDishes(val.veg_dish);
-                        const nonVegList = splitDishes(val.non_veg_dish);
-                        const hasSpecial = Boolean(val.special_dish.trim());
+                        const regularList = splitDishes(val.regular_dish);
+                        const hasVegSpecial = Boolean(val.veg_special_dish.trim());
+                        const hasNonVegSpecial = Boolean(val.non_veg_special_dish.trim());
 
                         return (
                           <td key={col.key} className="px-4 py-4 align-top">
                             {isEditing ? (
                               <div className="space-y-2.5">
                                 <div>
-                                  <label className="block text-[10px] font-bold uppercase text-[#34D399] mb-1">
-                                    {col.key === 'SNACKS' ? 'Regular Snacks' : 'Regular Veg Dishes'}
+                                  <label className="block text-[10px] font-bold uppercase text-[#9CA3AF] mb-1">
+                                    Regular Dish
                                   </label>
                                   <textarea
                                     rows={2}
-                                    value={val.veg_dish}
-                                    onChange={(e) => updateCell(day.day_of_week, col.key, 'veg_dish', e.target.value)}
-                                    placeholder="e.g. Idli, Sambar, Bread, Chutney"
+                                    value={val.regular_dish}
+                                    onChange={(e) =>
+                                      updateCell(day.day_of_week, col.key, 'regular_dish', e.target.value)
+                                    }
+                                    placeholder="e.g. Chapathi"
                                     className="w-full rounded-xl bg-[#111820] border border-[#263442] px-2.5 py-1.5 text-xs text-[#F9FAFB] placeholder-[#6B7280] focus:outline-none focus:border-[#10B981]"
                                   />
                                 </div>
-                                {col.key !== 'SNACKS' && (
+
+                                <div className="pt-2 border-t border-[#263442]/80 space-y-2">
+                                  <div>
+                                    <label className="block text-[10px] font-bold uppercase text-[#34D399] mb-1">
+                                      Veg Special Dish
+                                    </label>
+                                    <input
+                                      type="text"
+                                      value={val.veg_special_dish}
+                                      onChange={(e) =>
+                                        updateCell(day.day_of_week, col.key, 'veg_special_dish', e.target.value)
+                                      }
+                                      placeholder="e.g. Paneer Kurma"
+                                      className="w-full rounded-xl bg-[#111820] border border-[#263442] px-2.5 py-1.5 text-xs text-[#F9FAFB] placeholder-[#6B7280] focus:outline-none focus:border-[#10B981]"
+                                    />
+                                  </div>
                                   <div>
                                     <label className="block text-[10px] font-bold uppercase text-rose-400 mb-1">
-                                      Regular Non-Veg Dishes
+                                      Non-Veg Special Dish
                                     </label>
-                                    <textarea
-                                      rows={2}
-                                      value={val.non_veg_dish}
+                                    <input
+                                      type="text"
+                                      value={val.non_veg_special_dish}
                                       onChange={(e) =>
-                                        updateCell(day.day_of_week, col.key, 'non_veg_dish', e.target.value)
+                                        updateCell(day.day_of_week, col.key, 'non_veg_special_dish', e.target.value)
                                       }
-                                      placeholder="e.g. Idli, Sambar, Chicken Curry"
+                                      placeholder="e.g. Chicken Gravy"
                                       className="w-full rounded-xl bg-[#111820] border border-[#263442] px-2.5 py-1.5 text-xs text-[#F9FAFB] placeholder-[#6B7280] focus:outline-none focus:border-rose-400"
                                     />
                                   </div>
-                                )}
-
-                                {/* Special Dish field + Available/Not Available toggle */}
-                                <div className="pt-2 border-t border-[#263442]/80 space-y-1.5">
-                                  <label className="block text-[10px] font-bold uppercase text-amber-400">
-                                    Special Dish (QR Eligible)
-                                  </label>
-                                  <input
-                                    type="text"
-                                    value={val.special_dish}
-                                    onChange={(e) =>
-                                      updateCell(day.day_of_week, col.key, 'special_dish', e.target.value)
-                                    }
-                                    placeholder="e.g. Bread Omelette"
-                                    className="w-full rounded-xl bg-[#111820] border border-[#263442] px-2.5 py-1.5 text-xs text-[#F9FAFB] placeholder-[#6B7280] focus:outline-none focus:border-amber-400"
-                                  />
-                                  <select
-                                    value={val.special_dish_available ? 'AVAILABLE' : 'NOT_AVAILABLE'}
-                                    onChange={(e) =>
-                                      updateCell(
-                                        day.day_of_week,
-                                        col.key,
-                                        'special_dish_available',
-                                        e.target.value === 'AVAILABLE'
-                                      )
-                                    }
-                                    className="w-full rounded-xl bg-[#111820] border border-[#263442] px-2.5 py-1.5 text-[11px] font-semibold text-[#F9FAFB] focus:outline-none focus:border-amber-400"
-                                  >
-                                    <option value="NOT_AVAILABLE">Not Available</option>
-                                    <option value="AVAILABLE">Available</option>
-                                  </select>
                                 </div>
                               </div>
                             ) : (
                               <div className="space-y-2">
-                                {vegList.length === 0 && nonVegList.length === 0 ? (
+                                {regularList.length === 0 && !hasVegSpecial && !hasNonVegSpecial ? (
                                   <span className="text-xs italic text-[#9CA3AF]/60">Not scheduled</span>
                                 ) : (
                                   <>
-                                    {vegList.length > 0 && (
+                                    {regularList.length > 0 && (
                                       <div>
-                                        <p className="text-[10px] font-bold uppercase text-[#34D399] mb-1">
-                                          {col.key === 'SNACKS' ? 'Regular' : 'Regular Veg'}
+                                        <p className="text-[10px] font-bold uppercase text-[#9CA3AF] mb-1">
+                                          Regular Dish
                                         </p>
                                         <ul className="space-y-1">
-                                          {vegList.map((dish, dIdx) => (
+                                          {regularList.map((dish, dIdx) => (
                                             <li key={dIdx} className="flex items-start gap-1.5 text-xs text-[#F9FAFB]">
                                               <UtensilsCrossed className="w-3 h-3 text-[#10B981] flex-shrink-0 mt-0.5" />
                                               <span>{dish}</span>
@@ -393,43 +375,34 @@ const AdminWeeklyMenuPage: React.FC = () => {
                                         </ul>
                                       </div>
                                     )}
-                                    {col.key !== 'SNACKS' && nonVegList.length > 0 && (
-                                      <div className={vegList.length > 0 ? 'pt-1.5 border-t border-[#263442]/70' : ''}>
-                                        <p className="text-[10px] font-bold uppercase text-rose-400 mb-1">
-                                          Regular Non-Veg
-                                        </p>
-                                        <ul className="space-y-1">
-                                          {nonVegList.map((dish, dIdx) => (
-                                            <li key={dIdx} className="flex items-start gap-1.5 text-xs text-[#F9FAFB]">
-                                              <UtensilsCrossed className="w-3 h-3 text-rose-400 flex-shrink-0 mt-0.5" />
-                                              <span>{dish}</span>
-                                            </li>
-                                          ))}
-                                        </ul>
+
+                                    {(hasVegSpecial || hasNonVegSpecial) && (
+                                      <div className="pt-2 border-t border-[#263442]/70 space-y-1.5">
+                                        {hasVegSpecial && (
+                                          <div>
+                                            <span className="text-[10px] font-bold uppercase text-[#34D399] flex items-center gap-1">
+                                              <Sparkles className="w-3 h-3" />
+                                              Veg Special Dish
+                                            </span>
+                                            <p className="text-xs font-semibold text-[#F9FAFB] mt-0.5">
+                                              {val.veg_special_dish}
+                                            </p>
+                                          </div>
+                                        )}
+                                        {hasNonVegSpecial && (
+                                          <div>
+                                            <span className="text-[10px] font-bold uppercase text-rose-400 flex items-center gap-1">
+                                              <Sparkles className="w-3 h-3" />
+                                              Non-Veg Special Dish
+                                            </span>
+                                            <p className="text-xs font-semibold text-[#F9FAFB] mt-0.5">
+                                              {val.non_veg_special_dish}
+                                            </p>
+                                          </div>
+                                        )}
                                       </div>
                                     )}
                                   </>
-                                )}
-
-                                {hasSpecial && (
-                                  <div className="pt-2 border-t border-[#263442]/70">
-                                    <div className="flex items-center justify-between gap-2">
-                                      <span className="text-[10px] font-bold uppercase text-amber-400 flex items-center gap-1">
-                                        <Sparkles className="w-3 h-3" />
-                                        Special Dish
-                                      </span>
-                                      <span
-                                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                                          val.special_dish_available
-                                            ? 'bg-emerald-500/15 text-[#34D399] border-emerald-500/35'
-                                            : 'bg-[#1B2633] text-[#9CA3AF] border-[#263442]'
-                                        }`}
-                                      >
-                                        {val.special_dish_available ? 'Available' : 'Not Available'}
-                                      </span>
-                                    </div>
-                                    <p className="text-xs font-semibold text-[#F9FAFB] mt-1">{val.special_dish}</p>
-                                  </div>
                                 )}
                               </div>
                             )}
@@ -454,7 +427,8 @@ const AdminWeeklyMenuPage: React.FC = () => {
           <div>
             <h2 className="text-base font-extrabold text-[#F9FAFB]">Generate Special Dish QR Tokens</h2>
             <p className="text-xs text-[#9CA3AF]">
-              QR tokens are generated only for a Special Dish marked <span className="text-[#34D399] font-semibold">Available</span> (never for regular dishes).
+              QR tokens are generated only for configured <span className="text-[#34D399] font-semibold">Veg Special Dish</span> and{' '}
+              <span className="text-rose-400 font-semibold">Non-Veg Special Dish</span> entries matching each student&apos;s food preference (never for Regular Dishes).
             </p>
           </div>
         </div>
@@ -528,7 +502,7 @@ const AdminWeeklyMenuPage: React.FC = () => {
           <div className="w-full max-w-md bg-[#151D27] border border-[#263442] rounded-3xl p-6 space-y-4 shadow-2xl">
             <h3 className="text-lg font-extrabold text-[#F9FAFB]">Confirm Special Dish Token Generation</h3>
             <p className="text-sm text-[#9CA3AF]">
-              Generate QR tokens for the Available Special Dish in{' '}
+              Generate QR tokens for the configured Veg / Non-Veg Special Dish in{' '}
               <span className="text-[#34D399] font-bold">
                 {MEAL_COLS.find((c) => c.key === genMealType)?.label}
               </span>{' '}

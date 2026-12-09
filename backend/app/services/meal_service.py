@@ -59,6 +59,29 @@ def _menu_for_category(session: MealSession, food_category: str) -> str:
     return session.veg_menu or "Standard Veg Meal"
 
 
+def _resolve_regular_dish(cell: WeeklyMenuEntry | None) -> str:
+    if not cell:
+        return ""
+    return (cell.regular_dish or cell.veg_dish or cell.non_veg_dish or "").strip()
+
+
+def _resolve_category_special_dishes(cell: WeeklyMenuEntry | None) -> tuple[str, str]:
+    """Return (veg_special_dish, non_veg_special_dish) without cross-leaking categories."""
+    if not cell:
+        return ("", "")
+    veg_sp = (cell.veg_special_dish or "").strip()
+    non_veg_sp = (cell.non_veg_special_dish or "").strip()
+    if not veg_sp and not non_veg_sp and cell.special_dish_available and (cell.special_dish or "").strip():
+        legacy = cell.special_dish.strip()
+        return (legacy, legacy)
+    return (veg_sp, non_veg_sp)
+
+
+def _resolve_student_special_dish(cell: WeeklyMenuEntry | None, food_category: str) -> str:
+    veg_sp, non_veg_sp = _resolve_category_special_dishes(cell)
+    return non_veg_sp if food_category == FoodCategory.NON_VEG.value else veg_sp
+
+
 class MealService:
     @staticmethod
     def get_student_meals_dashboard(db: Session, student: Student) -> dict:
@@ -107,14 +130,14 @@ class MealService:
             weekly_cell = today_weekly_entries.get(s.meal_type)
             if has_published_timetable:
                 raw_dish = (
-                    (weekly_cell.non_veg_dish if student.food_category == FoodCategory.NON_VEG.value else weekly_cell.veg_dish).strip()
+                    (weekly_cell.regular_dish or weekly_cell.veg_dish or weekly_cell.non_veg_dish or "").strip()
                     if weekly_cell
                     else ""
                 )
                 is_meal_scheduled = bool(raw_dish)
                 assigned_menu = raw_dish or "Not scheduled"
-                special_dish = weekly_cell.special_dish.strip() if weekly_cell else ""
-                special_dish_available = bool(weekly_cell and weekly_cell.special_dish_available and special_dish)
+                special_dish = _resolve_student_special_dish(weekly_cell, student.food_category)
+                special_dish_available = bool(special_dish)
             else:
                 is_meal_scheduled = True
                 assigned_menu = _menu_for_category(s, student.food_category)
@@ -152,7 +175,7 @@ class MealService:
             elif s.start_time <= now_t <= s.end_time:
                 availability = "AVAILABLE"
                 collection_status = "ACTIVE_QR" if active_token else "PENDING"
-                can_generate = bool(student.is_active)
+                can_generate = bool(student.is_active) and special_dish_available
                 status_label = "Available"
                 next_text = f"Open until {format_time_12h(s.end_time)}"
             else:
@@ -234,33 +257,22 @@ class MealService:
             )
 
         WeeklyMenuEntry.__table__.create(bind=db.get_bind(), checkfirst=True)
-        has_published_timetable = (
-            db.scalar(
-                select(WeeklyMenuEntry.id).where(WeeklyMenuEntry.is_published.is_(True)).limit(1)
+        weekly_cell = db.scalar(
+            select(WeeklyMenuEntry).where(
+                WeeklyMenuEntry.day_of_week == today.weekday(),
+                WeeklyMenuEntry.meal_type == meal_type,
+                WeeklyMenuEntry.is_published.is_(True),
             )
-            is not None
         )
-        if has_published_timetable:
-            weekly_cell = db.scalar(
-                select(WeeklyMenuEntry).where(
-                    WeeklyMenuEntry.day_of_week == today.weekday(),
-                    WeeklyMenuEntry.meal_type == meal_type,
-                    WeeklyMenuEntry.is_published.is_(True),
-                )
+        special_dish_name = _resolve_student_special_dish(weekly_cell, student.food_category)
+        if not weekly_cell or not special_dish_name:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "code": "SPECIAL_DISH_NOT_AVAILABLE",
+                    "message": f"No Special Dish available for your food preference in {meal_label}. Regular dishes do not generate QR tokens.",
+                },
             )
-            raw_dish = (
-                (weekly_cell.non_veg_dish if student.food_category == FoodCategory.NON_VEG.value else weekly_cell.veg_dish).strip()
-                if weekly_cell
-                else ""
-            )
-            if not raw_dish:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail={
-                        "code": "MEAL_NOT_SCHEDULED",
-                        "message": f"{meal_label} is not scheduled for today.",
-                    },
-                )
 
         # Already collected check
         existing = MealRepository.get_collection(db, student.id, session.id)
@@ -293,6 +305,8 @@ class MealService:
 
         expires_at = combine_kolkata(today, session.end_time)
         token, raw_token = MealRepository.create_token(db, student.id, session.id, expires_at)
+        token.special_dish_name = special_dish_name
+        db.commit()
 
         AuditRepository.log(
             db=db,
@@ -574,14 +588,19 @@ class MealService:
             meals_map = {}
             for meal_type in MEAL_ORDER:
                 cell = by_key[(day_idx, meal_type)]
+                reg_dish = _resolve_regular_dish(cell)
+                veg_sp, non_veg_sp = _resolve_category_special_dishes(cell)
                 meals_map[meal_type] = {
                     "day_of_week": day_idx,
                     "meal_type": meal_type,
                     "meal_label": MEAL_LABELS.get(meal_type, meal_type.title()),
-                    "veg_dish": cell.veg_dish,
-                    "non_veg_dish": cell.non_veg_dish,
-                    "special_dish": cell.special_dish,
-                    "special_dish_available": cell.special_dish_available,
+                    "regular_dish": reg_dish,
+                    "veg_dish": reg_dish or cell.veg_dish,
+                    "non_veg_dish": reg_dish or cell.non_veg_dish,
+                    "veg_special_dish": veg_sp,
+                    "non_veg_special_dish": non_veg_sp,
+                    "special_dish": veg_sp or non_veg_sp,
+                    "special_dish_available": bool(veg_sp or non_veg_sp),
                     "is_published": cell.is_published,
                 }
             days.append(
@@ -618,16 +637,25 @@ class MealService:
                 )
                 db.add(cell)
                 existing[(item.day_of_week, item.meal_type)] = cell
-            if item.meal_type == "SNACKS":
-                snack_dish = (item.veg_dish or item.non_veg_dish).strip()
-                cell.veg_dish = snack_dish
-                cell.non_veg_dish = snack_dish
-            else:
-                cell.veg_dish = item.veg_dish.strip()
-                cell.non_veg_dish = item.non_veg_dish.strip()
-            sp_dish = getattr(item, "special_dish", "").strip()
-            cell.special_dish = sp_dish
-            cell.special_dish_available = bool(getattr(item, "special_dish_available", False) and sp_dish)
+            reg_dish = (getattr(item, "regular_dish", "") or "").strip()
+            if not reg_dish:
+                reg_dish = (item.veg_dish or item.non_veg_dish or "").strip()
+            cell.regular_dish = reg_dish
+            cell.veg_dish = reg_dish
+            cell.non_veg_dish = reg_dish
+
+            veg_sp = (getattr(item, "veg_special_dish", "") or "").strip()
+            non_veg_sp = (getattr(item, "non_veg_special_dish", "") or "").strip()
+            legacy_sp = (getattr(item, "special_dish", "") or "").strip()
+            legacy_avail = bool(getattr(item, "special_dish_available", False))
+            if not veg_sp and not non_veg_sp and legacy_avail and legacy_sp:
+                veg_sp = legacy_sp
+                non_veg_sp = legacy_sp
+
+            cell.veg_special_dish = veg_sp
+            cell.non_veg_special_dish = non_veg_sp
+            cell.special_dish = veg_sp or non_veg_sp
+            cell.special_dish_available = bool(veg_sp or non_veg_sp)
             cell.updated_at = now_dt
 
         if publish:
@@ -674,9 +702,9 @@ class MealService:
             for meal_type in MEAL_ORDER:
                 cell = by_key[(day_idx, meal_type)]
                 if cell.is_published:
-                    raw = (cell.non_veg_dish if is_non_veg else cell.veg_dish).strip()
-                    sp = cell.special_dish.strip()
-                    sp_avail = bool(cell.special_dish_available and sp)
+                    raw = _resolve_regular_dish(cell)
+                    sp = _resolve_student_special_dish(cell, student.food_category)
+                    sp_avail = bool(sp)
                 else:
                     raw = ""
                     sp = ""
@@ -685,6 +713,7 @@ class MealService:
                     "meal_type": meal_type,
                     "meal_label": MEAL_LABELS.get(meal_type, meal_type.title()),
                     "dish": raw if raw else "Not scheduled",
+                    "regular_dish": raw,
                     "is_scheduled": bool(raw),
                     "special_dish": sp,
                     "special_dish_available": sp_avail,
@@ -886,13 +915,13 @@ class MealService:
                 WeeklyMenuEntry.is_published.is_(True),
             )
         )
-        special_dish_name = weekly_entry.special_dish.strip() if weekly_entry else ""
-        if not weekly_entry or not special_dish_name or not weekly_entry.special_dish_available:
+        veg_sp, non_veg_sp = _resolve_category_special_dishes(weekly_entry)
+        if not weekly_entry or (not veg_sp and not non_veg_sp):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail={
                     "code": "SPECIAL_DISH_NOT_AVAILABLE",
-                    "message": f"No available Special Dish for {MEAL_LABELS.get(mt, mt)} on {meal_date_str}. QR tokens are only generated for Available Special Dishes.",
+                    "message": f"No Special Dish configured for {MEAL_LABELS.get(mt, mt)} on {meal_date_str}. Regular dishes never generate QR tokens.",
                 },
             )
 
@@ -900,15 +929,13 @@ class MealService:
             select(Student).where(Student.is_active.is_(True), Student.account_status == "ACTIVE")
         ).all()
 
-        existing_token_student_ids = set(
-            db.scalars(
-                select(MealToken.student_id).where(
-                    MealToken.meal_session_id == session.id,
-                    MealToken.special_dish_name == special_dish_name,
-                    MealToken.status.in_([TokenStatus.ACTIVE.value, TokenStatus.USED.value]),
-                )
-            ).all()
-        )
+        existing_tokens = db.execute(
+            select(MealToken.student_id, MealToken.special_dish_name).where(
+                MealToken.meal_session_id == session.id,
+                MealToken.status.in_([TokenStatus.ACTIVE.value, TokenStatus.USED.value]),
+            )
+        ).all()
+        existing_token_pairs = {(row[0], row[1]) for row in existing_tokens}
         existing_collection_student_ids = set(
             db.scalars(
                 select(MealCollection.student_id).where(MealCollection.meal_session_id == session.id)
@@ -925,9 +952,15 @@ class MealService:
 
         expires_at = combine_kolkata(d, session.end_time)
         generated_count = 0
+        veg_generated_count = 0
+        non_veg_generated_count = 0
         skipped_count = 0
 
         for st in active_students:
+            target_special = non_veg_sp if st.food_category == FoodCategory.NON_VEG.value else veg_sp
+            if not target_special:
+                continue
+
             if st.id not in existing_tx_student_ids:
                 db.add(
                     MealTransaction(
@@ -938,7 +971,7 @@ class MealService:
                         collection_status=MealTransactionStatus.NOT_RECEIVED.value,
                     )
                 )
-            if st.id in existing_token_student_ids or st.id in existing_collection_student_ids:
+            if (st.id, target_special) in existing_token_pairs or st.id in existing_collection_student_ids:
                 skipped_count += 1
                 continue
 
@@ -950,12 +983,16 @@ class MealService:
                     meal_session_id=session.id,
                     token_hash=token_hash,
                     raw_token=raw_token,
-                    special_dish_name=special_dish_name,
+                    special_dish_name=target_special,
                     status=TokenStatus.ACTIVE.value,
                     expires_at=expires_at,
                 )
             )
             generated_count += 1
+            if st.food_category == FoodCategory.NON_VEG.value:
+                non_veg_generated_count += 1
+            else:
+                veg_generated_count += 1
 
         db.commit()
 
@@ -968,18 +1005,27 @@ class MealService:
             metadata={
                 "meal_date": meal_date_str,
                 "meal_type": mt,
+                "veg_special_dish": veg_sp,
+                "non_veg_special_dish": non_veg_sp,
                 "generated_count": generated_count,
+                "veg_generated_count": veg_generated_count,
+                "non_veg_generated_count": non_veg_generated_count,
                 "skipped_count": skipped_count,
             },
         )
 
+        special_summary = " / ".join(part for part in [veg_sp and f"Veg: {veg_sp}", non_veg_sp and f"Non-Veg: {non_veg_sp}"] if part)
         return {
             "meal_date": meal_date_str,
             "meal_type": mt,
             "meal_label": MEAL_LABELS.get(mt, mt.title()),
-            "special_dish": special_dish_name,
+            "special_dish": special_summary,
+            "veg_special_dish": veg_sp,
+            "non_veg_special_dish": non_veg_sp,
             "session_id": session.id,
             "generated_count": generated_count,
+            "veg_generated_count": veg_generated_count,
+            "non_veg_generated_count": non_veg_generated_count,
             "skipped_count": skipped_count,
             "total_active_students": len(active_students),
         }
