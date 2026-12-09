@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../contexts/AuthContext';
 import { studentService } from '../../services';
 import { FoodCategoryBadge } from '../../components/FoodCategoryBadge';
@@ -23,7 +23,6 @@ import type {
   StudentMealCard,
   StudentMealsDashboard,
   StudentSavedMenusResponse,
-  StudentTokenItem,
 } from '../../types';
 
 function qrCacheKey(studentId: string, mealType: MealType, sessionDate: string) {
@@ -76,6 +75,7 @@ const availabilityBadgeStyle: Record<string, string> = {
 
 const StudentDashboard: React.FC = () => {
   const { user } = useAuth();
+  const queryClient = useQueryClient();
   const [activeQR, setActiveQR] = useState<GeneratedMealQR | null>(null);
   const [justReceivedMeal, setJustReceivedMeal] = useState<string | null>(null);
   const [qrError, setQrError] = useState('');
@@ -91,15 +91,6 @@ const StudentDashboard: React.FC = () => {
   const { data, isLoading, refetch } = useQuery({
     queryKey: ['student-meals-today', user?.user_id],
     queryFn: () => studentService.getTodayMeals().then((r) => r.data.data as StudentMealsDashboard),
-    enabled: !!user?.user_id,
-    staleTime: 0,
-    refetchOnMount: 'always',
-    refetchInterval: activeQR ? 3500 : 15000,
-  });
-
-  const { data: myTokens = [], refetch: refetchTokens } = useQuery({
-    queryKey: ['student-tokens', user?.user_id],
-    queryFn: () => studentService.getMyTokens().then((r) => r.data.data as StudentTokenItem[]),
     enabled: !!user?.user_id,
     staleTime: 0,
     refetchOnMount: 'always',
@@ -128,36 +119,45 @@ const StudentDashboard: React.FC = () => {
     }
   }, [data, activeQR, user?.student_id]);
 
-  const openTokenModal = (tok: StudentTokenItem) => {
-    setQrError('');
-    if (!tok.qr_image || !tok.raw_token) {
-      setQrError('QR image unavailable for this token.');
-      return;
-    }
-    setActiveQR({
-      token_id: tok.token_id,
-      raw_token: tok.raw_token,
-      qr_image: tok.qr_image,
-      meal_type: tok.meal_type,
-      meal_label: tok.meal_label,
-      food_category: tok.food_category,
-      session_date: tok.meal_date,
-      timing_display: tok.timing_display,
-      expires_at: tok.expires_at,
-      generated_at: tok.generated_at,
-    });
-  };
+  const generateMutation = useMutation({
+    mutationFn: (mealType: MealType) =>
+      studentService.generateMealQR(mealType).then((r) => r.data.data as GeneratedMealQR),
+    onSuccess: (qrData) => {
+      setQrError('');
+      setActiveQR(qrData);
+      if (user?.student_id) {
+        sessionStorage.setItem(
+          qrCacheKey(user.student_id, qrData.meal_type, qrData.session_date),
+          JSON.stringify(qrData)
+        );
+      }
+      queryClient.invalidateQueries({ queryKey: ['student-meals-today', user?.user_id] });
+    },
+    onError: (err: unknown) => {
+      const e = err as { response?: { data?: { error?: { message?: string } } } };
+      setQrError(e?.response?.data?.error?.message || 'Unable to generate QR code right now.');
+    },
+  });
 
-  const handleOpenExistingToken = (card: StudentMealCard) => {
+  const handleOpenOrGenerateQR = (card: StudentMealCard) => {
     setQrError('');
-    const adminToken = myTokens.find(
-      (t) => t.meal_date === card.session_date && t.meal_type === card.meal_type && t.status === 'ACTIVE'
-    );
-    if (adminToken) {
-      openTokenModal(adminToken);
-      return;
+    if (user?.student_id && card.active_token) {
+      const cached = sessionStorage.getItem(
+        qrCacheKey(user.student_id, card.meal_type, card.session_date)
+      );
+      if (cached) {
+        try {
+          const parsed = JSON.parse(cached) as GeneratedMealQR;
+          if (parsed.token_id === card.active_token.token_id) {
+            setActiveQR(parsed);
+            return;
+          }
+        } catch {
+          // regenerate cleanly
+        }
+      }
     }
-    setQrError(`No Admin-generated token found for ${card.meal_label} yet.`);
+    generateMutation.mutate(card.meal_type);
   };
 
   const scrollToSection = (id: string) => {
@@ -195,7 +195,6 @@ const StudentDashboard: React.FC = () => {
           <button
             onClick={() => {
               refetch();
-              refetchTokens();
               refetchMenus();
             }}
             className="self-start sm:self-center inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1B2633] hover:bg-[#233142] border border-[#263442] text-[#F9FAFB] text-xs font-semibold transition-colors"
@@ -215,14 +214,6 @@ const StudentDashboard: React.FC = () => {
         >
           <Clock className="w-3.5 h-3.5 text-[#34D399]" />
           Today’s Schedule
-        </button>
-        <button
-          type="button"
-          onClick={() => scrollToSection('student-tokens-section')}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1B2633] hover:bg-[#263442] text-xs font-bold text-[#F9FAFB] transition"
-        >
-          <QrCode className="w-3.5 h-3.5 text-[#34D399]" />
-          My Meal Tokens ({myTokens.length})
         </button>
         <button
           type="button"
@@ -388,111 +379,39 @@ const StudentDashboard: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Action Button (view Admin-issued token only; students cannot generate tokens) */}
+                {/* Action Button */}
                 <div className="px-5 pb-5 sm:px-6 sm:pb-6">
-                  {(() => {
-                    const issuedToken = myTokens.find(
-                      (t) => t.meal_date === meal.session_date && t.meal_type === meal.meal_type && t.status === 'ACTIVE'
-                    );
-                    if (isReceived) {
-                      return (
-                        <div className="w-full py-3 rounded-2xl bg-[#22C55E]/15 border border-[#22C55E]/35 text-[#22C55E] font-bold text-sm flex items-center justify-center gap-2">
-                          <CheckCircle2 className="w-4 h-4" />
-                          {meal.meal_label} Received
-                        </div>
-                      );
-                    }
-                    if (issuedToken) {
-                      return (
-                        <button
-                          onClick={() => handleOpenExistingToken(meal)}
-                          className="w-full py-3.5 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 transition-all bg-gradient-to-r from-[#10B981] to-[#34D399] hover:brightness-110 text-slate-950 shadow-lg shadow-emerald-950/50 active:scale-[0.99]"
-                        >
-                          <QrCode className="w-4 h-4" />
-                          View Token QR Code
-                        </button>
-                      );
-                    }
-                    return (
-                      <div className="w-full py-3.5 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 bg-[#1B2633] border border-[#263442] text-[#9CA3AF]/75">
-                        <QrCode className="w-4 h-4" />
-                        {meal.availability === 'EXPIRED' ? 'Expired' : 'Token not generated by Admin yet'}
-                      </div>
-                    );
-                  })()}
+                  {isReceived ? (
+                    <div className="w-full py-3 rounded-2xl bg-[#22C55E]/15 border border-[#22C55E]/35 text-[#22C55E] font-bold text-sm flex items-center justify-center gap-2">
+                      <CheckCircle2 className="w-4 h-4" />
+                      {meal.meal_label} Received
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => handleOpenOrGenerateQR(meal)}
+                      disabled={!meal.can_generate_qr || generateMutation.isPending}
+                      className={`w-full py-3.5 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 transition-all ${
+                        meal.can_generate_qr
+                          ? 'bg-gradient-to-r from-[#10B981] to-[#34D399] hover:brightness-110 text-slate-950 shadow-lg shadow-emerald-950/50 active:scale-[0.99]'
+                          : 'bg-[#1B2633] border border-[#263442] text-[#9CA3AF]/60 cursor-not-allowed'
+                      }`}
+                    >
+                      <QrCode className="w-4 h-4" />
+                      {meal.can_generate_qr
+                        ? meal.active_token
+                          ? 'View / Generate QR Code'
+                          : 'Generate QR Code'
+                        : meal.availability === 'EXPIRED'
+                        ? 'Expired'
+                        : meal.next_available_text}
+                    </button>
+                  )}
                 </div>
               </div>
             );
           })}
         </div>
       )}
-
-      {/* Student's Admin-Generated Meal Tokens */}
-      <div id="student-tokens-section" className="bg-[#151D27] rounded-3xl border border-[#263442] shadow-lg p-5 sm:p-6 space-y-4 scroll-mt-20">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center flex-shrink-0">
-              <QrCode className="w-5 h-5 text-[#34D399]" />
-            </div>
-            <div>
-              <h2 className="text-lg font-extrabold text-[#F9FAFB]">My Meal Tokens</h2>
-              <p className="text-xs text-[#9CA3AF]">
-                Tokens issued by Admin for your account — only generated dates &amp; meals appear here
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {myTokens.length === 0 ? (
-          <div className="rounded-2xl bg-[#111820] border border-[#263442] p-5 text-center text-xs text-[#9CA3AF]">
-            No meal tokens have been generated by Admin yet.
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {myTokens.map((tok) => {
-              const isUsed = tok.status === 'USED';
-              return (
-                <div
-                  key={tok.token_id}
-                  className="rounded-2xl bg-[#111820] border border-[#263442] p-4 flex flex-col justify-between gap-3"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="text-xs font-mono text-[#9CA3AF]">{tok.meal_date}</p>
-                      <p className="text-sm font-extrabold text-[#F9FAFB]">{tok.meal_label}</p>
-                      <p className="text-[11px] text-[#9CA3AF] mt-0.5">{tok.timing_display}</p>
-                    </div>
-                    <span
-                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
-                        isUsed
-                          ? 'bg-[#22C55E]/15 text-[#22C55E] border-[#22C55E]/35'
-                          : 'bg-emerald-500/15 text-[#34D399] border-emerald-500/35'
-                      }`}
-                    >
-                      {isUsed ? 'USED' : 'ACTIVE'}
-                    </span>
-                  </div>
-
-                  {!isUsed ? (
-                    <button
-                      type="button"
-                      onClick={() => openTokenModal(tok)}
-                      className="w-full py-2 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] hover:brightness-110 text-slate-950 text-xs font-bold flex items-center justify-center gap-1.5 transition"
-                    >
-                      <QrCode className="w-3.5 h-3.5" />
-                      Show QR Pass
-                    </button>
-                  ) : (
-                    <div className="w-full py-2 rounded-xl bg-[#22C55E]/10 border border-[#22C55E]/30 text-[#22C55E] text-xs font-bold text-center">
-                      Meal Received
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
 
       {/* Admin Saved Meal Menu (Read-Only, Filtered to Student Preference) */}
       <div id="student-menu-section" className="bg-[#151D27] rounded-3xl border border-[#263442] shadow-lg p-5 sm:p-6 space-y-4 scroll-mt-20">
@@ -605,6 +524,15 @@ const StudentDashboard: React.FC = () => {
                 <Sparkles className="w-3.5 h-3.5 animate-pulse" />
                 Present this QR at the food counter — updates live on scan
               </div>
+
+              <button
+                onClick={() => generateMutation.mutate(activeQR.meal_type)}
+                disabled={generateMutation.isPending}
+                className="w-full py-2.5 rounded-xl bg-[#1B2633] hover:bg-[#223041] border border-[#263442] text-[#F9FAFB] text-xs font-bold transition-colors flex items-center justify-center gap-1.5"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 text-[#34D399] ${generateMutation.isPending ? 'animate-spin' : ''}`} />
+                Regenerate Fresh QR
+              </button>
             </div>
           </div>
         </div>
