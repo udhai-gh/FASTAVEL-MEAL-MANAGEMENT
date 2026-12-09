@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.core.database import Base, get_db
 from app.core.security import hash_password
 from app.main import app
-from app.models import FoodCategory, FoodServer, OTPVerification, Student, User, UserRole
+from app.models import FoodCategory, FoodServer, OTPVerification, Student, User, UserRole, WeeklyMenuEntry
 from app.repositories.meal_repo import MealRepository
 
 IST = pytz.timezone("Asia/Kolkata")
@@ -104,6 +104,23 @@ def _seed_entities(db: Session) -> dict:
         is_active=True,
     )
     db.add(st)
+    # Seed published Special Dishes for Wednesday (2026-12-02) so legacy QR tests have an eligible Special Dish
+    for mt in ("BREAKFAST", "LUNCH", "SNACKS", "DINNER"):
+        db.add(
+            WeeklyMenuEntry(
+                day_of_week=_ist_dt(10, 0).date().weekday(),
+                meal_type=mt,
+                regular_dish="Idli, Sambar",
+                veg_dish="Idli, Sambar",
+                non_veg_dish="Idli, Sambar",
+                veg_special_dish="Veg Special",
+                non_veg_special_dish="Non-Veg Special",
+                special_dish="Veg Special",
+                special_dish_available=True,
+                is_published=True,
+                published_at=_ist_dt(6, 0),
+            )
+        )
     db.commit()
     return {"student": st, "srv1": srv1, "srv2": srv2}
 
@@ -1549,6 +1566,10 @@ def test_weekly_meal_timetable_veg_and_non_veg_students(client: TestClient, db_s
     veg_headers = {"Authorization": f"Bearer {veg_tok}"}
     non_veg_headers = {"Authorization": f"Bearer {non_veg_tok}"}
 
+    # Reset seeded weekly entries to test draft -> publish workflow cleanly
+    db_session.query(WeeklyMenuEntry).delete()
+    db_session.commit()
+
     # RBAC: Students and Servers cannot read or edit Admin weekly timetable
     assert client.get("/api/v1/admin/weekly-timetable").status_code == 401
     assert client.get("/api/v1/admin/weekly-timetable", headers=veg_headers).status_code == 403
@@ -1563,25 +1584,33 @@ def test_weekly_meal_timetable_veg_and_non_veg_students(client: TestClient, db_s
         headers={"Authorization": f"Bearer {srv_tok}"},
     ).status_code == 403
 
-    # Build 7-day entries: Monday (day 0) Breakfast -> Bread / Bread; Lunch -> Paneer / Chicken Gravy;
-    # Dinner -> Chapati / "" (Non-Veg unscheduled -> "Not scheduled")
+    # Build 7-day entries: Monday (day 0) Breakfast -> Regular "Bread" only;
+    # Lunch -> Regular "Rice, Sambar", Veg Special "Paneer", Non-Veg Special "Chicken Gravy";
+    # Dinner -> Regular "Chapati", Veg Special "Veg Kurma", Non-Veg Special ""
     entries = []
     for day_idx in range(7):
         for meal_type in ("BREAKFAST", "LUNCH", "SNACKS", "DINNER"):
-            veg_dish = f"Veg {meal_type.title()} D{day_idx}"
-            non_veg_dish = f"NonVeg {meal_type.title()} D{day_idx}"
+            regular_dish = f"Regular {meal_type.title()} D{day_idx}"
+            veg_special_dish = ""
+            non_veg_special_dish = ""
             if day_idx == 0 and meal_type == "BREAKFAST":
-                veg_dish, non_veg_dish = "Bread", "Bread"
+                regular_dish = "Bread"
             elif day_idx == 0 and meal_type == "LUNCH":
-                veg_dish, non_veg_dish = "Paneer", "Chicken Gravy"
+                regular_dish = "Rice, Sambar"
+                veg_special_dish = "Paneer"
+                non_veg_special_dish = "Chicken Gravy"
             elif day_idx == 0 and meal_type == "DINNER":
-                veg_dish, non_veg_dish = "Chapati", ""
+                regular_dish = "Chapati"
+                veg_special_dish = "Veg Kurma"
             entries.append(
                 {
                     "day_of_week": day_idx,
                     "meal_type": meal_type,
-                    "veg_dish": veg_dish,
-                    "non_veg_dish": non_veg_dish,
+                    "regular_dish": regular_dish,
+                    "veg_dish": regular_dish,
+                    "non_veg_dish": regular_dish,
+                    "veg_special_dish": veg_special_dish,
+                    "non_veg_special_dish": non_veg_special_dish,
                 }
             )
 
@@ -1607,22 +1636,25 @@ def test_weekly_meal_timetable_veg_and_non_veg_students(client: TestClient, db_s
     assert pub_res.status_code == 200
     assert pub_res.json()["data"]["is_published"] is True
 
-    # Veg student sees ONLY Veg dishes (and no non_veg_dish field)
+    # Veg student sees Regular Dish + Veg Special Dish ONLY (never Non-Veg Special Dish)
     veg_menu = client.get("/api/v1/student/weekly-menu", headers=veg_headers).json()["data"]
     assert veg_menu["food_category"] == "VEG"
     assert veg_menu["is_published"] is True
     assert veg_menu["days"][0]["meals"]["BREAKFAST"]["dish"] == "Bread"
-    assert veg_menu["days"][0]["meals"]["LUNCH"]["dish"] == "Paneer"
+    assert veg_menu["days"][0]["meals"]["LUNCH"]["dish"] == "Rice, Sambar"
+    assert veg_menu["days"][0]["meals"]["LUNCH"]["special_dish"] == "Paneer"
     assert veg_menu["days"][0]["meals"]["DINNER"]["dish"] == "Chapati"
+    assert veg_menu["days"][0]["meals"]["DINNER"]["special_dish"] == "Veg Kurma"
     assert "non_veg_dish" not in veg_menu["days"][0]["meals"]["LUNCH"]
 
-    # Non-Veg student sees ONLY Non-Veg dishes and "Not scheduled" for blank Monday Dinner
+    # Non-Veg student sees Regular Dish + Non-Veg Special Dish ONLY (no Veg Special Dish)
     nv_menu = client.get("/api/v1/student/weekly-menu", headers=non_veg_headers).json()["data"]
     assert nv_menu["food_category"] == "NON_VEG"
     assert nv_menu["days"][0]["meals"]["BREAKFAST"]["dish"] == "Bread"
-    assert nv_menu["days"][0]["meals"]["LUNCH"]["dish"] == "Chicken Gravy"
-    assert nv_menu["days"][0]["meals"]["DINNER"]["dish"] == "Not scheduled"
-    assert nv_menu["days"][0]["meals"]["DINNER"]["is_scheduled"] is False
+    assert nv_menu["days"][0]["meals"]["LUNCH"]["dish"] == "Rice, Sambar"
+    assert nv_menu["days"][0]["meals"]["LUNCH"]["special_dish"] == "Chicken Gravy"
+    assert nv_menu["days"][0]["meals"]["DINNER"]["dish"] == "Chapati"
+    assert nv_menu["days"][0]["meals"]["DINNER"]["special_dish"] == ""
     assert "veg_dish" not in nv_menu["days"][0]["meals"]["LUNCH"]
 
     # Student Dashboard Today's Meals reflects the published timetable for a Monday date
@@ -1638,14 +1670,16 @@ def test_weekly_meal_timetable_veg_and_non_veg_students(client: TestClient, db_s
     veg_lunch = next(m for m in veg_today if m["meal_type"] == "LUNCH")
     nv_lunch = next(m for m in nv_today if m["meal_type"] == "LUNCH")
     nv_dinner = next(m for m in nv_today if m["meal_type"] == "DINNER")
-    assert veg_lunch["assigned_menu"] == "Paneer"
+    assert veg_lunch["assigned_menu"] == "Rice, Sambar"
+    assert veg_lunch["special_dish"] == "Paneer"
     assert veg_lunch["can_generate_qr"] is True
-    assert nv_lunch["assigned_menu"] == "Chicken Gravy"
+    assert nv_lunch["assigned_menu"] == "Rice, Sambar"
+    assert nv_lunch["special_dish"] == "Chicken Gravy"
     assert nv_lunch["can_generate_qr"] is True
-    assert nv_dinner["assigned_menu"] == "Not scheduled"
+    assert nv_dinner["assigned_menu"] == "Chapati"
     assert nv_dinner["can_generate_qr"] is False
 
-    # QR generation blocked when meal is Not scheduled (even during dinner window), allowed when available & scheduled
+    # QR generation blocked when student's category has no Special Dish, allowed when category Special Dish exists
     monday_dinner_ist = IST.localize(datetime(2026, 6, 15, 20, 0, 0))
     with patch("app.services.meal_service.now_kolkata", return_value=monday_dinner_ist), \
          patch("app.services.meal_service.today_kolkata", return_value=monday_dinner_ist.date()), \
@@ -1654,8 +1688,10 @@ def test_weekly_meal_timetable_veg_and_non_veg_students(client: TestClient, db_s
         assert client.post("/api/v1/student/meals/DINNER/qr", headers=non_veg_headers).status_code == 400
         assert client.post("/api/v1/student/meals/DINNER/qr", headers=veg_headers).status_code == 200
 
-    # Admin updates Monday Lunch Veg to "Kadai Paneer" & publishes -> Student Dashboard & Weekly Menu update immediately
-    entries[1]["veg_dish"] = "Kadai Paneer"
+    # Admin updates Monday Lunch Regular Dish to "Veg Pulao" & publishes -> Student Dashboard & Weekly Menu update immediately
+    entries[1]["regular_dish"] = "Veg Pulao"
+    entries[1]["veg_dish"] = "Veg Pulao"
+    entries[1]["non_veg_dish"] = "Veg Pulao"
     assert client.put(
         "/api/v1/admin/weekly-timetable",
         json={"entries": entries, "publish": True},
@@ -1663,13 +1699,13 @@ def test_weekly_meal_timetable_veg_and_non_veg_students(client: TestClient, db_s
     ).status_code == 200
 
     veg_menu_after = client.get("/api/v1/student/weekly-menu", headers=veg_headers).json()["data"]
-    assert veg_menu_after["days"][0]["meals"]["LUNCH"]["dish"] == "Kadai Paneer"
+    assert veg_menu_after["days"][0]["meals"]["LUNCH"]["dish"] == "Veg Pulao"
     with patch("app.services.meal_service.now_kolkata", return_value=monday_ist), \
          patch("app.services.meal_service.today_kolkata", return_value=monday_ist.date()), \
          patch("app.repositories.meal_repo.now_kolkata", return_value=monday_ist), \
          patch("app.repositories.meal_repo.today_kolkata", return_value=monday_ist.date()):
         veg_today_after = client.get("/api/v1/student/meals/today", headers=veg_headers).json()["data"]["meals"]
-    assert next(m for m in veg_today_after if m["meal_type"] == "LUNCH")["assigned_menu"] == "Kadai Paneer"
+    assert next(m for m in veg_today_after if m["meal_type"] == "LUNCH")["assigned_menu"] == "Veg Pulao"
 
 
 def test_change_password_student_and_server(client: TestClient, db_session: Session):
@@ -1821,55 +1857,110 @@ def test_weekly_menu_special_dish_qr_rules(client: TestClient, db_session: Sessi
         "/api/v1/auth/login",
         json={"username": "admin@fastavel.edu", "password": "Admin@1234"},
     ).json()["data"]["access_token"]
-    st_tok = client.post(
+    adm_headers = {"Authorization": f"Bearer {adm_tok}"}
+
+    # Add a second student with VEG preference (23IT101 is NON_VEG)
+    assert (
+        client.post(
+            "/api/v1/admin/students",
+            json={
+                "student_id": "24VEG002",
+                "name": "Veg Tester",
+                "department": "CSE",
+                "hostel_name": "Sapphire",
+                "food_category": "VEG",
+            },
+            headers=adm_headers,
+        ).status_code
+        == 201
+    )
+
+    nv_tok = client.post(
         "/api/v1/auth/login",
         json={"username": "23IT101", "password": "Student@1234"},
+    ).json()["data"]["access_token"]
+    veg_tok = client.post(
+        "/api/v1/auth/login",
+        json={"username": "24VEG002", "password": "24VEG002"[-6:]},
     ).json()["data"]["access_token"]
     srv_tok = client.post(
         "/api/v1/auth/login",
         json={"username": "server01", "password": "Server@1234"},
     ).json()["data"]["access_token"]
-    adm_headers = {"Authorization": f"Bearer {adm_tok}"}
-    st_headers = {"Authorization": f"Bearer {st_tok}"}
+
+    nv_headers = {"Authorization": f"Bearer {nv_tok}"}
+    veg_headers = {"Authorization": f"Bearer {veg_tok}"}
     srv_headers = {"Authorization": f"Bearer {srv_tok}"}
 
     # 2026-12-02 is Wednesday (weekday == 2)
-    # 1 & 2. Save regular dishes + Not Available special dish -> NO tokens created, explicit generate blocked (400)
+    # Case 1: LUNCH has Regular Dish only -> NO QR tokens
+    # Case 2: BREAKFAST has Regular + Veg Special only -> QR tokens ONLY for Veg student
+    # Case 3: SNACKS has Regular + Non-Veg Special only -> QR tokens ONLY for Non-Veg student
+    # Case 4: DINNER has Regular + BOTH Veg Special & Non-Veg Special -> each gets ONLY their own
     entries = [
         {
             "day_of_week": 2,
             "meal_type": "BREAKFAST",
-            "veg_dish": "Idli, Sambar, Bread, Chutney",
-            "non_veg_dish": "Idli, Sambar, Bread, Chutney",
-            "special_dish": "Bread Omelette",
-            "special_dish_available": False,
+            "regular_dish": "Idli, Sambar, Chutney",
+            "veg_dish": "Idli, Sambar, Chutney",
+            "non_veg_dish": "Idli, Sambar, Chutney",
+            "veg_special_dish": "Ghee Pongal",
+            "non_veg_special_dish": "",
         },
         {
             "day_of_week": 2,
             "meal_type": "LUNCH",
-            "veg_dish": "Rice, Dal, Paneer",
-            "non_veg_dish": "Rice, Chicken Curry",
-            "special_dish": "",
-            "special_dish_available": False,
+            "regular_dish": "Rice, Dal",
+            "veg_dish": "Rice, Dal",
+            "non_veg_dish": "Rice, Dal",
+            "veg_special_dish": "",
+            "non_veg_special_dish": "",
+        },
+        {
+            "day_of_week": 2,
+            "meal_type": "SNACKS",
+            "regular_dish": "Tea, Biscuits",
+            "veg_dish": "Tea, Biscuits",
+            "non_veg_dish": "Tea, Biscuits",
+            "veg_special_dish": "",
+            "non_veg_special_dish": "Bread Omelette",
+        },
+        {
+            "day_of_week": 2,
+            "meal_type": "DINNER",
+            "regular_dish": "Chapathi",
+            "veg_dish": "Chapathi",
+            "non_veg_dish": "Chapathi",
+            "veg_special_dish": "Paneer Kurma",
+            "non_veg_special_dish": "Chicken Gravy",
         },
     ]
+
+    # Case 6: Saving/editing the menu does not generate tokens
     save_res = client.put(
         "/api/v1/admin/weekly-timetable",
         json={"entries": entries, "publish": True},
         headers=adm_headers,
     )
     assert save_res.status_code == 200
-    assert client.get("/api/v1/student/tokens", headers=st_headers).json()["data"] == []
+    assert client.get("/api/v1/student/tokens", headers=veg_headers).json()["data"] == []
+    assert client.get("/api/v1/student/tokens", headers=nv_headers).json()["data"] == []
 
-    # Not Available special dish & regular-only lunch cannot generate QR tokens
-    assert (
-        client.post(
-            "/api/v1/admin/tokens/generate",
-            json={"meal_date": "2026-12-02", "meal_type": "BREAKFAST"},
-            headers=adm_headers,
-        ).status_code
-        == 400
-    )
+    # Case 7: Students see the full menu (Regular + their category Special Dish) even when no tokens exist
+    veg_wed = client.get("/api/v1/student/weekly-menu", headers=veg_headers).json()["data"]["days"][2]["meals"]
+    nv_wed = client.get("/api/v1/student/weekly-menu", headers=nv_headers).json()["data"]["days"][2]["meals"]
+    assert veg_wed["LUNCH"]["dish"] == "Rice, Dal"
+    assert nv_wed["LUNCH"]["dish"] == "Rice, Dal"
+    assert veg_wed["BREAKFAST"]["special_dish"] == "Ghee Pongal"
+    assert nv_wed["BREAKFAST"]["special_dish"] == ""
+    assert veg_wed["SNACKS"]["special_dish"] == ""
+    assert nv_wed["SNACKS"]["special_dish"] == "Bread Omelette"
+    assert veg_wed["DINNER"]["dish"] == "Chapathi"
+    assert veg_wed["DINNER"]["special_dish"] == "Paneer Kurma"
+    assert nv_wed["DINNER"]["dish"] == "Chapathi"
+    assert nv_wed["DINNER"]["special_dish"] == "Chicken Gravy"
+
+    # Case 1 (Regular Dish only -> no QR tokens via admin or old student /qr endpoint)
     assert (
         client.post(
             "/api/v1/admin/tokens/generate",
@@ -1878,70 +1969,89 @@ def test_weekly_menu_special_dish_qr_rules(client: TestClient, db_session: Sessi
         ).status_code
         == 400
     )
+    dt_lunch = _ist_dt(12, 30)
+    with patch("app.services.meal_service.now_kolkata", return_value=dt_lunch), \
+         patch("app.services.meal_service.today_kolkata", return_value=dt_lunch.date()), \
+         patch("app.repositories.meal_repo.now_kolkata", return_value=dt_lunch), \
+         patch("app.repositories.meal_repo.today_kolkata", return_value=dt_lunch.date()):
+        assert client.post("/api/v1/student/meals/LUNCH/qr", headers=veg_headers).status_code == 400
+        assert client.post("/api/v1/student/meals/LUNCH/qr", headers=nv_headers).status_code == 400
 
-    # 4. Student sees all regular dishes + Special Dish status even with no tokens
-    wed_menu = client.get("/api/v1/student/weekly-menu", headers=st_headers).json()["data"]["days"][2]
-    assert wed_menu["meals"]["BREAKFAST"]["dish"] == "Idli, Sambar, Bread, Chutney"
-    assert wed_menu["meals"]["BREAKFAST"]["special_dish"] == "Bread Omelette"
-    assert wed_menu["meals"]["BREAKFAST"]["special_dish_available"] is False
-    assert wed_menu["meals"]["LUNCH"]["dish"] == "Rice, Chicken Curry"
-
-    # 3. Mark Special Dish Available -> still NO tokens until Admin explicitly generates
-    entries[0]["special_dish_available"] = True
-    assert (
-        client.put(
-            "/api/v1/admin/weekly-timetable",
-            json={"entries": entries, "publish": True},
-            headers=adm_headers,
-        ).status_code
-        == 200
-    )
-    assert client.get("/api/v1/student/tokens", headers=st_headers).json()["data"] == []
-
-    gen = client.post(
+    # Case 2 & 5: Regular + Veg Special only -> QR tokens ONLY for Veg students
+    gen_bf = client.post(
         "/api/v1/admin/tokens/generate",
         json={"meal_date": "2026-12-02", "meal_type": "BREAKFAST"},
         headers=adm_headers,
     )
-    assert gen.status_code == 200
-    assert gen.json()["data"]["generated_count"] == 1
-    assert gen.json()["data"]["special_dish"] == "Bread Omelette"
+    assert gen_bf.status_code == 200
+    assert gen_bf.json()["data"]["veg_generated_count"] == 1
+    assert gen_bf.json()["data"]["non_veg_generated_count"] == 0
+    assert len(client.get("/api/v1/student/tokens", headers=veg_headers).json()["data"]) == 1
+    assert len(client.get("/api/v1/student/tokens", headers=nv_headers).json()["data"]) == 0
 
-    # 5. Duplicate generation is skipped & QR scanning works with duplicate-scan rejection
+    # Case 3 & 5: Regular + Non-Veg Special only -> QR tokens ONLY for Non-Veg students
+    gen_sn = client.post(
+        "/api/v1/admin/tokens/generate",
+        json={"meal_date": "2026-12-02", "meal_type": "SNACKS"},
+        headers=adm_headers,
+    )
+    assert gen_sn.status_code == 200
+    assert gen_sn.json()["data"]["veg_generated_count"] == 0
+    assert gen_sn.json()["data"]["non_veg_generated_count"] == 1
+    assert len(client.get("/api/v1/student/tokens", headers=veg_headers).json()["data"]) == 1
+    assert len(client.get("/api/v1/student/tokens", headers=nv_headers).json()["data"]) == 1
+
+    # Case 4: Both special dishes present -> each student receives ONLY their own preference's QR
+    gen_dn = client.post(
+        "/api/v1/admin/tokens/generate",
+        json={"meal_date": "2026-12-02", "meal_type": "DINNER"},
+        headers=adm_headers,
+    )
+    assert gen_dn.status_code == 200
+    assert gen_dn.json()["data"]["veg_generated_count"] == 1
+    assert gen_dn.json()["data"]["non_veg_generated_count"] == 1
+
+    veg_dn_tok = next(
+        t for t in client.get("/api/v1/student/tokens", headers=veg_headers).json()["data"]
+        if t["meal_type"] == "DINNER"
+    )
+    nv_dn_tok = next(
+        t for t in client.get("/api/v1/student/tokens", headers=nv_headers).json()["data"]
+        if t["meal_type"] == "DINNER"
+    )
+    assert veg_dn_tok["special_dish_name"] == "Paneer Kurma"
+    assert nv_dn_tok["special_dish_name"] == "Chicken Gravy"
+
+    # Duplicate generation is skipped & QR scanning + duplicate-scan rejection work
     gen_dup = client.post(
         "/api/v1/admin/tokens/generate",
-        json={"meal_date": "2026-12-02", "meal_type": "BREAKFAST"},
+        json={"meal_date": "2026-12-02", "meal_type": "DINNER"},
         headers=adm_headers,
     )
     assert gen_dup.status_code == 200
     assert gen_dup.json()["data"]["generated_count"] == 0
-    assert gen_dup.json()["data"]["skipped_count"] == 1
+    assert gen_dup.json()["data"]["skipped_count"] == 2
 
-    st_tokens = client.get("/api/v1/student/tokens", headers=st_headers).json()["data"]
-    assert len(st_tokens) == 1
-    assert st_tokens[0]["special_dish_name"] == "Bread Omelette"
-
-    dt_8am = _ist_dt(8, 0)
-    with patch("app.services.meal_service.now_kolkata", return_value=dt_8am), \
-         patch("app.services.meal_service.today_kolkata", return_value=dt_8am.date()), \
-         patch("app.repositories.meal_repo.now_kolkata", return_value=dt_8am), \
-         patch("app.repositories.meal_repo.today_kolkata", return_value=dt_8am.date()):
+    dt_8pm = _ist_dt(20, 0)
+    with patch("app.services.meal_service.now_kolkata", return_value=dt_8pm), \
+         patch("app.services.meal_service.today_kolkata", return_value=dt_8pm.date()), \
+         patch("app.repositories.meal_repo.now_kolkata", return_value=dt_8pm), \
+         patch("app.repositories.meal_repo.today_kolkata", return_value=dt_8pm.date()):
         ver = client.post(
             "/api/v1/server/scan/verify",
-            json={"token": st_tokens[0]["raw_token"]},
+            json={"token": nv_dn_tok["raw_token"]},
             headers=srv_headers,
         )
         assert ver.status_code == 200
         app_res = client.post(
             "/api/v1/server/scan/approve",
-            json={"token_id": st_tokens[0]["token_id"]},
+            json={"token_id": nv_dn_tok["token_id"]},
             headers=srv_headers,
         )
         assert app_res.status_code == 200
-        # Duplicate scan rejected
         dup_scan = client.post(
             "/api/v1/server/scan/verify",
-            json={"token": st_tokens[0]["raw_token"]},
+            json={"token": nv_dn_tok["raw_token"]},
             headers=srv_headers,
         )
         assert dup_scan.status_code == 409

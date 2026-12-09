@@ -128,8 +128,11 @@ export const adminService = {
     entries: Array<{
       day_of_week: number;
       meal_type: MealType;
+      regular_dish?: string;
       veg_dish: string;
       non_veg_dish: string;
+      veg_special_dish?: string;
+      non_veg_special_dish?: string;
       special_dish?: string;
       special_dish_available?: boolean;
     }>;

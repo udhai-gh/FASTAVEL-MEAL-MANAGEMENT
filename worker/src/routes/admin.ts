@@ -4,9 +4,11 @@ import { requireAuth } from '../middleware/auth';
 import {
   MEAL_LABELS,
   MEAL_ORDER,
+  type WeeklyMenuRow,
   ensureDefaultConfigs,
   ensureSessionsForDate,
   getAdminWeeklyTimetable,
+  resolveCategorySpecialDishes,
   saveWeeklyTimetable,
 } from '../services/meal';
 import { ApiError, type AppVariables, type Env, type FoodServerRow, type StudentRow } from '../types';
@@ -1172,7 +1174,17 @@ adminRouter.get('/weekly-timetable', async (c) => {
 adminRouter.put('/weekly-timetable', async (c) => {
   const admin = c.get('user');
   const body = await c.req.json<{
-    entries: Array<{ day_of_week: number; meal_type: string; veg_dish: string; non_veg_dish: string }>;
+    entries: Array<{
+      day_of_week: number;
+      meal_type: string;
+      regular_dish?: string;
+      veg_dish?: string;
+      non_veg_dish?: string;
+      veg_special_dish?: string;
+      non_veg_special_dish?: string;
+      special_dish?: string;
+      special_dish_available?: boolean;
+    }>;
     publish: boolean;
   }>();
   const data = await saveWeeklyTimetable(c.env.DB, body.entries || [], Boolean(body.publish), admin.id);
@@ -1540,30 +1552,30 @@ adminRouter.post('/tokens/generate', async (c) => {
   const utcDate = new Date(`${mealDate}T12:00:00Z`);
   const weekday = (utcDate.getUTCDay() + 6) % 7;
   const weeklyEntry = await c.env.DB.prepare(
-    'SELECT special_dish, special_dish_available, is_published FROM weekly_menu_entries WHERE day_of_week = ? AND meal_type = ?'
+    'SELECT * FROM weekly_menu_entries WHERE day_of_week = ? AND meal_type = ?'
   )
     .bind(weekday, mealType)
-    .first<{ special_dish: string; special_dish_available: number; is_published: number }>();
+    .first<WeeklyMenuRow>();
 
-  const specialDishName = weeklyEntry?.special_dish?.trim() || '';
-  if (!weeklyEntry || weeklyEntry.is_published !== 1 || !specialDishName || weeklyEntry.special_dish_available !== 1) {
+  const { vegSpecialDish, nonVegSpecialDish } = resolveCategorySpecialDishes(weeklyEntry ?? undefined);
+  if (!weeklyEntry || weeklyEntry.is_published !== 1 || (!vegSpecialDish && !nonVegSpecialDish)) {
     throw new ApiError(
       400,
       'SPECIAL_DISH_NOT_AVAILABLE',
-      `No available Special Dish for ${MEAL_LABELS[mealType] || mealType} on ${mealDate}. QR tokens are only generated for Available Special Dishes.`
+      `No Special Dish configured for ${MEAL_LABELS[mealType] || mealType} on ${mealDate}. Regular dishes never generate QR tokens.`
     );
   }
 
   const activeStudents = await c.env.DB.prepare(
-    "SELECT id FROM students WHERE is_active = 1 AND account_status = 'ACTIVE'"
-  ).all<{ id: number }>();
+    "SELECT id, food_category FROM students WHERE is_active = 1 AND account_status = 'ACTIVE'"
+  ).all<{ id: number; food_category: string }>();
 
   const existingTokens = await c.env.DB.prepare(
-    "SELECT student_id FROM meal_tokens WHERE meal_session_id = ? AND special_dish_name = ? AND status IN ('ACTIVE', 'USED')"
+    "SELECT student_id, special_dish_name FROM meal_tokens WHERE meal_session_id = ? AND status IN ('ACTIVE', 'USED')"
   )
-    .bind(session.id, specialDishName)
-    .all<{ student_id: number }>();
-  const tokenStudentIds = new Set(existingTokens.results.map((r) => r.student_id));
+    .bind(session.id)
+    .all<{ student_id: number; special_dish_name: string }>();
+  const tokenPairs = new Set(existingTokens.results.map((r) => `${r.student_id}:${r.special_dish_name}`));
 
   const existingCols = await c.env.DB.prepare('SELECT student_id FROM meal_collections WHERE meal_session_id = ?')
     .bind(session.id)
@@ -1573,9 +1585,16 @@ adminRouter.post('/tokens/generate', async (c) => {
   const expiresAt = combineKolkataUtcIso(mealDate, session.end_time);
   const nowIso = nowUtcIso();
   let generatedCount = 0;
+  let vegGeneratedCount = 0;
+  let nonVegGeneratedCount = 0;
   let skippedCount = 0;
 
   for (const st of activeStudents.results) {
+    const targetSpecial = st.food_category === 'NON_VEG' ? nonVegSpecialDish : vegSpecialDish;
+    if (!targetSpecial) {
+      continue;
+    }
+
     await c.env.DB.prepare(
       `INSERT OR IGNORE INTO meal_transactions (student_id, meal_id, meal_type, meal_date, collection_status)
        VALUES (?, ?, ?, ?, 'Not Received')`
@@ -1583,7 +1602,7 @@ adminRouter.post('/tokens/generate', async (c) => {
       .bind(st.id, session.id, mealType, mealDate)
       .run();
 
-    if (tokenStudentIds.has(st.id) || colStudentIds.has(st.id)) {
+    if (tokenPairs.has(`${st.id}:${targetSpecial}`) || colStudentIds.has(st.id)) {
       skippedCount++;
       continue;
     }
@@ -1594,9 +1613,14 @@ adminRouter.post('/tokens/generate', async (c) => {
       `INSERT INTO meal_tokens (student_id, meal_session_id, token_hash, raw_token, special_dish_name, status, expires_at, generated_at)
        VALUES (?, ?, ?, ?, ?, 'ACTIVE', ?, ?)`
     )
-      .bind(st.id, session.id, tokenHash, rawToken, specialDishName, expiresAt, nowIso)
+      .bind(st.id, session.id, tokenHash, rawToken, targetSpecial, expiresAt, nowIso)
       .run();
     generatedCount++;
+    if (st.food_category === 'NON_VEG') {
+      nonVegGeneratedCount++;
+    } else {
+      vegGeneratedCount++;
+    }
   }
 
   await c.env.DB.prepare(
@@ -1606,10 +1630,23 @@ adminRouter.post('/tokens/generate', async (c) => {
     .bind(
       admin.id,
       String(session.id),
-      JSON.stringify({ meal_date: mealDate, meal_type: mealType, generated_count: generatedCount, skipped_count: skippedCount }),
+      JSON.stringify({
+        meal_date: mealDate,
+        meal_type: mealType,
+        veg_special_dish: vegSpecialDish,
+        non_veg_special_dish: nonVegSpecialDish,
+        generated_count: generatedCount,
+        veg_generated_count: vegGeneratedCount,
+        non_veg_generated_count: nonVegGeneratedCount,
+        skipped_count: skippedCount,
+      }),
       nowIso
     )
     .run();
+
+  const specialSummary = [vegSpecialDish && `Veg: ${vegSpecialDish}`, nonVegSpecialDish && `Non-Veg: ${nonVegSpecialDish}`]
+    .filter(Boolean)
+    .join(' / ');
 
   return c.json({
     success: true,
@@ -1617,9 +1654,13 @@ adminRouter.post('/tokens/generate', async (c) => {
       meal_date: mealDate,
       meal_type: mealType,
       meal_label: MEAL_LABELS[mealType] || mealType,
-      special_dish: specialDishName,
+      special_dish: specialSummary,
+      veg_special_dish: vegSpecialDish,
+      non_veg_special_dish: nonVegSpecialDish,
       session_id: session.id,
       generated_count: generatedCount,
+      veg_generated_count: vegGeneratedCount,
+      non_veg_generated_count: nonVegGeneratedCount,
       skipped_count: skippedCount,
       total_active_students: activeStudents.results.length,
     },

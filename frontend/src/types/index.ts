@@ -389,8 +389,11 @@ export interface WeeklyMenuCellAdmin {
   day_of_week: number;
   meal_type: MealType;
   meal_label: string;
+  regular_dish?: string;
   veg_dish: string;
   non_veg_dish: string;
+  veg_special_dish?: string;
+  non_veg_special_dish?: string;
   special_dish?: string;
   special_dish_available?: boolean;
   is_published: boolean;
@@ -412,6 +415,7 @@ export interface StudentWeeklyMenuCell {
   meal_type: MealType;
   meal_label: string;
   dish: string;
+  regular_dish?: string;
   is_scheduled: boolean;
   special_dish?: string;
   special_dish_available?: boolean;
