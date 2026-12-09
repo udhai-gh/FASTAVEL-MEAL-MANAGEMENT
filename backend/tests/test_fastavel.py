@@ -1814,6 +1814,139 @@ def test_admin_date_menus_manual_tokens_and_student_isolation(client: TestClient
     assert st_menus_after["menus"][0]["dish"] == "Idli, Sambar, Bread, Bread Omelette, Chutney"
 
 
+def test_weekly_menu_special_dish_qr_rules(client: TestClient, db_session: Session):
+    _seed_entities(db_session)
+
+    adm_tok = client.post(
+        "/api/v1/auth/login",
+        json={"username": "admin@fastavel.edu", "password": "Admin@1234"},
+    ).json()["data"]["access_token"]
+    st_tok = client.post(
+        "/api/v1/auth/login",
+        json={"username": "23IT101", "password": "Student@1234"},
+    ).json()["data"]["access_token"]
+    srv_tok = client.post(
+        "/api/v1/auth/login",
+        json={"username": "server01", "password": "Server@1234"},
+    ).json()["data"]["access_token"]
+    adm_headers = {"Authorization": f"Bearer {adm_tok}"}
+    st_headers = {"Authorization": f"Bearer {st_tok}"}
+    srv_headers = {"Authorization": f"Bearer {srv_tok}"}
+
+    # 2026-12-02 is Wednesday (weekday == 2)
+    # 1 & 2. Save regular dishes + Not Available special dish -> NO tokens created, explicit generate blocked (400)
+    entries = [
+        {
+            "day_of_week": 2,
+            "meal_type": "BREAKFAST",
+            "veg_dish": "Idli, Sambar, Bread, Chutney",
+            "non_veg_dish": "Idli, Sambar, Bread, Chutney",
+            "special_dish": "Bread Omelette",
+            "special_dish_available": False,
+        },
+        {
+            "day_of_week": 2,
+            "meal_type": "LUNCH",
+            "veg_dish": "Rice, Dal, Paneer",
+            "non_veg_dish": "Rice, Chicken Curry",
+            "special_dish": "",
+            "special_dish_available": False,
+        },
+    ]
+    save_res = client.put(
+        "/api/v1/admin/weekly-timetable",
+        json={"entries": entries, "publish": True},
+        headers=adm_headers,
+    )
+    assert save_res.status_code == 200
+    assert client.get("/api/v1/student/tokens", headers=st_headers).json()["data"] == []
+
+    # Not Available special dish & regular-only lunch cannot generate QR tokens
+    assert (
+        client.post(
+            "/api/v1/admin/tokens/generate",
+            json={"meal_date": "2026-12-02", "meal_type": "BREAKFAST"},
+            headers=adm_headers,
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            "/api/v1/admin/tokens/generate",
+            json={"meal_date": "2026-12-02", "meal_type": "LUNCH"},
+            headers=adm_headers,
+        ).status_code
+        == 400
+    )
+
+    # 4. Student sees all regular dishes + Special Dish status even with no tokens
+    wed_menu = client.get("/api/v1/student/weekly-menu", headers=st_headers).json()["data"]["days"][2]
+    assert wed_menu["meals"]["BREAKFAST"]["dish"] == "Idli, Sambar, Bread, Chutney"
+    assert wed_menu["meals"]["BREAKFAST"]["special_dish"] == "Bread Omelette"
+    assert wed_menu["meals"]["BREAKFAST"]["special_dish_available"] is False
+    assert wed_menu["meals"]["LUNCH"]["dish"] == "Rice, Chicken Curry"
+
+    # 3. Mark Special Dish Available -> still NO tokens until Admin explicitly generates
+    entries[0]["special_dish_available"] = True
+    assert (
+        client.put(
+            "/api/v1/admin/weekly-timetable",
+            json={"entries": entries, "publish": True},
+            headers=adm_headers,
+        ).status_code
+        == 200
+    )
+    assert client.get("/api/v1/student/tokens", headers=st_headers).json()["data"] == []
+
+    gen = client.post(
+        "/api/v1/admin/tokens/generate",
+        json={"meal_date": "2026-12-02", "meal_type": "BREAKFAST"},
+        headers=adm_headers,
+    )
+    assert gen.status_code == 200
+    assert gen.json()["data"]["generated_count"] == 1
+    assert gen.json()["data"]["special_dish"] == "Bread Omelette"
+
+    # 5. Duplicate generation is skipped & QR scanning works with duplicate-scan rejection
+    gen_dup = client.post(
+        "/api/v1/admin/tokens/generate",
+        json={"meal_date": "2026-12-02", "meal_type": "BREAKFAST"},
+        headers=adm_headers,
+    )
+    assert gen_dup.status_code == 200
+    assert gen_dup.json()["data"]["generated_count"] == 0
+    assert gen_dup.json()["data"]["skipped_count"] == 1
+
+    st_tokens = client.get("/api/v1/student/tokens", headers=st_headers).json()["data"]
+    assert len(st_tokens) == 1
+    assert st_tokens[0]["special_dish_name"] == "Bread Omelette"
+
+    dt_8am = _ist_dt(8, 0)
+    with patch("app.services.meal_service.now_kolkata", return_value=dt_8am), \
+         patch("app.services.meal_service.today_kolkata", return_value=dt_8am.date()), \
+         patch("app.repositories.meal_repo.now_kolkata", return_value=dt_8am), \
+         patch("app.repositories.meal_repo.today_kolkata", return_value=dt_8am.date()):
+        ver = client.post(
+            "/api/v1/server/scan/verify",
+            json={"token": st_tokens[0]["raw_token"]},
+            headers=srv_headers,
+        )
+        assert ver.status_code == 200
+        app_res = client.post(
+            "/api/v1/server/scan/approve",
+            json={"token_id": st_tokens[0]["token_id"]},
+            headers=srv_headers,
+        )
+        assert app_res.status_code == 200
+        # Duplicate scan rejected
+        dup_scan = client.post(
+            "/api/v1/server/scan/verify",
+            json={"token": st_tokens[0]["raw_token"]},
+            headers=srv_headers,
+        )
+        assert dup_scan.status_code == 409
+
+
 
 
 

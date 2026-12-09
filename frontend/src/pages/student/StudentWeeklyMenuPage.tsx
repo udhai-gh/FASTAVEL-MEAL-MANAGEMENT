@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../../contexts/AuthContext';
 import { studentService } from '../../services';
 import { FoodCategoryBadge } from '../../components/FoodCategoryBadge';
-import { CalendarDays, CheckCircle2, Clock, UtensilsCrossed } from 'lucide-react';
+import { CalendarDays, CheckCircle2, Clock, Sparkles, UtensilsCrossed } from 'lucide-react';
 import type { MealType, StudentWeeklyMenuData } from '../../types';
 
 const MEAL_COLUMNS: Array<{ key: MealType; label: string }> = [
@@ -114,6 +114,8 @@ const StudentWeeklyMenuPage: React.FC = () => {
                       const cell = day.meals[col.key];
                       const scheduled = cell?.is_scheduled;
                       const dishes = scheduled ? splitDishes(cell.dish) : [];
+                      const specialDish = cell?.special_dish?.trim() || '';
+                      const specialAvail = Boolean(cell?.special_dish_available && specialDish);
                       return (
                         <td key={col.key} className="px-5 py-4 align-top">
                           {scheduled && dishes.length > 0 ? (
@@ -130,6 +132,27 @@ const StudentWeeklyMenuPage: React.FC = () => {
                             </ul>
                           ) : (
                             <span className="text-xs italic text-[#9CA3AF]/60">Not scheduled</span>
+                          )}
+
+                          {specialDish && (
+                            <div className="mt-2.5 pt-2 border-t border-[#263442]/70">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[10px] font-bold uppercase text-amber-400 flex items-center gap-1">
+                                  <Sparkles className="w-3 h-3" />
+                                  Special Dish
+                                </span>
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                    specialAvail
+                                      ? 'bg-emerald-500/15 text-[#34D399] border-emerald-500/35'
+                                      : 'bg-[#1B2633] text-[#9CA3AF] border-[#263442]'
+                                  }`}
+                                >
+                                  {specialAvail ? 'Available' : 'Not Available'}
+                                </span>
+                              </div>
+                              <p className="text-xs font-semibold text-[#F9FAFB] mt-1">{specialDish}</p>
+                            </div>
                           )}
                         </td>
                       );

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { studentService } from '../../services';
@@ -21,8 +21,8 @@ import {
 import type {
   GeneratedMealQR,
   MealType,
-  StudentMealCard,
   StudentMealsDashboard,
+  StudentTokenItem,
 } from '../../types';
 
 function qrCacheKey(studentId: string, mealType: MealType, sessionDate: string) {
@@ -75,7 +75,6 @@ const availabilityBadgeStyle: Record<string, string> = {
 
 const StudentDashboard: React.FC = () => {
   const { user } = useAuth();
-  const queryClient = useQueryClient();
   const [activeQR, setActiveQR] = useState<GeneratedMealQR | null>(null);
   const [justReceivedMeal, setJustReceivedMeal] = useState<string | null>(null);
   const [qrError, setQrError] = useState('');
@@ -97,6 +96,15 @@ const StudentDashboard: React.FC = () => {
     refetchInterval: activeQR ? 3500 : 15000,
   });
 
+  const { data: myTokens = [], refetch: refetchTokens } = useQuery({
+    queryKey: ['student-tokens', user?.user_id],
+    queryFn: () => studentService.getMyTokens().then((r) => r.data.data as StudentTokenItem[]),
+    enabled: !!user?.user_id,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchInterval: activeQR ? 3500 : 15000,
+  });
+
   // Detect live transition from QR Active -> Received for the logged-in student only
   useEffect(() => {
     if (!activeQR || !data) return;
@@ -110,47 +118,6 @@ const StudentDashboard: React.FC = () => {
       setActiveQR(null);
     }
   }, [data, activeQR, user?.student_id]);
-
-  const generateMutation = useMutation({
-    mutationFn: (mealType: MealType) =>
-      studentService.generateMealQR(mealType).then((r) => r.data.data as GeneratedMealQR),
-    onSuccess: (qrData) => {
-      setQrError('');
-      setActiveQR(qrData);
-      if (user?.student_id) {
-        sessionStorage.setItem(
-          qrCacheKey(user.student_id, qrData.meal_type, qrData.session_date),
-          JSON.stringify(qrData)
-        );
-      }
-      queryClient.invalidateQueries({ queryKey: ['student-meals-today', user?.user_id] });
-    },
-    onError: (err: unknown) => {
-      const e = err as { response?: { data?: { error?: { message?: string } } } };
-      setQrError(e?.response?.data?.error?.message || 'Unable to generate QR code right now.');
-    },
-  });
-
-  const handleOpenOrGenerateQR = (card: StudentMealCard) => {
-    setQrError('');
-    if (user?.student_id && card.active_token) {
-      const cached = sessionStorage.getItem(
-        qrCacheKey(user.student_id, card.meal_type, card.session_date)
-      );
-      if (cached) {
-        try {
-          const parsed = JSON.parse(cached) as GeneratedMealQR;
-          if (parsed.token_id === card.active_token.token_id) {
-            setActiveQR(parsed);
-            return;
-          }
-        } catch {
-          // regenerate cleanly
-        }
-      }
-    }
-    generateMutation.mutate(card.meal_type);
-  };
 
   return (
     <div className="space-y-6 animate-fade-slide-up">
@@ -189,7 +156,10 @@ const StudentDashboard: React.FC = () => {
               Weekly Mess Menu
             </Link>
             <button
-              onClick={() => refetch()}
+              onClick={() => {
+                refetch();
+                refetchTokens();
+              }}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1B2633] hover:bg-[#233142] border border-[#263442] text-[#F9FAFB] text-xs font-semibold transition-colors"
             >
               <RefreshCw className="w-3.5 h-3.5 text-[#34D399]" />
@@ -329,6 +299,27 @@ const StudentDashboard: React.FC = () => {
                     >
                       {meal.assigned_menu || 'Not scheduled'}
                     </p>
+
+                    {meal.special_dish && (
+                      <div className="mt-2.5 pt-2 border-t border-[#263442]/80 flex items-center justify-between gap-2">
+                        <div>
+                          <span className="text-[10px] font-bold uppercase text-amber-400 flex items-center gap-1">
+                            <Sparkles className="w-3 h-3" />
+                            Special Dish
+                          </span>
+                          <p className="text-xs font-semibold text-[#F9FAFB] mt-0.5">{meal.special_dish}</p>
+                        </div>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                            meal.special_dish_available
+                              ? 'bg-emerald-500/15 text-[#34D399] border-emerald-500/35'
+                              : 'bg-[#151D27] text-[#9CA3AF] border-[#263442]'
+                          }`}
+                        >
+                          {meal.special_dish_available ? 'Available' : 'Not Available'}
+                        </span>
+                      </div>
+                    )}
                   </div>
 
                   {/* Collection & Timing Status */}
@@ -353,33 +344,63 @@ const StudentDashboard: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Action Button */}
+                {/* Action Button: QR token shown only if Admin generated one for an Available Special Dish */}
                 <div className="px-5 pb-5 sm:px-6 sm:pb-6">
-                  {isReceived ? (
-                    <div className="w-full py-3 rounded-2xl bg-[#22C55E]/15 border border-[#22C55E]/35 text-[#22C55E] font-bold text-sm flex items-center justify-center gap-2">
-                      <CheckCircle2 className="w-4 h-4" />
-                      {meal.meal_label} Received
-                    </div>
-                  ) : (
-                    <button
-                      onClick={() => handleOpenOrGenerateQR(meal)}
-                      disabled={!meal.can_generate_qr || generateMutation.isPending}
-                      className={`w-full py-3.5 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 transition-all ${
-                        meal.can_generate_qr
-                          ? 'bg-gradient-to-r from-[#10B981] to-[#34D399] hover:brightness-110 text-slate-950 shadow-lg shadow-emerald-950/50 active:scale-[0.99]'
-                          : 'bg-[#1B2633] border border-[#263442] text-[#9CA3AF]/60 cursor-not-allowed'
-                      }`}
-                    >
-                      <QrCode className="w-4 h-4" />
-                      {meal.can_generate_qr
-                        ? meal.active_token
-                          ? 'View / Generate QR Code'
-                          : 'Generate QR Code'
-                        : meal.availability === 'EXPIRED'
-                        ? 'Expired'
-                        : meal.next_available_text}
-                    </button>
-                  )}
+                  {(() => {
+                    const specialToken = myTokens.find(
+                      (t) =>
+                        t.meal_date === meal.session_date &&
+                        t.meal_type === meal.meal_type &&
+                        t.status === 'ACTIVE' &&
+                        Boolean(t.special_dish_name)
+                    );
+                    if (isReceived) {
+                      return (
+                        <div className="w-full py-3 rounded-2xl bg-[#22C55E]/15 border border-[#22C55E]/35 text-[#22C55E] font-bold text-sm flex items-center justify-center gap-2">
+                          <CheckCircle2 className="w-4 h-4" />
+                          {meal.meal_label} Received
+                        </div>
+                      );
+                    }
+                    if (meal.special_dish_available && specialToken && specialToken.qr_image && specialToken.raw_token) {
+                      return (
+                        <button
+                          onClick={() =>
+                            setActiveQR({
+                              token_id: specialToken.token_id,
+                              raw_token: specialToken.raw_token!,
+                              qr_image: specialToken.qr_image!,
+                              meal_type: specialToken.meal_type,
+                              meal_label: specialToken.meal_label,
+                              food_category: specialToken.food_category,
+                              session_date: specialToken.meal_date,
+                              timing_display: specialToken.timing_display,
+                              expires_at: specialToken.expires_at,
+                              generated_at: specialToken.generated_at,
+                            })
+                          }
+                          className="w-full py-3.5 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 transition-all bg-gradient-to-r from-[#10B981] to-[#34D399] hover:brightness-110 text-slate-950 shadow-lg shadow-emerald-950/50 active:scale-[0.99]"
+                        >
+                          <QrCode className="w-4 h-4" />
+                          View Special Dish QR ({specialToken.special_dish_name})
+                        </button>
+                      );
+                    }
+                    if (meal.special_dish_available) {
+                      return (
+                        <div className="w-full py-3.5 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 bg-[#1B2633] border border-[#263442] text-[#9CA3AF]/85">
+                          <QrCode className="w-4 h-4" />
+                          Special Dish QR not generated by Admin yet
+                        </div>
+                      );
+                    }
+                    return (
+                      <div className="w-full py-3.5 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 bg-[#1B2633] border border-[#263442] text-[#9CA3AF]/65">
+                        <QrCode className="w-4 h-4" />
+                        No Special Dish QR (Regular menu only)
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
             );
@@ -449,15 +470,6 @@ const StudentDashboard: React.FC = () => {
                 <Sparkles className="w-3.5 h-3.5 animate-pulse" />
                 Present this QR at the food counter — updates live on scan
               </div>
-
-              <button
-                onClick={() => generateMutation.mutate(activeQR.meal_type)}
-                disabled={generateMutation.isPending}
-                className="w-full py-2.5 rounded-xl bg-[#1B2633] hover:bg-[#223041] border border-[#263442] text-[#F9FAFB] text-xs font-bold transition-colors flex items-center justify-center gap-1.5"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 text-[#34D399] ${generateMutation.isPending ? 'animate-spin' : ''}`} />
-                Regenerate Fresh QR
-              </button>
             </div>
           </div>
         </div>

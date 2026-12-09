@@ -125,7 +125,14 @@ export const adminService = {
     api.put(`/admin/meal-configs/${mealType}`, payload),
   getWeeklyTimetable: () => api.get('/admin/weekly-timetable'),
   saveWeeklyTimetable: (payload: {
-    entries: Array<{ day_of_week: number; meal_type: MealType; veg_dish: string; non_veg_dish: string }>;
+    entries: Array<{
+      day_of_week: number;
+      meal_type: MealType;
+      veg_dish: string;
+      non_veg_dish: string;
+      special_dish?: string;
+      special_dish_available?: boolean;
+    }>;
     publish: boolean;
   }) => api.put('/admin/weekly-timetable', payload),
   listMealMenus: (mealDate?: string) =>
