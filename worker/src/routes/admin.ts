@@ -367,8 +367,8 @@ adminRouter.patch('/students/:studentDbId/status', async (c) => {
   const id = Number(c.req.param('studentDbId'));
   const st = await c.env.DB.prepare('SELECT * FROM students WHERE id = ?').bind(id).first<StudentRow>();
   if (!st) throw new ApiError(404, 'NOT_FOUND', 'Student not found.');
-  const body = await c.req.json<{ is_active: boolean }>();
-  const active = body.is_active ? 1 : 0;
+  const body = await c.req.json<{ is_active?: boolean }>().catch(() => ({} as { is_active?: boolean }));
+  const active = typeof body.is_active === 'boolean' ? (body.is_active ? 1 : 0) : st.is_active === 1 ? 0 : 1;
   const statusStr = active === 1 ? 'ACTIVE' : 'INACTIVE';
   const nowIso = nowUtcIso();
   await c.env.DB.batch([
@@ -816,8 +816,8 @@ adminRouter.patch('/servers/:serverId/status', async (c) => {
   const id = Number(c.req.param('serverId'));
   const srv = await c.env.DB.prepare('SELECT * FROM food_servers WHERE id = ?').bind(id).first<FoodServerRow>();
   if (!srv) throw new ApiError(404, 'NOT_FOUND', 'Food server not found.');
-  const body = await c.req.json<{ is_active: boolean }>();
-  const active = body.is_active ? 1 : 0;
+  const body = await c.req.json<{ is_active?: boolean }>().catch(() => ({} as { is_active?: boolean }));
+  const active = typeof body.is_active === 'boolean' ? (body.is_active ? 1 : 0) : srv.is_active === 1 ? 0 : 1;
   const nowIso = nowUtcIso();
   await c.env.DB.batch([
     c.env.DB.prepare('UPDATE food_servers SET is_active = ?, updated_at = ? WHERE id = ?').bind(active, nowIso, id),
