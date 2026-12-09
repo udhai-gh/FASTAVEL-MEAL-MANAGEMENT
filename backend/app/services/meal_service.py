@@ -177,7 +177,8 @@ class MealService:
             elif s.start_time <= now_t <= s.end_time:
                 availability = "AVAILABLE"
                 collection_status = "ACTIVE_QR" if active_token else "PENDING"
-                can_generate = bool(student.is_active) and special_dish_available
+                snacks_qr_eligible = s.meal_type == "SNACKS" and is_meal_scheduled
+                can_generate = bool(student.is_active) and (special_dish_available or snacks_qr_eligible)
                 status_label = "Available"
                 next_text = f"Open until {format_time_12h(s.end_time)}"
             else:
@@ -266,15 +267,26 @@ class MealService:
                 WeeklyMenuEntry.is_published.is_(True),
             )
         )
-        special_dish_name = _resolve_student_special_dish(weekly_cell, student.food_category)
-        if not weekly_cell or not special_dish_name:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail={
-                    "code": "SPECIAL_DISH_NOT_AVAILABLE",
-                    "message": f"No Special Dish available for your food preference in {meal_label}. Regular dishes do not generate QR tokens.",
-                },
-            )
+        if meal_type == "SNACKS":
+            special_dish_name = _resolve_regular_dish(weekly_cell)
+            if not weekly_cell or not special_dish_name:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail={
+                        "code": "MEAL_NOT_SCHEDULED",
+                        "message": "Snacks is not scheduled for today.",
+                    },
+                )
+        else:
+            special_dish_name = _resolve_student_special_dish(weekly_cell, student.food_category)
+            if not weekly_cell or not special_dish_name:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail={
+                        "code": "SPECIAL_DISH_NOT_AVAILABLE",
+                        "message": f"No Special Dish available for your food preference in {meal_label}. Regular dishes do not generate QR tokens.",
+                    },
+                )
 
         # Already collected check
         existing = MealRepository.get_collection(db, student.id, session.id)
@@ -694,7 +706,11 @@ class MealService:
                 if not meal_date_str:
                     continue
                 saved_cell = existing.get((item.day_of_week, item.meal_type))
-                veg_sp, non_veg_sp = _resolve_category_special_dishes(saved_cell)
+                if item.meal_type == "SNACKS":
+                    snack_reg = _resolve_regular_dish(saved_cell)
+                    veg_sp, non_veg_sp = snack_reg, snack_reg
+                else:
+                    veg_sp, non_veg_sp = _resolve_category_special_dishes(saved_cell)
                 res = MealService._sync_special_dish_tokens_for_date_meal(
                     db=db,
                     meal_date_str=meal_date_str,
@@ -729,9 +745,6 @@ class MealService:
     ) -> dict:
         d = date.fromisoformat(meal_date_str)
         mt = meal_type.upper().strip()
-        if mt == "SNACKS":
-            veg_sp = ""
-            non_veg_sp = ""
 
         sessions = MealRepository.ensure_sessions_for_date(db, d)
         session = next((s for s in sessions if s.meal_type == mt), None)
