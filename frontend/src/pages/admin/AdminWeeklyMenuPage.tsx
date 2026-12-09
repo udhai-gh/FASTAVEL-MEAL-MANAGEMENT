@@ -198,7 +198,7 @@ const AdminWeeklyMenuPage: React.FC = () => {
               </span>
             </div>
             <p className="text-xs text-[#9CA3AF] mt-1">
-              Monday – Sunday timetable • Saving a Special Dish automatically generates QR tokens for that date &amp; meal (Snacks &amp; Regular dishes never generate QR tokens).
+              Monday – Sunday timetable • Saving automatically generates QR tokens for Snacks (Regular Dish) and Special Dishes on Breakfast, Lunch &amp; Dinner.
             </p>
           </div>
         </div>

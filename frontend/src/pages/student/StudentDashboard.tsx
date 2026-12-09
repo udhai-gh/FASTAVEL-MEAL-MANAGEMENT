@@ -385,7 +385,9 @@ const StudentDashboard: React.FC = () => {
                         </div>
                       );
                     }
-                    if (meal.special_dish_available && specialToken && specialToken.qr_image && specialToken.raw_token) {
+                    const isSnacksQr = meal.meal_type === 'SNACKS';
+                    const qrEligible = meal.special_dish_available || (isSnacksQr && meal.assigned_menu !== 'Not scheduled');
+                    if (qrEligible && specialToken && specialToken.qr_image && specialToken.raw_token) {
                       return (
                         <button
                           onClick={() =>
@@ -405,11 +407,11 @@ const StudentDashboard: React.FC = () => {
                           className="w-full py-3.5 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 transition-all bg-gradient-to-r from-[#10B981] to-[#34D399] hover:brightness-110 text-slate-950 shadow-lg shadow-emerald-950/50 active:scale-[0.99]"
                         >
                           <QrCode className="w-4 h-4" />
-                          View Special Dish QR ({specialToken.special_dish_name})
+                          View {isSnacksQr ? 'Snacks' : 'Special Dish'} QR ({specialToken.special_dish_name})
                         </button>
                       );
                     }
-                    if (meal.special_dish_available && meal.can_generate_qr) {
+                    if (qrEligible && meal.can_generate_qr) {
                       return (
                         <button
                           onClick={() => qrMutation.mutate(meal.meal_type)}
@@ -419,15 +421,17 @@ const StudentDashboard: React.FC = () => {
                           <QrCode className="w-4 h-4" />
                           {qrMutation.isPending
                             ? 'Generating QR...'
-                            : `Generate Special Dish QR (${meal.special_dish})`}
+                            : `Generate ${isSnacksQr ? 'Snacks' : 'Special Dish'} QR (${
+                                isSnacksQr ? meal.assigned_menu : meal.special_dish
+                              })`}
                         </button>
                       );
                     }
-                    if (meal.special_dish_available) {
+                    if (qrEligible) {
                       return (
                         <div className="w-full py-3.5 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 bg-[#1B2633] border border-[#263442] text-[#9CA3AF]/85">
                           <QrCode className="w-4 h-4" />
-                          Special Dish QR available during {meal.timing_display}
+                          {isSnacksQr ? 'Snacks' : 'Special Dish'} QR available during {meal.timing_display}
                         </div>
                       );
                     }
