@@ -2,18 +2,15 @@ import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminService } from '../../services';
 import {
-  AlertCircle,
   CalendarDays,
   CheckCircle2,
   Edit3,
-  Loader2,
-  QrCode,
   Save,
   Sparkles,
   UtensilsCrossed,
   X,
 } from 'lucide-react';
-import type { GenerateTokensResult, MealType, WeeklyTimetableAdminData } from '../../types';
+import type { MealType, WeeklyTimetableAdminData } from '../../types';
 
 const MEAL_COLS: Array<{ key: MealType; label: string }> = [
   { key: 'BREAKFAST', label: 'Breakfast' },
@@ -54,21 +51,22 @@ function formatShortDate(d: Date): string {
   return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
 }
 
+function formatIsoDate(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 const AdminWeeklyMenuPage: React.FC = () => {
   const queryClient = useQueryClient();
   const todayStr = new Date().toISOString().slice(0, 10);
   const [selectedWeekDate, setSelectedWeekDate] = useState(todayStr);
   const [isEditing, setIsEditing] = useState(false);
   const [grid, setGrid] = useState<GridState>({});
+  const [dirtyCells, setDirtyCells] = useState<Set<string>>(new Set());
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
-
-  // Explicit Special Dish QR generation state
-  const [genDate, setGenDate] = useState(todayStr);
-  const [genMealType, setGenMealType] = useState<MealType>('BREAKFAST');
-  const [confirmGenOpen, setConfirmGenOpen] = useState(false);
-  const [genResult, setGenResult] = useState<GenerateTokensResult | null>(null);
-  const [genError, setGenError] = useState('');
 
   const { data, isLoading } = useQuery({
     queryKey: ['admin-weekly-timetable'],
@@ -93,64 +91,67 @@ const AdminWeeklyMenuPage: React.FC = () => {
 
   const saveMutation = useMutation({
     mutationFn: () => {
-      const entries = (data?.days ?? []).flatMap((day) =>
-        MEAL_COLS.map((col) => {
-          const val = grid[cellKey(day.day_of_week, col.key)] || {
-            regular_dish: '',
-            veg_special_dish: '',
-            non_veg_special_dish: '',
-          };
-          return {
-            day_of_week: day.day_of_week,
-            meal_type: col.key,
-            regular_dish: val.regular_dish,
-            veg_dish: val.regular_dish,
-            non_veg_dish: val.regular_dish,
-            veg_special_dish: val.veg_special_dish,
-            non_veg_special_dish: val.non_veg_special_dish,
-          };
-        })
-      );
-      return adminService.saveWeeklyTimetable({ entries, publish: true });
+      const weekMon = getMondayOfWeek(selectedWeekDate);
+      const targetDays = data?.days ?? [];
+      const entriesToSave = targetDays.flatMap((day) => {
+        const rowDate = new Date(weekMon);
+        rowDate.setDate(weekMon.getDate() + day.day_of_week);
+        const mealDateStr = formatIsoDate(rowDate);
+        return MEAL_COLS.filter((col) => dirtyCells.size === 0 || dirtyCells.has(cellKey(day.day_of_week, col.key))).map(
+          (col) => {
+            const key = cellKey(day.day_of_week, col.key);
+            const val = grid[key] || {
+              regular_dish: '',
+              veg_special_dish: '',
+              non_veg_special_dish: '',
+            };
+            const isSnacks = col.key === 'SNACKS';
+            return {
+              day_of_week: day.day_of_week,
+              meal_type: col.key,
+              ...(dirtyCells.has(key) ? { meal_date: mealDateStr } : {}),
+              regular_dish: val.regular_dish,
+              veg_dish: val.regular_dish,
+              non_veg_dish: val.regular_dish,
+              veg_special_dish: isSnacks ? '' : val.veg_special_dish,
+              non_veg_special_dish: isSnacks ? '' : val.non_veg_special_dish,
+            };
+          }
+        );
+      });
+      return adminService.saveWeeklyTimetable({ entries: entriesToSave, publish: true });
     },
     onSuccess: (res) => {
       setErrorMsg('');
       setIsEditing(false);
-      setStatusMsg(res.data?.message || 'Weekly mess menu saved (no tokens generated).');
+      setDirtyCells(new Set());
+      const summary = res.data?.data?.token_summary as
+        | {
+            generated_count?: number;
+            revoked_count?: number;
+            preserved_used_count?: number;
+          }
+        | undefined;
+      const parts = ['Weekly mess menu saved.'];
+      if (summary?.generated_count) {
+        parts.push(`Auto-generated ${summary.generated_count} Special Dish QR token(s).`);
+      }
+      if (summary?.revoked_count) {
+        parts.push(`Revoked ${summary.revoked_count} outdated uncollected token(s).`);
+      }
+      if (summary?.preserved_used_count) {
+        parts.push(`Preserved ${summary.preserved_used_count} already-collected token(s).`);
+      }
+      setStatusMsg(parts.join(' '));
       queryClient.invalidateQueries({ queryKey: ['admin-weekly-timetable'] });
       queryClient.invalidateQueries({ queryKey: ['admin-meal-configs'] });
       queryClient.invalidateQueries({ queryKey: ['student-weekly-menu'] });
       queryClient.invalidateQueries({ queryKey: ['student-meals-today'] });
-      setTimeout(() => setStatusMsg(''), 3500);
+      setTimeout(() => setStatusMsg(''), 5000);
     },
     onError: (err: unknown) => {
       const e = err as { response?: { data?: { error?: { message?: string } } } };
       setErrorMsg(e?.response?.data?.error?.message || 'Failed to save weekly mess menu.');
-    },
-  });
-
-  const genMutation = useMutation({
-    mutationFn: () =>
-      adminService
-        .generateMealTokens({ meal_date: genDate, meal_type: genMealType })
-        .then((r) => r.data.data as GenerateTokensResult & { special_dish?: string }),
-    onSuccess: (res) => {
-      setGenResult(res);
-      setGenError('');
-      setConfirmGenOpen(false);
-    },
-    onError: (err: unknown) => {
-      const e = err as {
-        response?: { data?: { error?: { message?: string }; detail?: { message?: string } | string } };
-      };
-      const detail = e?.response?.data?.detail;
-      const msg =
-        e?.response?.data?.error?.message ||
-        (typeof detail === 'string' ? detail : detail?.message) ||
-        'Unable to generate Special Dish QR tokens.';
-      setGenError(msg);
-      setGenResult(null);
-      setConfirmGenOpen(false);
     },
   });
 
@@ -161,6 +162,11 @@ const AdminWeeklyMenuPage: React.FC = () => {
     value: string
   ) => {
     const key = cellKey(dayOfWeek, mealType);
+    setDirtyCells((prev) => {
+      const next = new Set(prev);
+      next.add(key);
+      return next;
+    });
     setGrid((prev) => ({
       ...prev,
       [key]: {
@@ -192,7 +198,7 @@ const AdminWeeklyMenuPage: React.FC = () => {
               </span>
             </div>
             <p className="text-xs text-[#9CA3AF] mt-1">
-              Monday – Sunday timetable • Regular dishes &amp; optional Special Dish availability. Saving never generates tokens.
+              Monday – Sunday timetable • Saving a Special Dish automatically generates QR tokens for that date &amp; meal (Snacks &amp; Regular dishes never generate QR tokens).
             </p>
           </div>
         </div>
@@ -301,8 +307,9 @@ const AdminWeeklyMenuPage: React.FC = () => {
                           non_veg_special_dish: '',
                         };
                         const regularList = splitDishes(val.regular_dish);
-                        const hasVegSpecial = Boolean(val.veg_special_dish.trim());
-                        const hasNonVegSpecial = Boolean(val.non_veg_special_dish.trim());
+                        const isSnacks = col.key === 'SNACKS';
+                        const hasVegSpecial = !isSnacks && Boolean(val.veg_special_dish.trim());
+                        const hasNonVegSpecial = !isSnacks && Boolean(val.non_veg_special_dish.trim());
 
                         return (
                           <td key={col.key} className="px-4 py-4 align-top">
@@ -318,41 +325,43 @@ const AdminWeeklyMenuPage: React.FC = () => {
                                     onChange={(e) =>
                                       updateCell(day.day_of_week, col.key, 'regular_dish', e.target.value)
                                     }
-                                    placeholder="e.g. Chapathi"
+                                    placeholder={isSnacks ? 'e.g. Tea, Samosa' : 'e.g. Chapathi'}
                                     className="w-full rounded-xl bg-[#111820] border border-[#263442] px-2.5 py-1.5 text-xs text-[#F9FAFB] placeholder-[#6B7280] focus:outline-none focus:border-[#10B981]"
                                   />
                                 </div>
 
-                                <div className="pt-2 border-t border-[#263442]/80 space-y-2">
-                                  <div>
-                                    <label className="block text-[10px] font-bold uppercase text-[#34D399] mb-1">
-                                      Veg Special Dish
-                                    </label>
-                                    <input
-                                      type="text"
-                                      value={val.veg_special_dish}
-                                      onChange={(e) =>
-                                        updateCell(day.day_of_week, col.key, 'veg_special_dish', e.target.value)
-                                      }
-                                      placeholder="e.g. Paneer Kurma"
-                                      className="w-full rounded-xl bg-[#111820] border border-[#263442] px-2.5 py-1.5 text-xs text-[#F9FAFB] placeholder-[#6B7280] focus:outline-none focus:border-[#10B981]"
-                                    />
+                                {!isSnacks && (
+                                  <div className="pt-2 border-t border-[#263442]/80 space-y-2">
+                                    <div>
+                                      <label className="block text-[10px] font-bold uppercase text-[#34D399] mb-1">
+                                        Veg Special Dish
+                                      </label>
+                                      <input
+                                        type="text"
+                                        value={val.veg_special_dish}
+                                        onChange={(e) =>
+                                          updateCell(day.day_of_week, col.key, 'veg_special_dish', e.target.value)
+                                        }
+                                        placeholder="e.g. Paneer Kurma"
+                                        className="w-full rounded-xl bg-[#111820] border border-[#263442] px-2.5 py-1.5 text-xs text-[#F9FAFB] placeholder-[#6B7280] focus:outline-none focus:border-[#10B981]"
+                                      />
+                                    </div>
+                                    <div>
+                                      <label className="block text-[10px] font-bold uppercase text-rose-400 mb-1">
+                                        Non-Veg Special Dish
+                                      </label>
+                                      <input
+                                        type="text"
+                                        value={val.non_veg_special_dish}
+                                        onChange={(e) =>
+                                          updateCell(day.day_of_week, col.key, 'non_veg_special_dish', e.target.value)
+                                        }
+                                        placeholder="e.g. Chicken Gravy"
+                                        className="w-full rounded-xl bg-[#111820] border border-[#263442] px-2.5 py-1.5 text-xs text-[#F9FAFB] placeholder-[#6B7280] focus:outline-none focus:border-rose-400"
+                                      />
+                                    </div>
                                   </div>
-                                  <div>
-                                    <label className="block text-[10px] font-bold uppercase text-rose-400 mb-1">
-                                      Non-Veg Special Dish
-                                    </label>
-                                    <input
-                                      type="text"
-                                      value={val.non_veg_special_dish}
-                                      onChange={(e) =>
-                                        updateCell(day.day_of_week, col.key, 'non_veg_special_dish', e.target.value)
-                                      }
-                                      placeholder="e.g. Chicken Gravy"
-                                      className="w-full rounded-xl bg-[#111820] border border-[#263442] px-2.5 py-1.5 text-xs text-[#F9FAFB] placeholder-[#6B7280] focus:outline-none focus:border-rose-400"
-                                    />
-                                  </div>
-                                </div>
+                                )}
                               </div>
                             ) : (
                               <div className="space-y-2">
@@ -417,119 +426,6 @@ const AdminWeeklyMenuPage: React.FC = () => {
           </div>
         )}
       </div>
-
-      {/* Explicit Special Dish QR Token Generation */}
-      <div className="bg-[#151D27] rounded-3xl border border-[#263442] shadow-lg p-5 sm:p-6 space-y-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center flex-shrink-0">
-            <QrCode className="w-5 h-5 text-amber-400" />
-          </div>
-          <div>
-            <h2 className="text-base font-extrabold text-[#F9FAFB]">Generate Special Dish QR Tokens</h2>
-            <p className="text-xs text-[#9CA3AF]">
-              QR tokens are generated only for configured <span className="text-[#34D399] font-semibold">Veg Special Dish</span> and{' '}
-              <span className="text-rose-400 font-semibold">Non-Veg Special Dish</span> entries matching each student&apos;s food preference (never for Regular Dishes).
-            </p>
-          </div>
-        </div>
-
-        {genError && (
-          <div className="flex items-center gap-2 rounded-xl bg-red-500/10 border border-red-500/35 px-4 py-2.5 text-xs text-red-300">
-            <AlertCircle className="w-4 h-4 flex-shrink-0" />
-            <span>{genError}</span>
-          </div>
-        )}
-
-        {genResult && (
-          <div className="flex items-start gap-2.5 rounded-2xl bg-[#22C55E]/15 border border-[#22C55E]/35 px-4 py-3 text-xs text-[#86EFAC]">
-            <CheckCircle2 className="w-4 h-4 text-[#22C55E] flex-shrink-0 mt-0.5" />
-            <div>
-              <p className="font-bold text-[#F9FAFB]">
-                Generated {genResult.generated_count} Special Dish token(s) for {genResult.meal_label} on{' '}
-                {genResult.meal_date}.
-              </p>
-              <p className="text-[#9CA3AF] mt-0.5">
-                Active students: {genResult.total_active_students} • Skipped (already issued/collected):{' '}
-                {genResult.skipped_count}
-              </p>
-            </div>
-          </div>
-        )}
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
-          <div>
-            <label className="block text-xs font-semibold text-[#9CA3AF] mb-1.5">Select Date</label>
-            <input
-              type="date"
-              value={genDate}
-              onChange={(e) => setGenDate(e.target.value)}
-              className="w-full rounded-xl bg-[#111820] border border-[#263442] px-3.5 py-2.5 text-sm text-[#F9FAFB] focus:outline-none focus:border-[#10B981]"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-[#9CA3AF] mb-1.5">Select Meal Type</label>
-            <select
-              value={genMealType}
-              onChange={(e) => setGenMealType(e.target.value as MealType)}
-              className="w-full rounded-xl bg-[#111820] border border-[#263442] px-3.5 py-2.5 text-sm text-[#F9FAFB] focus:outline-none focus:border-[#10B981]"
-            >
-              {MEAL_COLS.map((c) => (
-                <option key={c.key} value={c.key}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <button
-              type="button"
-              onClick={() => {
-                setGenError('');
-                setConfirmGenOpen(true);
-              }}
-              disabled={!genDate || genMutation.isPending}
-              className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] hover:brightness-110 text-slate-950 text-sm font-bold shadow-lg shadow-emerald-950/40 transition disabled:opacity-60"
-            >
-              <QrCode className="w-4 h-4" />
-              Generate Special Dish QR
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {confirmGenOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-[#151D27] border border-[#263442] rounded-3xl p-6 space-y-4 shadow-2xl">
-            <h3 className="text-lg font-extrabold text-[#F9FAFB]">Confirm Special Dish Token Generation</h3>
-            <p className="text-sm text-[#9CA3AF]">
-              Generate QR tokens for the configured Veg / Non-Veg Special Dish in{' '}
-              <span className="text-[#34D399] font-bold">
-                {MEAL_COLS.find((c) => c.key === genMealType)?.label}
-              </span>{' '}
-              on <span className="font-mono text-[#F9FAFB] font-bold">{genDate}</span>?
-            </p>
-            <div className="flex items-center justify-end gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setConfirmGenOpen(false)}
-                disabled={genMutation.isPending}
-                className="px-4 py-2 rounded-xl bg-[#1B2633] text-[#9CA3AF] hover:text-[#F9FAFB] text-xs font-semibold"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => genMutation.mutate()}
-                disabled={genMutation.isPending}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#10B981] hover:bg-[#34D399] text-slate-950 text-xs font-bold"
-              >
-                {genMutation.isPending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                Confirm &amp; Generate
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

@@ -199,7 +199,7 @@ def test_meal_timings_and_availability_rules(client: TestClient, db_session: Ses
         assert by_type["BREAKFAST"]["availability"] == "EXPIRED"
         assert by_type["LUNCH"]["availability"] == "EXPIRED"
         assert by_type["SNACKS"]["availability"] == "AVAILABLE"
-        assert by_type["SNACKS"]["can_generate_qr"] is True
+        assert by_type["SNACKS"]["can_generate_qr"] is False
         assert by_type["DINNER"]["availability"] == "NOT_AVAILABLE"
 
 
@@ -210,36 +210,43 @@ def test_independent_meal_collection_snacks_does_not_block_dinner(client: TestCl
     st_headers = {"Authorization": f"Bearer {st_tok}"}
     srv_headers = {"Authorization": f"Bearer {srv_tok}"}
 
-    # 1. At 5:00 PM IST -> Generate & Collect Snacks
+    # 1. At 12:30 PM IST -> Generate & Collect Lunch (Snacks must never generate QR)
     dt_5pm = _ist_dt(17, 0)
     with patch("app.services.meal_service.now_kolkata", return_value=dt_5pm), \
          patch("app.services.meal_service.today_kolkata", return_value=dt_5pm.date()), \
          patch("app.repositories.meal_repo.now_kolkata", return_value=dt_5pm), \
-         patch("app.repositories.meal_repo.today_kolkata", return_value=dt_5pm.date()), \
-         patch("app.routers.server.now_kolkata", return_value=dt_5pm), \
-         patch("app.routers.server.today_kolkata", return_value=dt_5pm.date()):
-        qr_res = client.post("/api/v1/student/meals/SNACKS/qr", headers=st_headers)
-        assert qr_res.status_code == 200
-        snacks_raw = qr_res.json()["data"]["raw_token"]
-        snacks_token_id = qr_res.json()["data"]["token_id"]
+         patch("app.repositories.meal_repo.today_kolkata", return_value=dt_5pm.date()):
+        assert client.post("/api/v1/student/meals/SNACKS/qr", headers=st_headers).status_code == 400
 
-        ver = client.post("/api/v1/server/scan/verify", json={"token": snacks_raw}, headers=srv_headers)
+    dt_1230pm = _ist_dt(12, 30)
+    with patch("app.services.meal_service.now_kolkata", return_value=dt_1230pm), \
+         patch("app.services.meal_service.today_kolkata", return_value=dt_1230pm.date()), \
+         patch("app.repositories.meal_repo.now_kolkata", return_value=dt_1230pm), \
+         patch("app.repositories.meal_repo.today_kolkata", return_value=dt_1230pm.date()), \
+         patch("app.routers.server.now_kolkata", return_value=dt_1230pm), \
+         patch("app.routers.server.today_kolkata", return_value=dt_1230pm.date()):
+        qr_res = client.post("/api/v1/student/meals/LUNCH/qr", headers=st_headers)
+        assert qr_res.status_code == 200
+        lunch_raw = qr_res.json()["data"]["raw_token"]
+        lunch_token_id = qr_res.json()["data"]["token_id"]
+
+        ver = client.post("/api/v1/server/scan/verify", json={"token": lunch_raw}, headers=srv_headers)
         assert ver.status_code == 200
         assert ver.json()["data"]["food_category"] == "NON_VEG"
-        assert ver.json()["data"]["meal_type"] == "SNACKS"
+        assert ver.json()["data"]["meal_type"] == "LUNCH"
 
-        app_res = client.post("/api/v1/server/scan/approve", json={"token_id": snacks_token_id}, headers=srv_headers)
+        app_res = client.post("/api/v1/server/scan/approve", json={"token_id": lunch_token_id}, headers=srv_headers)
         assert app_res.status_code == 200
-        assert app_res.json()["data"]["message"] == "Snacks Received Successfully"
+        assert app_res.json()["data"]["message"] == "Lunch Received Successfully"
 
-        # Duplicate scan of Snacks QR fails
-        dup = client.post("/api/v1/server/scan/verify", json={"token": snacks_raw}, headers=srv_headers)
+        # Duplicate scan of Lunch QR fails
+        dup = client.post("/api/v1/server/scan/verify", json={"token": lunch_raw}, headers=srv_headers)
         assert dup.status_code == 409
         assert dup.json()["error"]["message"] == "Meal Already Received. Duplicate Collection Not Allowed."
 
-        # Dashboard counts show 1 Snacks distributed (1 Non-Veg)
+        # Dashboard counts show 1 Lunch distributed (1 Non-Veg)
         sdash = client.get("/api/v1/server/dashboard", headers=srv_headers).json()["data"]
-        assert sdash["current_session"]["meal_type"] == "SNACKS"
+        assert sdash["current_session"]["meal_type"] == "LUNCH"
         assert sdash["total_meals_distributed"] == 1
         assert sdash["non_veg_meal_count"] == 1
         assert sdash["veg_meal_count"] == 0
@@ -252,7 +259,7 @@ def test_independent_meal_collection_snacks_does_not_block_dinner(client: TestCl
          patch("app.repositories.meal_repo.today_kolkata", return_value=dt_730pm.date()):
         meals = client.get("/api/v1/student/meals/today", headers=st_headers).json()["data"]["meals"]
         by_type = {m["meal_type"]: m for m in meals}
-        assert by_type["SNACKS"]["availability"] == "RECEIVED"
+        assert by_type["LUNCH"]["availability"] == "RECEIVED"
         assert by_type["DINNER"]["availability"] == "AVAILABLE"
         assert by_type["DINNER"]["can_generate_qr"] is True
 
@@ -508,8 +515,16 @@ def test_student_wise_independent_collection_statuses(client: TestClient, db_ses
         assert client.post("/api/v1/server/scan/approve", json={"token_id": qr103["token_id"]}, headers=srv_headers).status_code == 200
         assert meals_map(h103)["BREAKFAST"]["availability"] == "RECEIVED"
 
-    # 4. Student 101 can still collect Lunch, Snacks, and Dinner independently
-    for hour, minute, meal in [(12, 15, "LUNCH"), (16, 30, "SNACKS"), (19, 30, "DINNER")]:
+    # 4. Student 101 can still collect Lunch and Dinner independently (Snacks never generates QR)
+    dt_sn = _ist_dt(16, 30)
+    with patch("app.services.meal_service.now_kolkata", return_value=dt_sn), \
+         patch("app.services.meal_service.today_kolkata", return_value=dt_sn.date()), \
+         patch("app.repositories.meal_repo.now_kolkata", return_value=dt_sn), \
+         patch("app.repositories.meal_repo.today_kolkata", return_value=dt_sn.date()):
+        assert meals_map(h101)["SNACKS"]["availability"] == "AVAILABLE"
+        assert client.post("/api/v1/student/meals/SNACKS/qr", headers=h101).status_code == 400
+
+    for hour, minute, meal in [(12, 15, "LUNCH"), (19, 30, "DINNER")]:
         dt_m = _ist_dt(hour, minute)
         with patch("app.services.meal_service.now_kolkata", return_value=dt_m), \
              patch("app.services.meal_service.today_kolkata", return_value=dt_m.date()), \
@@ -1893,123 +1908,109 @@ def test_weekly_menu_special_dish_qr_rules(client: TestClient, db_session: Sessi
     srv_headers = {"Authorization": f"Bearer {srv_tok}"}
 
     # 2026-12-02 is Wednesday (weekday == 2)
-    # Case 1: LUNCH has Regular Dish only -> NO QR tokens
-    # Case 2: BREAKFAST has Regular + Veg Special only -> QR tokens ONLY for Veg student
-    # Case 3: SNACKS has Regular + Non-Veg Special only -> QR tokens ONLY for Non-Veg student
-    # Case 4: DINNER has Regular + BOTH Veg Special & Non-Veg Special -> each gets ONLY their own
-    entries = [
-        {
-            "day_of_week": 2,
-            "meal_type": "BREAKFAST",
-            "regular_dish": "Idli, Sambar, Chutney",
-            "veg_dish": "Idli, Sambar, Chutney",
-            "non_veg_dish": "Idli, Sambar, Chutney",
-            "veg_special_dish": "Ghee Pongal",
-            "non_veg_special_dish": "",
-        },
-        {
-            "day_of_week": 2,
-            "meal_type": "LUNCH",
-            "regular_dish": "Rice, Dal",
-            "veg_dish": "Rice, Dal",
-            "non_veg_dish": "Rice, Dal",
-            "veg_special_dish": "",
-            "non_veg_special_dish": "",
-        },
-        {
-            "day_of_week": 2,
-            "meal_type": "SNACKS",
-            "regular_dish": "Tea, Biscuits",
-            "veg_dish": "Tea, Biscuits",
-            "non_veg_dish": "Tea, Biscuits",
-            "veg_special_dish": "",
-            "non_veg_special_dish": "Bread Omelette",
-        },
-        {
-            "day_of_week": 2,
-            "meal_type": "DINNER",
-            "regular_dish": "Chapathi",
-            "veg_dish": "Chapathi",
-            "non_veg_dish": "Chapathi",
-            "veg_special_dish": "Paneer Kurma",
-            "non_veg_special_dish": "Chicken Gravy",
-        },
-    ]
-
-    # Case 6: Saving/editing the menu does not generate tokens
-    save_res = client.put(
+    # 1. Saving Snacks (even with special fields sent) creates NO tokens and strips special dishes
+    # 2. Saving Regular Dish only (LUNCH) creates NO tokens
+    res_1_2 = client.put(
         "/api/v1/admin/weekly-timetable",
-        json={"entries": entries, "publish": True},
+        json={
+            "entries": [
+                {
+                    "day_of_week": 2,
+                    "meal_type": "SNACKS",
+                    "meal_date": "2026-12-02",
+                    "regular_dish": "Tea, Samosa",
+                    "veg_special_dish": "ShouldBeIgnored",
+                    "non_veg_special_dish": "ShouldBeIgnored",
+                },
+                {
+                    "day_of_week": 2,
+                    "meal_type": "LUNCH",
+                    "meal_date": "2026-12-02",
+                    "regular_dish": "Rice, Dal",
+                    "veg_special_dish": "",
+                    "non_veg_special_dish": "",
+                },
+            ],
+            "publish": True,
+        },
         headers=adm_headers,
     )
-    assert save_res.status_code == 200
+    assert res_1_2.status_code == 200
+    assert res_1_2.json()["data"]["token_summary"]["generated_count"] == 0
     assert client.get("/api/v1/student/tokens", headers=veg_headers).json()["data"] == []
     assert client.get("/api/v1/student/tokens", headers=nv_headers).json()["data"] == []
 
-    # Case 7: Students see the full menu (Regular + their category Special Dish) even when no tokens exist
+    # Snacks has no special dish on student view
     veg_wed = client.get("/api/v1/student/weekly-menu", headers=veg_headers).json()["data"]["days"][2]["meals"]
-    nv_wed = client.get("/api/v1/student/weekly-menu", headers=nv_headers).json()["data"]["days"][2]["meals"]
-    assert veg_wed["LUNCH"]["dish"] == "Rice, Dal"
-    assert nv_wed["LUNCH"]["dish"] == "Rice, Dal"
-    assert veg_wed["BREAKFAST"]["special_dish"] == "Ghee Pongal"
-    assert nv_wed["BREAKFAST"]["special_dish"] == ""
+    assert veg_wed["SNACKS"]["dish"] == "Tea, Samosa"
     assert veg_wed["SNACKS"]["special_dish"] == ""
-    assert nv_wed["SNACKS"]["special_dish"] == "Bread Omelette"
-    assert veg_wed["DINNER"]["dish"] == "Chapathi"
-    assert veg_wed["DINNER"]["special_dish"] == "Paneer Kurma"
-    assert nv_wed["DINNER"]["dish"] == "Chapathi"
-    assert nv_wed["DINNER"]["special_dish"] == "Chicken Gravy"
+    assert veg_wed["LUNCH"]["dish"] == "Rice, Dal"
 
-    # Case 1 (Regular Dish only -> no QR tokens via admin or old student /qr endpoint)
-    assert (
-        client.post(
-            "/api/v1/admin/tokens/generate",
-            json={"meal_date": "2026-12-02", "meal_type": "LUNCH"},
-            headers=adm_headers,
-        ).status_code
-        == 400
-    )
-    dt_lunch = _ist_dt(12, 30)
-    with patch("app.services.meal_service.now_kolkata", return_value=dt_lunch), \
-         patch("app.services.meal_service.today_kolkata", return_value=dt_lunch.date()), \
-         patch("app.repositories.meal_repo.now_kolkata", return_value=dt_lunch), \
-         patch("app.repositories.meal_repo.today_kolkata", return_value=dt_lunch.date()):
-        assert client.post("/api/v1/student/meals/LUNCH/qr", headers=veg_headers).status_code == 400
-        assert client.post("/api/v1/student/meals/LUNCH/qr", headers=nv_headers).status_code == 400
-
-    # Case 2 & 5: Regular + Veg Special only -> QR tokens ONLY for Veg students
-    gen_bf = client.post(
-        "/api/v1/admin/tokens/generate",
-        json={"meal_date": "2026-12-02", "meal_type": "BREAKFAST"},
+    # 3. Saving a Veg Special Dish (BREAKFAST) automatically creates tokens ONLY for Veg students
+    res_veg = client.put(
+        "/api/v1/admin/weekly-timetable",
+        json={
+            "entries": [
+                {
+                    "day_of_week": 2,
+                    "meal_type": "BREAKFAST",
+                    "meal_date": "2026-12-02",
+                    "regular_dish": "Idli, Sambar, Chutney",
+                    "veg_special_dish": "Ghee Pongal",
+                    "non_veg_special_dish": "",
+                }
+            ],
+            "publish": True,
+        },
         headers=adm_headers,
     )
-    assert gen_bf.status_code == 200
-    assert gen_bf.json()["data"]["veg_generated_count"] == 1
-    assert gen_bf.json()["data"]["non_veg_generated_count"] == 0
+    assert res_veg.status_code == 200
+    assert res_veg.json()["data"]["token_summary"]["veg_generated_count"] == 1
+    assert res_veg.json()["data"]["token_summary"]["non_veg_generated_count"] == 0
     assert len(client.get("/api/v1/student/tokens", headers=veg_headers).json()["data"]) == 1
     assert len(client.get("/api/v1/student/tokens", headers=nv_headers).json()["data"]) == 0
 
-    # Case 3 & 5: Regular + Non-Veg Special only -> QR tokens ONLY for Non-Veg students
-    gen_sn = client.post(
-        "/api/v1/admin/tokens/generate",
-        json={"meal_date": "2026-12-02", "meal_type": "SNACKS"},
+    # 4. Saving a Non-Veg Special Dish (LUNCH) automatically creates tokens ONLY for Non-Veg students
+    res_nv = client.put(
+        "/api/v1/admin/weekly-timetable",
+        json={
+            "entries": [
+                {
+                    "day_of_week": 2,
+                    "meal_type": "LUNCH",
+                    "meal_date": "2026-12-02",
+                    "regular_dish": "Rice, Dal",
+                    "veg_special_dish": "",
+                    "non_veg_special_dish": "Chicken Biryani",
+                }
+            ],
+            "publish": True,
+        },
         headers=adm_headers,
     )
-    assert gen_sn.status_code == 200
-    assert gen_sn.json()["data"]["veg_generated_count"] == 0
-    assert gen_sn.json()["data"]["non_veg_generated_count"] == 1
+    assert res_nv.status_code == 200
+    assert res_nv.json()["data"]["token_summary"]["veg_generated_count"] == 0
+    assert res_nv.json()["data"]["token_summary"]["non_veg_generated_count"] == 1
     assert len(client.get("/api/v1/student/tokens", headers=veg_headers).json()["data"]) == 1
     assert len(client.get("/api/v1/student/tokens", headers=nv_headers).json()["data"]) == 1
 
-    # Case 4: Both special dishes present -> each student receives ONLY their own preference's QR
-    gen_dn = client.post(
-        "/api/v1/admin/tokens/generate",
-        json={"meal_date": "2026-12-02", "meal_type": "DINNER"},
+    # 5. Saving both special dishes (DINNER) creates tokens for BOTH matching categories
+    dinner_entry = {
+        "day_of_week": 2,
+        "meal_type": "DINNER",
+        "meal_date": "2026-12-02",
+        "regular_dish": "Chapathi",
+        "veg_special_dish": "Paneer Kurma",
+        "non_veg_special_dish": "Chicken Gravy",
+    }
+    res_both = client.put(
+        "/api/v1/admin/weekly-timetable",
+        json={"entries": [dinner_entry], "publish": True},
         headers=adm_headers,
     )
-    assert gen_dn.status_code == 200
-    assert gen_dn.json()["data"]["veg_generated_count"] == 1
-    assert gen_dn.json()["data"]["non_veg_generated_count"] == 1
+    assert res_both.status_code == 200
+    assert res_both.json()["data"]["token_summary"]["veg_generated_count"] == 1
+    assert res_both.json()["data"]["token_summary"]["non_veg_generated_count"] == 1
 
     veg_dn_tok = next(
         t for t in client.get("/api/v1/student/tokens", headers=veg_headers).json()["data"]
@@ -2022,16 +2023,17 @@ def test_weekly_menu_special_dish_qr_rules(client: TestClient, db_session: Sessi
     assert veg_dn_tok["special_dish_name"] == "Paneer Kurma"
     assert nv_dn_tok["special_dish_name"] == "Chicken Gravy"
 
-    # Duplicate generation is skipped & QR scanning + duplicate-scan rejection work
-    gen_dup = client.post(
-        "/api/v1/admin/tokens/generate",
-        json={"meal_date": "2026-12-02", "meal_type": "DINNER"},
+    # 6. Saving the same menu again creates NO duplicates (idempotent)
+    res_dup = client.put(
+        "/api/v1/admin/weekly-timetable",
+        json={"entries": [dinner_entry], "publish": True},
         headers=adm_headers,
     )
-    assert gen_dup.status_code == 200
-    assert gen_dup.json()["data"]["generated_count"] == 0
-    assert gen_dup.json()["data"]["skipped_count"] == 2
+    assert res_dup.status_code == 200
+    assert res_dup.json()["data"]["token_summary"]["generated_count"] == 0
+    assert res_dup.json()["data"]["token_summary"]["skipped_count"] == 2
 
+    # Non-Veg student collects DINNER QR; duplicate scan is rejected
     dt_8pm = _ist_dt(20, 0)
     with patch("app.services.meal_service.now_kolkata", return_value=dt_8pm), \
          patch("app.services.meal_service.today_kolkata", return_value=dt_8pm.date()), \
@@ -2055,6 +2057,44 @@ def test_weekly_menu_special_dish_qr_rules(client: TestClient, db_session: Sessi
             headers=srv_headers,
         )
         assert dup_scan.status_code == 409
+
+    # 7. Editing/removing special dishes handles existing tokens safely:
+    # - Uncollected Veg ACTIVE token ("Paneer Kurma") is REVOKED & replaced with "Mushroom Masala"
+    # - Already-collected Non-Veg USED token ("Chicken Gravy") is preserved untouched
+    res_edit = client.put(
+        "/api/v1/admin/weekly-timetable",
+        json={
+            "entries": [
+                {
+                    "day_of_week": 2,
+                    "meal_type": "DINNER",
+                    "meal_date": "2026-12-02",
+                    "regular_dish": "Chapathi",
+                    "veg_special_dish": "Mushroom Masala",
+                    "non_veg_special_dish": "",
+                }
+            ],
+            "publish": True,
+        },
+        headers=adm_headers,
+    )
+    assert res_edit.status_code == 200
+    summary_edit = res_edit.json()["data"]["token_summary"]
+    assert summary_edit["revoked_count"] == 1
+    assert summary_edit["generated_count"] == 1
+    assert summary_edit["preserved_used_count"] >= 1
+
+    veg_dn_after = next(
+        t for t in client.get("/api/v1/student/tokens", headers=veg_headers).json()["data"]
+        if t["meal_type"] == "DINNER"
+    )
+    assert veg_dn_after["special_dish_name"] == "Mushroom Masala"
+    nv_dn_after = next(
+        t for t in client.get("/api/v1/student/tokens", headers=nv_headers).json()["data"]
+        if t["meal_type"] == "DINNER"
+    )
+    assert nv_dn_after["status"] == "USED"
+    assert nv_dn_after["special_dish_name"] == "Chicken Gravy"
 
 
 

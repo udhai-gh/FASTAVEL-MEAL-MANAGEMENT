@@ -1177,6 +1177,7 @@ adminRouter.put('/weekly-timetable', async (c) => {
     entries: Array<{
       day_of_week: number;
       meal_type: string;
+      meal_date?: string;
       regular_dish?: string;
       veg_dish?: string;
       non_veg_dish?: string;

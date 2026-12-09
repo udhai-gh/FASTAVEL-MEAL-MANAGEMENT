@@ -66,8 +66,10 @@ def _resolve_regular_dish(cell: WeeklyMenuEntry | None) -> str:
 
 
 def _resolve_category_special_dishes(cell: WeeklyMenuEntry | None) -> tuple[str, str]:
-    """Return (veg_special_dish, non_veg_special_dish) without cross-leaking categories."""
-    if not cell:
+    """Return (veg_special_dish, non_veg_special_dish) without cross-leaking categories.
+    Snacks never have special dishes or QR tokens.
+    """
+    if not cell or cell.meal_type == "SNACKS":
         return ("", "")
     veg_sp = (cell.veg_special_dish or "").strip()
     non_veg_sp = (cell.non_veg_special_dish or "").strip()
@@ -644,13 +646,17 @@ class MealService:
             cell.veg_dish = reg_dish
             cell.non_veg_dish = reg_dish
 
-            veg_sp = (getattr(item, "veg_special_dish", "") or "").strip()
-            non_veg_sp = (getattr(item, "non_veg_special_dish", "") or "").strip()
-            legacy_sp = (getattr(item, "special_dish", "") or "").strip()
-            legacy_avail = bool(getattr(item, "special_dish_available", False))
-            if not veg_sp and not non_veg_sp and legacy_avail and legacy_sp:
-                veg_sp = legacy_sp
-                non_veg_sp = legacy_sp
+            if item.meal_type == "SNACKS":
+                veg_sp = ""
+                non_veg_sp = ""
+            else:
+                veg_sp = (getattr(item, "veg_special_dish", "") or "").strip()
+                non_veg_sp = (getattr(item, "non_veg_special_dish", "") or "").strip()
+                legacy_sp = (getattr(item, "special_dish", "") or "").strip()
+                legacy_avail = bool(getattr(item, "special_dish_available", False))
+                if not veg_sp and not non_veg_sp and legacy_avail and legacy_sp:
+                    veg_sp = legacy_sp
+                    non_veg_sp = legacy_sp
 
             cell.veg_special_dish = veg_sp
             cell.non_veg_special_dish = non_veg_sp
@@ -674,15 +680,203 @@ class MealService:
 
         db.commit()
 
+        token_summary = {
+            "generated_count": 0,
+            "veg_generated_count": 0,
+            "non_veg_generated_count": 0,
+            "revoked_count": 0,
+            "preserved_used_count": 0,
+            "skipped_count": 0,
+        }
+        if publish:
+            for item in entries:
+                meal_date_str = getattr(item, "meal_date", None)
+                if not meal_date_str:
+                    continue
+                saved_cell = existing.get((item.day_of_week, item.meal_type))
+                veg_sp, non_veg_sp = _resolve_category_special_dishes(saved_cell)
+                res = MealService._sync_special_dish_tokens_for_date_meal(
+                    db=db,
+                    meal_date_str=meal_date_str,
+                    meal_type=item.meal_type,
+                    veg_sp=veg_sp,
+                    non_veg_sp=non_veg_sp,
+                    admin_user_id=admin_user_id,
+                )
+                for k in token_summary:
+                    token_summary[k] += res[k]
+
         AuditRepository.log(
             db=db,
             action="WEEKLY_TIMETABLE_PUBLISHED" if publish else "WEEKLY_TIMETABLE_SAVED",
             user_id=admin_user_id,
             entity_type="WeeklyMenuEntry",
             entity_id="weekly",
-            metadata={"published": publish, "updated_cells": len(entries)},
+            metadata={"published": publish, "updated_cells": len(entries), "token_summary": token_summary},
         )
-        return MealService.get_admin_weekly_timetable(db)
+        result = MealService.get_admin_weekly_timetable(db)
+        result["token_summary"] = token_summary
+        return result
+
+    @staticmethod
+    def _sync_special_dish_tokens_for_date_meal(
+        db: Session,
+        meal_date_str: str,
+        meal_type: str,
+        veg_sp: str,
+        non_veg_sp: str,
+        admin_user_id: int,
+    ) -> dict:
+        d = date.fromisoformat(meal_date_str)
+        mt = meal_type.upper().strip()
+        if mt == "SNACKS":
+            veg_sp = ""
+            non_veg_sp = ""
+
+        sessions = MealRepository.ensure_sessions_for_date(db, d)
+        session = next((s for s in sessions if s.meal_type == mt), None)
+        if not session:
+            return {
+                "generated_count": 0,
+                "veg_generated_count": 0,
+                "non_veg_generated_count": 0,
+                "revoked_count": 0,
+                "preserved_used_count": 0,
+                "skipped_count": 0,
+            }
+
+        active_students = db.scalars(
+            select(Student).where(Student.is_active.is_(True), Student.account_status == "ACTIVE")
+        ).all()
+        student_by_id = {st.id: st for st in active_students}
+
+        session_tokens = db.scalars(
+            select(MealToken).where(
+                MealToken.meal_session_id == session.id,
+                MealToken.status.in_([TokenStatus.ACTIVE.value, TokenStatus.USED.value]),
+            )
+        ).all()
+        collection_student_ids = set(
+            db.scalars(
+                select(MealCollection.student_id).where(MealCollection.meal_session_id == session.id)
+            ).all()
+        )
+        existing_tx_student_ids = set(
+            db.scalars(
+                select(MealTransaction.student_id).where(
+                    MealTransaction.meal_id == session.id,
+                    MealTransaction.meal_date == d,
+                )
+            ).all()
+        )
+
+        revoked_count = 0
+        preserved_used_count = 0
+        skipped_count = 0
+        generated_count = 0
+        veg_generated_count = 0
+        non_veg_generated_count = 0
+
+        active_tokens_by_student: dict[int, list[MealToken]] = {}
+        used_student_ids: set[int] = set(collection_student_ids)
+
+        for tok in session_tokens:
+            if tok.status == TokenStatus.USED.value:
+                used_student_ids.add(tok.student_id)
+                preserved_used_count += 1
+            elif tok.status == TokenStatus.ACTIVE.value:
+                active_tokens_by_student.setdefault(tok.student_id, []).append(tok)
+
+        # Revoke any ACTIVE tokens whose special dish no longer matches the student's category special dish
+        for student_id, toks in active_tokens_by_student.items():
+            st = student_by_id.get(student_id)
+            target_special = (
+                (non_veg_sp if st.food_category == FoodCategory.NON_VEG.value else veg_sp)
+                if st
+                else ""
+            )
+            for tok in toks:
+                if not target_special or tok.special_dish_name != target_special:
+                    tok.status = TokenStatus.REVOKED.value
+                    revoked_count += 1
+
+        expires_at = combine_kolkata(d, session.end_time)
+        for st in active_students:
+            target_special = non_veg_sp if st.food_category == FoodCategory.NON_VEG.value else veg_sp
+            if not target_special:
+                continue
+
+            if st.id not in existing_tx_student_ids:
+                db.add(
+                    MealTransaction(
+                        student_id=st.id,
+                        meal_id=session.id,
+                        meal_type=mt,
+                        meal_date=d,
+                        collection_status=MealTransactionStatus.NOT_RECEIVED.value,
+                    )
+                )
+
+            if st.id in used_student_ids:
+                skipped_count += 1
+                continue
+
+            already_matching = any(
+                t.status == TokenStatus.ACTIVE.value and t.special_dish_name == target_special
+                for t in active_tokens_by_student.get(st.id, [])
+            )
+            if already_matching:
+                skipped_count += 1
+                continue
+
+            raw_token = f"FST_{secrets.token_hex(32)}"
+            token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+            db.add(
+                MealToken(
+                    student_id=st.id,
+                    meal_session_id=session.id,
+                    token_hash=token_hash,
+                    raw_token=raw_token,
+                    special_dish_name=target_special,
+                    status=TokenStatus.ACTIVE.value,
+                    expires_at=expires_at,
+                )
+            )
+            generated_count += 1
+            if st.food_category == FoodCategory.NON_VEG.value:
+                non_veg_generated_count += 1
+            else:
+                veg_generated_count += 1
+
+        db.commit()
+
+        if generated_count > 0 or revoked_count > 0:
+            AuditRepository.log(
+                db=db,
+                action="ADMIN_TOKENS_AUTO_SYNCED",
+                user_id=admin_user_id,
+                entity_type="MealSession",
+                entity_id=str(session.id),
+                metadata={
+                    "meal_date": meal_date_str,
+                    "meal_type": mt,
+                    "veg_special_dish": veg_sp,
+                    "non_veg_special_dish": non_veg_sp,
+                    "generated_count": generated_count,
+                    "revoked_count": revoked_count,
+                    "preserved_used_count": preserved_used_count,
+                    "skipped_count": skipped_count,
+                },
+            )
+
+        return {
+            "generated_count": generated_count,
+            "veg_generated_count": veg_generated_count,
+            "non_veg_generated_count": non_veg_generated_count,
+            "revoked_count": revoked_count,
+            "preserved_used_count": preserved_used_count,
+            "skipped_count": skipped_count,
+        }
 
     @staticmethod
     def get_student_weekly_menu(db: Session, student: Student) -> dict:
