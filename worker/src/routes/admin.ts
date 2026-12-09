@@ -248,7 +248,7 @@ adminRouter.post('/students', async (c) => {
   const dept = body.department?.trim() || '';
   const hostel = body.hostel_name?.trim() || '';
   const category = (body.food_category || 'VEG').toUpperCase();
-  if (!ID_CODE_RE.test(sid) || name.length < 2 || dept.length < 2 || hostel.length < 2) {
+  if (!ID_CODE_RE.test(sid) || name.length < 2 || dept.length < 1 || hostel.length < 1) {
     throw new ApiError(422, 'VALIDATION_ERROR', 'Valid student_id, name, department, and hostel_name are required.');
   }
   if (category !== 'VEG' && category !== 'NON_VEG') {
