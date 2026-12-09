@@ -100,6 +100,7 @@ class MealToken(Base):
         ForeignKey("meal_sessions.id", ondelete="CASCADE"), index=True, nullable=False
     )
     token_hash: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    raw_token: Mapped[str | None] = mapped_column(String(128), nullable=True)
     status: Mapped[str] = mapped_column(String(20), default=TokenStatus.ACTIVE.value, index=True, nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_kolkata, nullable=False)
@@ -191,6 +192,25 @@ class WeeklyMenuEntry(Base):
     non_veg_dish: Mapped[str] = mapped_column(Text, default="", nullable=False)
     is_published: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=now_kolkata, onupdate=now_kolkata, nullable=False
+    )
+
+
+class DateMealMenu(Base):
+    """Date-specific meal menu entry prepared in advance by Admin."""
+    __tablename__ = "date_meal_menus"
+    __table_args__ = (
+        UniqueConstraint("meal_date", "meal_type", name="uq_date_meal_menu"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    meal_date: Mapped[date] = mapped_column(Date, index=True, nullable=False)
+    meal_type: Mapped[str] = mapped_column(String(20), index=True, nullable=False)
+    veg_dish: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    non_veg_dish: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_kolkata, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=now_kolkata, onupdate=now_kolkata, nullable=False
     )

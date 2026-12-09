@@ -36,7 +36,12 @@ from app.schemas.admin import (
     StudentUpdateRequest,
 )
 from app.schemas.common import APIResponse
-from app.schemas.meal import MealConfigUpdateRequest, WeeklyTimetableSaveRequest
+from app.schemas.meal import (
+    DateMealMenuRequest,
+    GenerateMealTokensRequest,
+    MealConfigUpdateRequest,
+    WeeklyTimetableSaveRequest,
+)
 from app.services.bulk_import_service import BulkImportService, ServerExcelService
 from app.services.meal_service import MealService
 from app.utils.time_utils import (
@@ -1232,3 +1237,79 @@ def list_audit_logs(admin: User = Depends(get_current_admin), db: Session = Depe
         for r in rows
     ]
     return APIResponse(data=data, message="Audit logs retrieved.")
+
+
+@router.get("/meal-menus", response_model=APIResponse[list])
+def list_date_meal_menus(
+    meal_date: str | None = Query(default=None),
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    data = MealService.list_date_meal_menus(db, meal_date)
+    return APIResponse(data=data, message="Meal menu entries retrieved.")
+
+
+@router.post("/meal-menus", response_model=APIResponse[dict], status_code=status.HTTP_201_CREATED)
+def create_date_meal_menu(
+    req: DateMealMenuRequest,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    data = MealService.create_date_meal_menu(
+        db=db,
+        meal_date_str=req.meal_date,
+        meal_type=req.meal_type,
+        veg_dish=req.veg_dish,
+        non_veg_dish=req.non_veg_dish,
+        description=req.description,
+        admin_user_id=admin.id,
+    )
+    return APIResponse(data=data, message="Meal menu entry saved.")
+
+
+@router.put("/meal-menus/{menu_id}", response_model=APIResponse[dict])
+def update_date_meal_menu(
+    menu_id: int,
+    req: DateMealMenuRequest,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    data = MealService.update_date_meal_menu(
+        db=db,
+        menu_id=menu_id,
+        meal_date_str=req.meal_date,
+        meal_type=req.meal_type,
+        veg_dish=req.veg_dish,
+        non_veg_dish=req.non_veg_dish,
+        description=req.description,
+        admin_user_id=admin.id,
+    )
+    return APIResponse(data=data, message="Meal menu entry updated.")
+
+
+@router.delete("/meal-menus/{menu_id}", response_model=APIResponse[dict])
+def delete_date_meal_menu(
+    menu_id: int,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    data = MealService.delete_date_meal_menu(db=db, menu_id=menu_id, admin_user_id=admin.id)
+    return APIResponse(data=data, message="Meal menu entry deleted.")
+
+
+@router.post("/tokens/generate", response_model=APIResponse[dict])
+def generate_meal_tokens(
+    req: GenerateMealTokensRequest,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    data = MealService.generate_tokens_for_date_meal(
+        db=db,
+        meal_date_str=req.meal_date,
+        meal_type=req.meal_type,
+        admin_user_id=admin.id,
+    )
+    return APIResponse(
+        data=data,
+        message=f"Generated {data['generated_count']} token(s) for {data['meal_label']} on {data['meal_date']}.",
+    )

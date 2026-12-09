@@ -11,7 +11,8 @@ import {
 } from '../services/meal';
 import { ApiError, type AppVariables, type Env, type FoodServerRow, type StudentRow } from '../types';
 import { hashPassword } from '../utils/security';
-import { formatTime12h, formatTime24h, getKolkataDateAndTime, nowUtcIso } from '../utils/time';
+import { combineKolkataUtcIso, formatTime12h, formatTime24h, getKolkataDateAndTime, nowUtcIso } from '../utils/time';
+import { sha256Hex } from '../services/meal';
 
 const adminRouter = new Hono<{ Bindings: Env; Variables: AppVariables }>();
 adminRouter.use('*', requireAuth('ADMIN'));
@@ -1331,6 +1332,280 @@ adminRouter.get('/audit-logs', async (c) => {
       created_at: r.created_at,
     })),
     message: 'Audit logs retrieved.',
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Date-based Meal Menu Management & Manual Token Generation
+// ---------------------------------------------------------------------------
+adminRouter.get('/meal-menus', async (c) => {
+  const mealDate = c.req.query('meal_date')?.trim();
+  const sql = mealDate
+    ? 'SELECT * FROM date_meal_menus WHERE meal_date = ? ORDER BY meal_date ASC, meal_type ASC'
+    : 'SELECT * FROM date_meal_menus ORDER BY meal_date ASC, meal_type ASC';
+  const rows = mealDate
+    ? await c.env.DB.prepare(sql).bind(mealDate).all<{
+        id: number;
+        meal_date: string;
+        meal_type: string;
+        veg_dish: string;
+        non_veg_dish: string;
+        description: string;
+        updated_at: string;
+      }>()
+    : await c.env.DB.prepare(sql).all<{
+        id: number;
+        meal_date: string;
+        meal_type: string;
+        veg_dish: string;
+        non_veg_dish: string;
+        description: string;
+        updated_at: string;
+      }>();
+
+  return c.json({
+    success: true,
+    data: rows.results.map((r) => ({
+      id: r.id,
+      meal_date: r.meal_date,
+      meal_type: r.meal_type,
+      meal_label: MEAL_LABELS[r.meal_type] || r.meal_type,
+      veg_dish: r.veg_dish,
+      non_veg_dish: r.non_veg_dish,
+      description: r.description,
+      updated_at: r.updated_at,
+    })),
+    message: 'Meal menu entries retrieved.',
+  });
+});
+
+adminRouter.post('/meal-menus', async (c) => {
+  const admin = c.get('user');
+  const body = await c.req.json<{
+    meal_date?: string;
+    meal_type?: string;
+    veg_dish?: string;
+    non_veg_dish?: string;
+    description?: string;
+  }>();
+  const mealDate = body.meal_date?.trim() || '';
+  const mealType = (body.meal_type || '').toUpperCase().trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(mealDate) || !MEAL_ORDER.includes(mealType as (typeof MEAL_ORDER)[number])) {
+    throw new ApiError(422, 'VALIDATION_ERROR', 'Valid meal_date (YYYY-MM-DD) and meal_type are required.');
+  }
+
+  const existing = await c.env.DB.prepare('SELECT id FROM date_meal_menus WHERE meal_date = ? AND meal_type = ?')
+    .bind(mealDate, mealType)
+    .first<{ id: number }>();
+  if (existing) {
+    throw new ApiError(
+      409,
+      'DUPLICATE_MENU_ENTRY',
+      `A menu entry for ${mealDate} (${MEAL_LABELS[mealType] || mealType}) already exists.`
+    );
+  }
+
+  const veg = (body.veg_dish || '').trim();
+  const nonVeg = (body.non_veg_dish || '').trim();
+  const desc = (body.description || '').trim();
+  const nowIso = nowUtcIso();
+
+  const res = await c.env.DB.prepare(
+    `INSERT INTO date_meal_menus (meal_date, meal_type, veg_dish, non_veg_dish, description, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
+  )
+    .bind(mealDate, mealType, veg, nonVeg, desc, nowIso, nowIso)
+    .run();
+
+  await c.env.DB.prepare(
+    `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, metadata_json, created_at)
+     VALUES (?, 'DATE_MEAL_MENU_CREATED', 'DateMealMenu', ?, ?, ?)`
+  )
+    .bind(admin.id, String(res.meta.last_row_id), JSON.stringify({ meal_date: mealDate, meal_type: mealType }), nowIso)
+    .run();
+
+  return c.json(
+    {
+      success: true,
+      data: {
+        id: Number(res.meta.last_row_id),
+        meal_date: mealDate,
+        meal_type: mealType,
+        meal_label: MEAL_LABELS[mealType] || mealType,
+        veg_dish: veg,
+        non_veg_dish: nonVeg,
+        description: desc,
+        updated_at: nowIso,
+      },
+      message: 'Meal menu entry saved.',
+    },
+    201
+  );
+});
+
+adminRouter.put('/meal-menus/:menuId', async (c) => {
+  const admin = c.get('user');
+  const id = Number(c.req.param('menuId'));
+  const existing = await c.env.DB.prepare('SELECT * FROM date_meal_menus WHERE id = ?').bind(id).first<{ id: number }>();
+  if (!existing) throw new ApiError(404, 'NOT_FOUND', 'Menu entry not found.');
+
+  const body = await c.req.json<{
+    meal_date?: string;
+    meal_type?: string;
+    veg_dish?: string;
+    non_veg_dish?: string;
+    description?: string;
+  }>();
+  const mealDate = body.meal_date?.trim() || '';
+  const mealType = (body.meal_type || '').toUpperCase().trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(mealDate) || !MEAL_ORDER.includes(mealType as (typeof MEAL_ORDER)[number])) {
+    throw new ApiError(422, 'VALIDATION_ERROR', 'Valid meal_date and meal_type are required.');
+  }
+
+  const conflict = await c.env.DB.prepare(
+    'SELECT id FROM date_meal_menus WHERE meal_date = ? AND meal_type = ? AND id != ?'
+  )
+    .bind(mealDate, mealType, id)
+    .first<{ id: number }>();
+  if (conflict) {
+    throw new ApiError(409, 'DUPLICATE_MENU_ENTRY', `Another menu entry for ${mealDate} (${mealType}) already exists.`);
+  }
+
+  const veg = (body.veg_dish || '').trim();
+  const nonVeg = (body.non_veg_dish || '').trim();
+  const desc = (body.description || '').trim();
+  const nowIso = nowUtcIso();
+
+  await c.env.DB.prepare(
+    `UPDATE date_meal_menus SET meal_date = ?, meal_type = ?, veg_dish = ?, non_veg_dish = ?, description = ?, updated_at = ? WHERE id = ?`
+  )
+    .bind(mealDate, mealType, veg, nonVeg, desc, nowIso, id)
+    .run();
+
+  await c.env.DB.prepare(
+    `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, metadata_json, created_at)
+     VALUES (?, 'DATE_MEAL_MENU_UPDATED', 'DateMealMenu', ?, ?, ?)`
+  )
+    .bind(admin.id, String(id), JSON.stringify({ meal_date: mealDate, meal_type: mealType }), nowIso)
+    .run();
+
+  return c.json({
+    success: true,
+    data: {
+      id,
+      meal_date: mealDate,
+      meal_type: mealType,
+      meal_label: MEAL_LABELS[mealType] || mealType,
+      veg_dish: veg,
+      non_veg_dish: nonVeg,
+      description: desc,
+      updated_at: nowIso,
+    },
+    message: 'Meal menu entry updated.',
+  });
+});
+
+adminRouter.delete('/meal-menus/:menuId', async (c) => {
+  const admin = c.get('user');
+  const id = Number(c.req.param('menuId'));
+  const existing = await c.env.DB.prepare('SELECT id, meal_date, meal_type FROM date_meal_menus WHERE id = ?')
+    .bind(id)
+    .first<{ id: number; meal_date: string; meal_type: string }>();
+  if (!existing) throw new ApiError(404, 'NOT_FOUND', 'Menu entry not found.');
+
+  await c.env.DB.prepare('DELETE FROM date_meal_menus WHERE id = ?').bind(id).run();
+  await c.env.DB.prepare(
+    `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, metadata_json, created_at)
+     VALUES (?, 'DATE_MEAL_MENU_DELETED', 'DateMealMenu', ?, ?, ?)`
+  )
+    .bind(admin.id, String(id), JSON.stringify(existing), nowUtcIso())
+    .run();
+
+  return c.json({ success: true, data: existing, message: 'Meal menu entry deleted.' });
+});
+
+adminRouter.post('/tokens/generate', async (c) => {
+  const admin = c.get('user');
+  const body = await c.req.json<{ meal_date?: string; meal_type?: string }>();
+  const mealDate = body.meal_date?.trim() || '';
+  const mealType = (body.meal_type || '').toUpperCase().trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(mealDate) || !MEAL_ORDER.includes(mealType as (typeof MEAL_ORDER)[number])) {
+    throw new ApiError(422, 'VALIDATION_ERROR', 'Valid meal_date (YYYY-MM-DD) and meal_type are required.');
+  }
+
+  const sessions = await ensureSessionsForDate(c.env.DB, mealDate);
+  const session = sessions.find((s) => s.meal_type === mealType);
+  if (!session) throw new ApiError(404, 'SESSION_NOT_FOUND', 'Meal session not found.');
+
+  const activeStudents = await c.env.DB.prepare(
+    "SELECT id FROM students WHERE is_active = 1 AND account_status = 'ACTIVE'"
+  ).all<{ id: number }>();
+
+  const existingTokens = await c.env.DB.prepare(
+    "SELECT student_id FROM meal_tokens WHERE meal_session_id = ? AND status IN ('ACTIVE', 'USED')"
+  )
+    .bind(session.id)
+    .all<{ student_id: number }>();
+  const tokenStudentIds = new Set(existingTokens.results.map((r) => r.student_id));
+
+  const existingCols = await c.env.DB.prepare('SELECT student_id FROM meal_collections WHERE meal_session_id = ?')
+    .bind(session.id)
+    .all<{ student_id: number }>();
+  const colStudentIds = new Set(existingCols.results.map((r) => r.student_id));
+
+  const expiresAt = combineKolkataUtcIso(mealDate, session.end_time);
+  const nowIso = nowUtcIso();
+  let generatedCount = 0;
+  let skippedCount = 0;
+
+  for (const st of activeStudents.results) {
+    await c.env.DB.prepare(
+      `INSERT OR IGNORE INTO meal_transactions (student_id, meal_id, meal_type, meal_date, collection_status)
+       VALUES (?, ?, ?, ?, 'Not Received')`
+    )
+      .bind(st.id, session.id, mealType, mealDate)
+      .run();
+
+    if (tokenStudentIds.has(st.id) || colStudentIds.has(st.id)) {
+      skippedCount++;
+      continue;
+    }
+
+    const rawToken = `FST-${crypto.randomUUID().replace(/-/g, '')}`;
+    const tokenHash = await sha256Hex(rawToken);
+    await c.env.DB.prepare(
+      `INSERT INTO meal_tokens (student_id, meal_session_id, token_hash, raw_token, status, expires_at, generated_at)
+       VALUES (?, ?, ?, ?, 'ACTIVE', ?, ?)`
+    )
+      .bind(st.id, session.id, tokenHash, rawToken, expiresAt, nowIso)
+      .run();
+    generatedCount++;
+  }
+
+  await c.env.DB.prepare(
+    `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, metadata_json, created_at)
+     VALUES (?, 'ADMIN_TOKENS_GENERATED', 'MealSession', ?, ?, ?)`
+  )
+    .bind(
+      admin.id,
+      String(session.id),
+      JSON.stringify({ meal_date: mealDate, meal_type: mealType, generated_count: generatedCount, skipped_count: skippedCount }),
+      nowIso
+    )
+    .run();
+
+  return c.json({
+    success: true,
+    data: {
+      meal_date: mealDate,
+      meal_type: mealType,
+      meal_label: MEAL_LABELS[mealType] || mealType,
+      session_id: session.id,
+      generated_count: generatedCount,
+      skipped_count: skippedCount,
+      total_active_students: activeStudents.results.length,
+    },
+    message: `Generated ${generatedCount} token(s) for ${MEAL_LABELS[mealType] || mealType} on ${mealDate}.`,
   });
 });
 

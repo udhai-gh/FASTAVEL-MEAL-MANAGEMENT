@@ -106,7 +106,7 @@ export async function sha256Hex(input: string): Promise<string> {
     .join('');
 }
 
-async function qrToSvgDataUrl(rawToken: string): Promise<string> {
+export async function qrToSvgDataUrl(rawToken: string): Promise<string> {
   const svg = await QRCode.toString(rawToken, {
     type: 'svg',
     margin: 2,
@@ -442,10 +442,10 @@ export async function generateMealQr(
 
   const insertRes = await db
     .prepare(
-      `INSERT INTO meal_tokens (student_id, meal_session_id, token_hash, status, expires_at, generated_at)
-       VALUES (?, ?, ?, 'ACTIVE', ?, ?)`
+      `INSERT INTO meal_tokens (student_id, meal_session_id, token_hash, raw_token, status, expires_at, generated_at)
+       VALUES (?, ?, ?, ?, 'ACTIVE', ?, ?)`
     )
-    .bind(student.id, session.id, tokenHash, expiresAt, nowIso)
+    .bind(student.id, session.id, tokenHash, rawToken, expiresAt, nowIso)
     .run();
   const tokenId = Number(insertRes.meta.last_row_id);
 

@@ -28,3 +28,16 @@ class WeeklyTimetableSaveRequest(BaseModel):
     entries: list[WeeklyMenuCellInput] = Field(..., min_length=1, max_length=28)
     publish: bool = True
 
+
+class DateMealMenuRequest(BaseModel):
+    meal_date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    meal_type: str = Field(..., pattern=r"^(BREAKFAST|LUNCH|SNACKS|DINNER)$")
+    veg_dish: str = Field(default="", max_length=500)
+    non_veg_dish: str = Field(default="", max_length=500)
+    description: str = Field(default="", max_length=1000)
+
+
+class GenerateMealTokensRequest(BaseModel):
+    meal_date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    meal_type: str = Field(..., pattern=r"^(BREAKFAST|LUNCH|SNACKS|DINNER)$")
+

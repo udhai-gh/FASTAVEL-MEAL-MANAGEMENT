@@ -24,6 +24,7 @@ TABLES_IN_ORDER = [
     "meal_collections",
     "meal_transactions",
     "weekly_menu_entries",
+    "date_meal_menus",
     "otp_verifications",
     "revoked_refresh_tokens",
     "rejected_scan_attempts",

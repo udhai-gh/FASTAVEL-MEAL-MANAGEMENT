@@ -426,4 +426,54 @@ export interface StudentWeeklyMenuData {
   days: StudentWeeklyMenuDay[];
 }
 
+export interface DateMealMenuItem {
+  id: number;
+  meal_date: string;
+  meal_type: MealType;
+  meal_label: string;
+  veg_dish: string;
+  non_veg_dish: string;
+  description: string;
+  updated_at: string;
+}
+
+export interface GenerateTokensResult {
+  meal_date: string;
+  meal_type: MealType;
+  meal_label: string;
+  session_id: number;
+  generated_count: number;
+  skipped_count: number;
+  total_active_students: number;
+}
+
+export interface StudentSavedMenuEntry {
+  id: number;
+  meal_date: string;
+  meal_type: MealType;
+  meal_label: string;
+  dish: string;
+  description: string;
+}
+
+export interface StudentSavedMenusResponse {
+  food_category: FoodCategory;
+  menus: StudentSavedMenuEntry[];
+}
+
+export interface StudentTokenItem {
+  token_id: number;
+  meal_date: string;
+  meal_type: MealType;
+  meal_label: string;
+  timing_display: string;
+  food_category: FoodCategory;
+  status: 'ACTIVE' | 'USED' | 'EXPIRED' | 'REVOKED';
+  raw_token: string | null;
+  qr_image: string | null;
+  expires_at: string;
+  generated_at: string;
+  used_at: string | null;
+}
+
 
