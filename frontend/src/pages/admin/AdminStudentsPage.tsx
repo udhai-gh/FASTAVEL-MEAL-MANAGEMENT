@@ -668,7 +668,7 @@ const AdminStudentsPage: React.FC = () => {
                 </div>
               ) : (
                 <div className="rounded-xl bg-[#111820] border border-[#263442] px-3.5 py-2.5 flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-[#9CA3AF]">Auto Password (Last 6 digits)</span>
+                  <span className="text-xs font-semibold text-[#9CA3AF]">Auto Password (Last 6 digits of Roll No)</span>
                   <span className="font-mono text-xs font-bold text-[#34D399]">
                     {form.student_id.trim()
                       ? form.student_id.trim().toUpperCase().slice(-6)
