@@ -2598,6 +2598,139 @@ def test_bulk_import_students_with_photos_zip_and_overwrite_guard(client: TestCl
     assert updated_st is not None and updated_st.name == "Overwrite Attempt"
 
 
+def test_two_stage_student_photo_collection_and_bulk_import(client: TestClient, db_session: Session):
+    _seed_entities(db_session)
+
+    adm_tok = client.post(
+        "/api/v1/auth/login",
+        json={"username": "admin@fastavel.edu", "password": "Admin@1234"},
+    ).json()["data"]["access_token"]
+    stu_tok = client.post(
+        "/api/v1/auth/login",
+        json={"username": "23IT101", "password": "Student@1234"},
+    ).json()["data"]["access_token"]
+    admin_headers = {"Authorization": f"Bearer {adm_tok}"}
+    stu_headers = {"Authorization": f"Bearer {stu_tok}"}
+
+    # RBAC: non-admin cannot create link or view pending photos
+    assert (
+        client.post(
+            "/api/v1/admin/photo-collection/links",
+            json={"class_name": "II IT - A"},
+            headers=stu_headers,
+        ).status_code
+        == 403
+    )
+    assert client.get("/api/v1/admin/photo-collection/pending", headers=stu_headers).status_code == 403
+
+    # Stage 1: Admin generates link
+    link_res = client.post(
+        "/api/v1/admin/photo-collection/links",
+        json={"class_name": "II IT - A", "expires_in_days": 7},
+        headers=admin_headers,
+    )
+    assert link_res.status_code == 200
+    token = link_res.json()["data"]["token"]
+
+    # Public link info works without auth
+    info_res = client.get(f"/api/v1/public/photo-collection/{token}")
+    assert info_res.status_code == 200
+    assert info_res.json()["data"]["class_name"] == "II IT - A"
+
+    jpg_bytes = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xff\xd9"
+
+    # Unknown roll number rejected
+    bad_roll = client.post(
+        f"/api/v1/public/photo-collection/{token}/submit",
+        data={"roll_number": "99ZZ999", "student_name": "Unknown"},
+        files={"photo": ("99ZZ999.jpg", jpg_bytes, "image/jpeg")},
+    )
+    assert bad_roll.status_code == 404
+
+    # Invalid file type rejected
+    bad_ext = client.post(
+        f"/api/v1/public/photo-collection/{token}/submit",
+        data={"roll_number": "23IT101", "student_name": "Udhaya Kumar"},
+        files={"photo": ("23IT101.txt", b"hello", "text/plain")},
+    )
+    assert bad_ext.status_code == 422
+
+    # Valid submission goes to Pending storage without updating Student profile yet
+    sub_res = client.post(
+        f"/api/v1/public/photo-collection/{token}/submit",
+        data={"roll_number": "23IT101", "student_name": "Udhaya Kumar"},
+        files={"photo": ("23IT101.jpg", jpg_bytes, "image/jpeg")},
+    )
+    assert sub_res.status_code == 200
+    pending_id = sub_res.json()["data"]["id"]
+
+    prof_before = client.get("/api/v1/student/profile", headers=stu_headers).json()["data"]
+    assert prof_before["profile_photo_url"] is None
+
+    # Duplicate pending submission rejected
+    dup_res = client.post(
+        f"/api/v1/public/photo-collection/{token}/submit",
+        data={"roll_number": "23IT101", "student_name": "Udhaya Kumar"},
+        files={"photo": ("23IT101.jpg", jpg_bytes, "image/jpeg")},
+    )
+    assert dup_res.status_code == 409
+
+    # Stage 2: Admin lists pending, previews, and commits import
+    pend_list = client.get("/api/v1/admin/photo-collection/pending", headers=admin_headers).json()["data"]
+    assert len(pend_list) == 1
+    assert pend_list[0]["roll_number"] == "23IT101"
+
+    prev = client.post(
+        "/api/v1/admin/photo-collection/import/preview",
+        json={"pending_photo_ids": [pending_id], "overwrite_existing": False},
+        headers=admin_headers,
+    ).json()["data"]
+    assert prev["matched_count"] == 1
+    assert prev["unmatched_count"] == 0
+
+    comm = client.post(
+        "/api/v1/admin/photo-collection/import/commit",
+        json={"pending_photo_ids": [pending_id], "overwrite_existing": False},
+        headers=admin_headers,
+    ).json()["data"]
+    assert comm["imported_count"] == 1
+
+    # Profile and QR now have the imported photo
+    prof_after = client.get("/api/v1/student/profile", headers=stu_headers).json()["data"]
+    assert prof_after["profile_photo_url"].startswith("data:image/jpeg;base64,")
+
+    dt_8am = _ist_dt(8, 0)
+    with patch("app.services.meal_service.now_kolkata", return_value=dt_8am), \
+         patch("app.services.meal_service.today_kolkata", return_value=dt_8am.date()), \
+         patch("app.repositories.meal_repo.now_kolkata", return_value=dt_8am), \
+         patch("app.repositories.meal_repo.today_kolkata", return_value=dt_8am.date()):
+        qr = client.post("/api/v1/student/meals/BREAKFAST/qr", headers=stu_headers).json()["data"]
+        assert qr["profile_photo_url"] == prof_after["profile_photo_url"]
+
+    # Subsequent submission for already-assigned student requires explicit overwrite confirmation
+    sub2 = client.post(
+        f"/api/v1/public/photo-collection/{token}/submit",
+        data={"roll_number": "23IT101", "student_name": "Wrong Name"},
+        files={"photo": ("23IT101.jpg", jpg_bytes, "image/jpeg")},
+    )
+    assert sub2.status_code == 200
+    pending2_id = sub2.json()["data"]["id"]
+
+    prev2 = client.post(
+        "/api/v1/admin/photo-collection/import/preview",
+        json={"pending_photo_ids": [pending2_id], "overwrite_existing": False},
+        headers=admin_headers,
+    ).json()["data"]
+    assert prev2["already_assigned_count"] == 1
+    assert prev2["name_mismatch_count"] == 1
+    assert prev2["matched_count"] == 0
+
+    # Admin can delete pending photo
+    del_res = client.delete(f"/api/v1/admin/photo-collection/pending/{pending2_id}", headers=admin_headers)
+    assert del_res.status_code == 200
+
+
+
 
 
 
