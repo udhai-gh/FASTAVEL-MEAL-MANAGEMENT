@@ -231,12 +231,37 @@ export const adminService = {
     window.URL.revokeObjectURL(url);
   },
   listAuditLogs: () => api.get('/admin/audit-logs'),
+  getRegistrationOptions: () => api.get('/admin/registrations/options'),
+  createRegistrationOption: (kind: 'departments' | 'years' | 'hostels', payload: { name: string; sort_order?: number }) =>
+    api.post(`/admin/registrations/options/${kind}`, payload),
+  updateRegistrationOption: (
+    kind: 'departments' | 'years' | 'hostels',
+    id: number,
+    payload: { name?: string; is_active?: boolean; sort_order?: number }
+  ) => api.put(`/admin/registrations/options/${kind}/${id}`, payload),
+  deleteRegistrationOption: (kind: 'departments' | 'years' | 'hostels', id: number) =>
+    api.delete(`/admin/registrations/options/${kind}/${id}`),
+  listRegistrations: (params?: { search?: string; department?: string; year?: string; status?: string }) =>
+    api.get('/admin/registrations', { params }),
+  approveRegistration: (id: number) => api.post(`/admin/registrations/${id}/approve`),
+  bulkApproveRegistrations: (registrationIds: number[]) =>
+    api.post('/admin/registrations/bulk-approve', { registration_ids: registrationIds }),
+  rejectRegistration: (id: number, reason?: string) =>
+    api.post(`/admin/registrations/${id}/reject`, { reason }),
+  deleteRegistration: (id: number) => api.delete(`/admin/registrations/${id}`),
 };
 
 export const publicPhotoService = {
   getLinkInfo: (token: string) => api.get(`/public/photo-collection/${encodeURIComponent(token)}`),
   submitPhoto: (token: string, formData: FormData) =>
     api.post(`/public/photo-collection/${encodeURIComponent(token)}/submit`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 60000,
+    }),
+  getRegistrationOptions: (token: string) =>
+    api.get(`/public/photo-collection/${encodeURIComponent(token)}/registration-options`),
+  submitRegistration: (token: string, formData: FormData) =>
+    api.post(`/public/photo-collection/${encodeURIComponent(token)}/register`, formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
       timeout: 60000,
     }),

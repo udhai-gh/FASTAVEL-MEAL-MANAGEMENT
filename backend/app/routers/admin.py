@@ -16,6 +16,12 @@ from app.dependencies.auth import get_current_admin
 from app.models.audit import AuditLog, RejectedScanAttempt
 from app.models.auth_otp import OTPVerification
 from app.models.photo_collection import PendingStudentPhoto, PhotoCollectionLink
+from app.models.registration import (
+    AcademicYearOption,
+    DepartmentOption,
+    HostelOption,
+    PendingStudentRegistration,
+)
 from app.models.meal import (
     MEAL_LABELS,
     MEAL_ORDER,
@@ -48,6 +54,7 @@ from app.schemas.meal import (
 from app.services.bulk_import_service import BulkImportService, ServerExcelService
 from app.services.meal_service import MealService
 from app.services.photo_collection_service import PhotoCollectionService
+from app.services.registration_service import RegistrationService
 from app.utils.time_utils import (
     current_time_kolkata,
     ensure_aware,
@@ -1563,4 +1570,221 @@ def commit_pending_photo_import(
         data=data,
         message=f"Imported {data['imported_count']} student photo(s).",
     )
+
+
+class RegistrationOptionCreateRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+    sort_order: int = Field(default=0, ge=0, le=1000)
+
+
+class RegistrationOptionUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    is_active: bool | None = None
+    sort_order: int | None = Field(default=None, ge=0, le=1000)
+
+
+class RejectRegistrationRequest(BaseModel):
+    reason: str | None = Field(default=None, max_length=500)
+
+
+class BulkApproveRegistrationsRequest(BaseModel):
+    registration_ids: list[int] = Field(..., min_length=1, max_length=500)
+
+
+def _get_option_model(kind: str):
+    if kind == "departments":
+        return DepartmentOption
+    if kind == "years":
+        return AcademicYearOption
+    if kind == "hostels":
+        return HostelOption
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail={"code": "INVALID_OPTION_KIND", "message": "Unknown option category."},
+    )
+
+
+@router.get("/registrations/options", response_model=APIResponse[dict])
+def get_admin_registration_options(
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    return APIResponse(data=RegistrationService.get_admin_options(db), message="Registration options loaded.")
+
+
+@router.post("/registrations/options/{kind}", response_model=APIResponse[dict])
+def create_registration_option(
+    kind: str,
+    req: RegistrationOptionCreateRequest,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    model = _get_option_model(kind)
+    clean_name = " ".join(req.name.strip().split())
+    existing = db.scalar(select(model).where(func.lower(model.name) == clean_name.lower()))
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "DUPLICATE_OPTION", "message": f"'{clean_name}' already exists."},
+        )
+    if kind == "years":
+        row = AcademicYearOption(name=clean_name, sort_order=req.sort_order, is_active=True)
+    else:
+        row = model(name=clean_name, is_active=True)
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return APIResponse(
+        data={"id": row.id, "name": row.name, "is_active": row.is_active},
+        message=f"Added '{row.name}'.",
+    )
+
+
+@router.put("/registrations/options/{kind}/{option_id}", response_model=APIResponse[dict])
+def update_registration_option(
+    kind: str,
+    option_id: int,
+    req: RegistrationOptionUpdateRequest,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    model = _get_option_model(kind)
+    row = db.scalar(select(model).where(model.id == option_id))
+    if not row:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "NOT_FOUND", "message": "Option not found."},
+        )
+    if req.name is not None:
+        clean_name = " ".join(req.name.strip().split())
+        dup = db.scalar(select(model).where(func.lower(model.name) == clean_name.lower(), model.id != option_id))
+        if dup:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={"code": "DUPLICATE_OPTION", "message": f"'{clean_name}' already exists."},
+            )
+        row.name = clean_name
+    if req.is_active is not None:
+        row.is_active = req.is_active
+    if kind == "years" and req.sort_order is not None:
+        row.sort_order = req.sort_order
+    db.commit()
+    db.refresh(row)
+    return APIResponse(
+        data={"id": row.id, "name": row.name, "is_active": row.is_active},
+        message="Option updated.",
+    )
+
+
+@router.delete("/registrations/options/{kind}/{option_id}", response_model=APIResponse[dict])
+def delete_registration_option(
+    kind: str,
+    option_id: int,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    model = _get_option_model(kind)
+    row = db.scalar(select(model).where(model.id == option_id))
+    if not row:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "NOT_FOUND", "message": "Option not found."},
+        )
+    db.delete(row)
+    db.commit()
+    return APIResponse(data={"id": option_id}, message="Option deleted.")
+
+
+@router.get("/registrations", response_model=APIResponse[list[dict]])
+def list_student_registrations(
+    search: str | None = Query(default=None),
+    department: str | None = Query(default=None),
+    year: str | None = Query(default=None),
+    status_filter: str | None = Query(default="ALL", alias="status"),
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    data = RegistrationService.list_registrations(
+        db=db, search=search, department=department, year=year, status_filter=status_filter
+    )
+    return APIResponse(data=data, message="Student registrations loaded.")
+
+
+@router.post("/registrations/{reg_id}/approve", response_model=APIResponse[dict])
+def approve_student_registration(
+    reg_id: int,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    data = RegistrationService.approve_registration(db=db, reg_id=reg_id, admin=admin)
+    return APIResponse(data=data, message=f"Approved registration for {data['student_id']}.")
+
+
+@router.post("/registrations/bulk-approve", response_model=APIResponse[dict])
+def bulk_approve_student_registrations(
+    req: BulkApproveRegistrationsRequest,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    data = RegistrationService.bulk_approve_registrations(db=db, registration_ids=req.registration_ids, admin=admin)
+    return APIResponse(
+        data=data,
+        message=f"Approved {data['approved_count']} registration(s); {data['conflict_count']} conflict(s).",
+    )
+
+
+@router.post("/registrations/{reg_id}/reject", response_model=APIResponse[dict])
+def reject_student_registration(
+    reg_id: int,
+    req: RejectRegistrationRequest,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    reg = db.scalar(select(PendingStudentRegistration).where(PendingStudentRegistration.id == reg_id))
+    if not reg:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "NOT_FOUND", "message": "Registration not found."},
+        )
+    if reg.status != "PENDING":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "INVALID_STATE", "message": f"Registration is already {reg.status}."},
+        )
+    reg.status = "REJECTED"
+    reg.rejection_reason = (req.reason or "").strip() or "Rejected by Admin"
+    reg.reviewed_by_user_id = admin.id
+    reg.reviewed_at = now_kolkata()
+    db.commit()
+    db.refresh(reg)
+    AuditRepository.log(
+        db=db,
+        action="STUDENT_REGISTRATION_REJECTED",
+        user_id=admin.id,
+        entity_type="PendingStudentRegistration",
+        entity_id=str(reg.id),
+        metadata={"student_id": reg.student_id, "reason": reg.rejection_reason},
+    )
+    return APIResponse(
+        data=RegistrationService._serialize_registration(reg),
+        message=f"Rejected registration for {reg.student_id}.",
+    )
+
+
+@router.delete("/registrations/{reg_id}", response_model=APIResponse[dict])
+def delete_student_registration(
+    reg_id: int,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    reg = db.scalar(select(PendingStudentRegistration).where(PendingStudentRegistration.id == reg_id))
+    if not reg:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "NOT_FOUND", "message": "Registration not found."},
+        )
+    db.delete(reg)
+    db.commit()
+    return APIResponse(data={"id": reg_id}, message="Registration deleted.")
+
 

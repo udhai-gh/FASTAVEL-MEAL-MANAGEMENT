@@ -5,6 +5,7 @@ import { nowUtcIso } from '../utils/time';
 const publicPhotoRouter = new Hono<{ Bindings: Env; Variables: AppVariables }>();
 
 const ROLL_NUMBER_RE = /^[A-Za-z0-9_-]{2,40}$/;
+const EMAIL_FORMAT_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const MAX_PENDING_PHOTO_BYTES = 512 * 1024;
 
 interface LinkRow {
@@ -153,6 +154,176 @@ publicPhotoRouter.post('/:token/submit', async (c) => {
       created_at: nowIso,
     },
     message: 'Photo submitted successfully and saved for Admin review.',
+  });
+});
+
+publicPhotoRouter.get('/:token/registration-options', async (c) => {
+  await getActiveLinkOrThrow(c.env.DB, c.req.param('token'));
+  const [depts, years, hostels] = await Promise.all([
+    c.env.DB.prepare('SELECT id, name FROM departments WHERE is_active = 1 ORDER BY name ASC').all<{
+      id: number;
+      name: string;
+    }>(),
+    c.env.DB.prepare('SELECT id, name FROM academic_years WHERE is_active = 1 ORDER BY sort_order ASC, name ASC').all<{
+      id: number;
+      name: string;
+    }>(),
+    c.env.DB.prepare('SELECT id, name FROM hostels WHERE is_active = 1 ORDER BY name ASC').all<{
+      id: number;
+      name: string;
+    }>(),
+  ]);
+  return c.json({
+    success: true,
+    data: {
+      is_active: true,
+      departments: depts.results,
+      years: years.results,
+      hostels: hostels.results,
+    },
+    message: 'Registration options loaded.',
+  });
+});
+
+publicPhotoRouter.post('/:token/register', async (c) => {
+  const link = await getActiveLinkOrThrow(c.env.DB, c.req.param('token'));
+  const form = await c.req.formData();
+
+  const studentId = String(form.get('student_id') ?? '').trim().toUpperCase();
+  const name = String(form.get('name') ?? '').trim().replace(/\s+/g, ' ');
+  const email = String(form.get('email') ?? '').trim().toLowerCase();
+  const department = String(form.get('department') ?? '').trim().replace(/\s+/g, ' ');
+  const year = String(form.get('year') ?? '').trim().replace(/\s+/g, ' ');
+  const rawFood = String(form.get('food_category') ?? '')
+    .trim()
+    .toUpperCase()
+    .replace(/[-\s]+/g, '_');
+  const foodCategory = rawFood === 'VEG' || rawFood === 'NON_VEG' ? rawFood : '';
+  const hostelName = String(form.get('hostel_name') ?? '').trim().replace(/\s+/g, ' ');
+  const rawPhoto = form.get('photo') as unknown as {
+    name?: string;
+    arrayBuffer?: () => Promise<ArrayBuffer>;
+  } | null;
+
+  if (!ROLL_NUMBER_RE.test(studentId)) {
+    throw new ApiError(422, 'INVALID_STUDENT_ID', 'Please enter a valid Student ID.');
+  }
+  if (name.length < 2 || name.length > 120) {
+    throw new ApiError(422, 'INVALID_NAME', 'Student Name must be 2–120 characters.');
+  }
+  if (!EMAIL_FORMAT_RE.test(email) || !email.endsWith('@kce.ac.in')) {
+    throw new ApiError(422, 'INVALID_EMAIL', 'College Email must be a valid @kce.ac.in address.');
+  }
+  if (!foodCategory) {
+    throw new ApiError(422, 'INVALID_FOOD_PREFERENCE', 'Food Preference must be Veg or Non-Veg.');
+  }
+
+  const [deptRow, yearRow, hostelRow] = await Promise.all([
+    c.env.DB.prepare('SELECT id, name FROM departments WHERE LOWER(name) = LOWER(?) AND is_active = 1')
+      .bind(department)
+      .first<{ id: number; name: string }>(),
+    c.env.DB.prepare('SELECT id, name FROM academic_years WHERE LOWER(name) = LOWER(?) AND is_active = 1')
+      .bind(year)
+      .first<{ id: number; name: string }>(),
+    c.env.DB.prepare('SELECT id, name FROM hostels WHERE LOWER(name) = LOWER(?) AND is_active = 1')
+      .bind(hostelName)
+      .first<{ id: number; name: string }>(),
+  ]);
+  if (!deptRow) throw new ApiError(422, 'INVALID_DEPARTMENT', 'Please select an active Department.');
+  if (!yearRow) throw new ApiError(422, 'INVALID_YEAR', 'Please select an active Academic Year.');
+  if (!hostelRow) throw new ApiError(422, 'INVALID_HOSTEL', 'Please select an active Hostel Name.');
+
+  if (!rawPhoto || typeof rawPhoto === 'string' || typeof rawPhoto.arrayBuffer !== 'function') {
+    throw new ApiError(422, 'VALIDATION_ERROR', 'Student Photo upload is required.');
+  }
+  const safeName = (rawPhoto.name || 'photo.jpg').trim();
+  const dotIdx = safeName.lastIndexOf('.');
+  const ext = dotIdx > 0 ? safeName.slice(dotIdx + 1).toLowerCase() : '';
+  if (!['jpg', 'jpeg', 'png'].includes(ext)) {
+    throw new ApiError(422, 'INVALID_FILE_TYPE', 'Only JPG, JPEG, and PNG images are allowed.');
+  }
+  const bytes = new Uint8Array(await rawPhoto.arrayBuffer());
+  if (bytes.length === 0 || bytes.length > MAX_PENDING_PHOTO_BYTES) {
+    throw new ApiError(413, 'FILE_TOO_LARGE', 'Photo must be non-empty and at most 512 KB.');
+  }
+  const mime = detectJpgOrPng(bytes);
+  const expectedMime = ext === 'png' ? 'image/png' : 'image/jpeg';
+  if (mime !== expectedMime) {
+    throw new ApiError(422, 'INVALID_IMAGE_CONTENT', 'Uploaded file is not a valid JPG/JPEG/PNG image.');
+  }
+
+  const existingSid = await c.env.DB.prepare(
+    'SELECT id FROM students WHERE UPPER(student_id) = ? UNION SELECT id FROM users WHERE LOWER(username) = ? LIMIT 1'
+  )
+    .bind(studentId, studentId.toLowerCase())
+    .first<{ id: number }>();
+  if (existingSid) {
+    throw new ApiError(409, 'DUPLICATE_STUDENT_ID', `Student ID '${studentId}' is already registered.`);
+  }
+
+  const existingEmail = await c.env.DB.prepare(
+    'SELECT id FROM users WHERE LOWER(email) = ? UNION SELECT id FROM students WHERE LOWER(email) = ? LIMIT 1'
+  )
+    .bind(email, email)
+    .first<{ id: number }>();
+  if (existingEmail) {
+    throw new ApiError(409, 'DUPLICATE_EMAIL', `College Email '${email}' is already registered.`);
+  }
+
+  const pendingDup = await c.env.DB.prepare(
+    `SELECT id FROM pending_student_registrations
+     WHERE status = 'PENDING' AND (UPPER(student_id) = ? OR LOWER(email) = ?)
+     LIMIT 1`
+  )
+    .bind(studentId, email)
+    .first<{ id: number }>();
+  if (pendingDup) {
+    throw new ApiError(
+      409,
+      'DUPLICATE_PENDING_REGISTRATION',
+      'A registration with this Student ID or College Email is already pending Admin approval.'
+    );
+  }
+
+  const dataUrl = `data:${mime};base64,${bytesToBase64(bytes)}`;
+  const nowIso = nowUtcIso();
+  const ins = await c.env.DB.prepare(
+    `INSERT INTO pending_student_registrations
+       (collection_link_id, student_id, name, email, department, year, food_category, hostel_name, photo_data_url, original_filename, mime_type, file_size_bytes, status, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?)`
+  )
+    .bind(
+      link.id,
+      studentId,
+      name,
+      email,
+      deptRow.name,
+      yearRow.name,
+      foodCategory,
+      hostelRow.name,
+      dataUrl,
+      safeName.slice(0, 255),
+      mime,
+      bytes.length,
+      nowIso
+    )
+    .run();
+
+  return c.json({
+    success: true,
+    data: {
+      id: Number(ins.meta.last_row_id),
+      student_id: studentId,
+      name,
+      email,
+      department: deptRow.name,
+      year: yearRow.name,
+      food_category: foodCategory,
+      hostel_name: hostelRow.name,
+      status: 'PENDING',
+      created_at: nowIso,
+    },
+    message: 'Registration submitted successfully and is awaiting Admin approval.',
   });
 });
 

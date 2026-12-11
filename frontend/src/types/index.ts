@@ -368,6 +368,43 @@ export interface PendingPhotoImportPreviewResponse {
   items: PendingPhotoImportPreviewItem[];
 }
 
+export interface DropdownOptionItem {
+  id: number;
+  name: string;
+  is_active?: boolean;
+  sort_order?: number;
+}
+
+export interface AdminRegistrationOptions {
+  departments: DropdownOptionItem[];
+  years: DropdownOptionItem[];
+  hostels: DropdownOptionItem[];
+}
+
+export interface PendingStudentRegistrationItem {
+  id: number;
+  student_id: string;
+  name: string;
+  email: string;
+  department: string;
+  year: string;
+  food_category: FoodCategory;
+  hostel_name: string;
+  photo_data_url: string;
+  original_filename: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  rejection_reason: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+}
+
+export interface BulkApproveRegistrationsResponse {
+  approved_count: number;
+  conflict_count: number;
+  approved_ids: number[];
+  conflicts: Array<{ id: number; student_id: string; reason: string }>;
+}
+
 export interface BulkDeleteStudentsResponse {
   requested_count: number;
   deleted_count: number;
