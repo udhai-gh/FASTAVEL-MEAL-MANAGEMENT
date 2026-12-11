@@ -2112,11 +2112,42 @@ function generateLinkToken(): string {
 
 adminRouter.post('/photo-collection/links', async (c) => {
   const admin = c.get('user');
-  const body = await c.req.json<{ class_name?: string; expires_in_days?: number | null }>();
-  const className = (body.class_name || '').trim().replace(/\s+/g, ' ');
+  const body = await c.req.json<{ class_name?: string; expires_in_days?: number | null }>().catch(() => ({} as { class_name?: string; expires_in_days?: number | null }));
+  const className = (body.class_name || 'All Students').trim().replace(/\s+/g, ' ') || 'All Students';
   if (className.length < 2 || className.length > 120) {
     throw new ApiError(422, 'VALIDATION_ERROR', 'Class name must be 2–120 characters.');
   }
+
+  // Reuse existing active non-expired link instead of creating duplicate links
+  const existingLinks = await c.env.DB.prepare(
+    'SELECT * FROM photo_collection_links WHERE is_active = 1 ORDER BY created_at DESC'
+  ).all<PhotoLinkRow>();
+  for (const existing of existingLinks.results) {
+    if (!existing.expires_at || new Date(existing.expires_at).getTime() >= Date.now()) {
+      const cnts = await c.env.DB.prepare(
+        'SELECT status, COUNT(*) AS cnt FROM pending_student_photos WHERE collection_link_id = ? GROUP BY status'
+      )
+        .bind(existing.id)
+        .all<{ status: string; cnt: number }>();
+      const cmap = new Map(cnts.results.map((r) => [r.status, r.cnt]));
+      return c.json({
+        success: true,
+        data: {
+          id: existing.id,
+          token: existing.token,
+          class_name: existing.class_name,
+          is_active: true,
+          expires_at: existing.expires_at,
+          created_at: existing.created_at,
+          pending_count: cmap.get('PENDING') ?? 0,
+          imported_count: cmap.get('IMPORTED') ?? 0,
+          reused: true,
+        },
+        message: 'Using active photo collection link.',
+      });
+    }
+  }
+
   let expiresAt: string | null = null;
   if (body.expires_in_days !== undefined && body.expires_in_days !== null) {
     const days = Number(body.expires_in_days);
@@ -2217,22 +2248,60 @@ adminRouter.get('/photo-collection/pending', async (c) => {
     .bind(...binds)
     .all<PendingPhotoRow>();
 
+  const studentsRes = await c.env.DB.prepare('SELECT id, student_id, name, profile_photo_url FROM students').all<{
+    id: number;
+    student_id: string;
+    name: string;
+    profile_photo_url: string | null;
+  }>();
+  const studentsBySid = new Map(studentsRes.results.map((s) => [s.student_id.trim().toUpperCase(), s]));
+  const seenRolls = new Set<string>();
+
   return c.json({
     success: true,
-    data: rows.results.map((p) => ({
-      id: p.id,
-      collection_link_id: p.collection_link_id,
-      class_name: p.class_name || '',
-      roll_number: p.roll_number,
-      submitted_name: p.submitted_name,
-      photo_data_url: p.photo_data_url,
-      original_filename: p.original_filename,
-      mime_type: p.mime_type,
-      file_size_bytes: p.file_size_bytes,
-      status: p.status,
-      created_at: p.created_at,
-      imported_at: p.imported_at,
-    })),
+    data: rows.results.map((p) => {
+      const roll = p.roll_number.trim().toUpperCase();
+      const student = studentsBySid.get(roll);
+      const isDup = p.status === 'PENDING' && seenRolls.has(roll);
+      if (p.status === 'PENDING') seenRolls.add(roll);
+
+      let matchStatus = 'MATCHED';
+      let registeredName: string | null = null;
+      let hasExistingPhoto = false;
+      let nameMismatch = false;
+
+      if (isDup) {
+        matchStatus = 'DUPLICATE';
+        registeredName = student?.name ?? null;
+        hasExistingPhoto = Boolean(student?.profile_photo_url);
+      } else if (!student) {
+        matchStatus = 'UNMATCHED';
+      } else {
+        registeredName = student.name;
+        hasExistingPhoto = Boolean(student.profile_photo_url);
+        nameMismatch = !namesRoughlyMatch(p.submitted_name, student.name);
+        matchStatus = hasExistingPhoto ? 'ALREADY_ASSIGNED' : 'MATCHED';
+      }
+
+      return {
+        id: p.id,
+        collection_link_id: p.collection_link_id,
+        class_name: p.class_name || '',
+        roll_number: p.roll_number,
+        submitted_name: p.submitted_name,
+        photo_data_url: p.photo_data_url,
+        original_filename: p.original_filename,
+        mime_type: p.mime_type,
+        file_size_bytes: p.file_size_bytes,
+        status: p.status,
+        created_at: p.created_at,
+        imported_at: p.imported_at,
+        match_status: matchStatus,
+        registered_name: registeredName,
+        has_existing_photo: hasExistingPhoto,
+        name_mismatch: nameMismatch,
+      };
+    }),
     message: 'Pending student photos loaded.',
   });
 });

@@ -336,6 +336,10 @@ export interface PendingStudentPhotoItem {
   status: string;
   created_at: string;
   imported_at: string | null;
+  match_status?: 'MATCHED' | 'UNMATCHED' | 'DUPLICATE' | 'ALREADY_ASSIGNED';
+  registered_name?: string | null;
+  has_existing_photo?: boolean;
+  name_mismatch?: boolean;
 }
 
 export interface PendingPhotoImportPreviewItem {

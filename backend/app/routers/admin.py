@@ -1439,7 +1439,7 @@ def generate_meal_tokens(
 
 
 class CreatePhotoCollectionLinkRequest(BaseModel):
-    class_name: str = Field(..., min_length=2, max_length=120)
+    class_name: str = Field(default="All Students", min_length=2, max_length=120)
     expires_in_days: int | None = Field(default=None, ge=1, le=365)
 
 
