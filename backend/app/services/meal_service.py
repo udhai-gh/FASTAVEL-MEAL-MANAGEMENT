@@ -173,7 +173,11 @@ class MealService:
                 collection_status = "NOT_AVAILABLE"
                 can_generate = False
                 status_label = "Not Available"
-                next_text = f"Next available at {format_time_12h(s.start_time)}"
+                next_text = (
+                    f"Snacks QR Available at {format_time_12h(s.start_time)}"
+                    if s.meal_type == "SNACKS"
+                    else f"Next available at {format_time_12h(s.start_time)}"
+                )
             elif s.start_time <= now_t <= s.end_time:
                 availability = "AVAILABLE"
                 collection_status = "ACTIVE_QR" if active_token else "PENDING"
@@ -185,8 +189,13 @@ class MealService:
                 availability = "EXPIRED"
                 collection_status = "EXPIRED"
                 can_generate = False
+                active_token = None
                 status_label = "Expired"
-                next_text = f"Expired • Next available tomorrow at {format_time_12h(s.start_time)}"
+                next_text = (
+                    "Snacks QR Expired"
+                    if s.meal_type == "SNACKS"
+                    else f"Expired • Next available tomorrow at {format_time_12h(s.start_time)}"
+                )
 
             cards.append(
                 {
@@ -421,7 +430,7 @@ class MealService:
             reject(
                 "QR_EXPIRED",
                 status.HTTP_410_GONE,
-                "QR Code Expired. Please Use The QR Code During The Correct Meal Timing.",
+                "This QR Code has expired",
                 token,
             )
 
@@ -1264,6 +1273,9 @@ class MealService:
 
     @staticmethod
     def get_student_tokens(db: Session, student: Student) -> list[dict]:
+        today = today_kolkata()
+        now_dt = now_kolkata()
+        now_t = now_dt.timetz().replace(tzinfo=None)
         rows = db.execute(
             select(MealToken, MealSession)
             .join(MealSession, MealSession.id == MealToken.meal_session_id)
@@ -1274,8 +1286,21 @@ class MealService:
             .order_by(MealSession.session_date.asc(), MealSession.meal_type.asc())
         ).all()
 
+        expired_any = False
         items = []
         for tok, sess in rows:
+            is_expired = (
+                tok.status == TokenStatus.ACTIVE.value
+                and (
+                    sess.session_date < today
+                    or (sess.session_date == today and now_t > sess.end_time)
+                    or ensure_aware(tok.expires_at) < now_dt
+                )
+            )
+            if is_expired:
+                tok.status = TokenStatus.EXPIRED.value
+                expired_any = True
+                continue
             items.append(
                 {
                     "token_id": tok.id,
@@ -1293,5 +1318,7 @@ class MealService:
                     "used_at": ensure_aware(tok.used_at).isoformat() if tok.used_at else None,
                 }
             )
+        if expired_any:
+            db.commit()
         return items
 

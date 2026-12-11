@@ -299,7 +299,7 @@ export async function getStudentMealsDashboard(db: D1Database, student: StudentR
     const isReceived = Boolean(collection || tx?.collection_status === 'Received');
     const collectedTs = collection?.collected_at || (isReceived ? tx?.collected_at : null) || null;
 
-    const activeToken = isReceived
+    let activeToken = isReceived
       ? null
       : await db
           .prepare("SELECT * FROM meal_tokens WHERE student_id = ? AND meal_session_id = ? AND status = 'ACTIVE'")
@@ -347,7 +347,10 @@ export async function getStudentMealsDashboard(db: D1Database, student: StudentR
       availability = 'NOT_AVAILABLE';
       collectionStatus = 'NOT_AVAILABLE';
       statusLabel = 'Not Available';
-      nextText = `Next available at ${formatTime12h(s.start_time)}`;
+      nextText =
+        s.meal_type === 'SNACKS'
+          ? `Snacks QR Available at ${formatTime12h(s.start_time)}`
+          : `Next available at ${formatTime12h(s.start_time)}`;
     } else if (timeStr >= s.start_time && timeStr <= s.end_time) {
       availability = 'AVAILABLE';
       collectionStatus = activeToken ? 'ACTIVE_QR' : 'PENDING';
@@ -358,8 +361,12 @@ export async function getStudentMealsDashboard(db: D1Database, student: StudentR
     } else {
       availability = 'EXPIRED';
       collectionStatus = 'EXPIRED';
+      activeToken = null;
       statusLabel = 'Expired';
-      nextText = `Expired • Next available tomorrow at ${formatTime12h(s.start_time)}`;
+      nextText =
+        s.meal_type === 'SNACKS'
+          ? 'Snacks QR Expired'
+          : `Expired • Next available tomorrow at ${formatTime12h(s.start_time)}`;
     }
 
     cards.push({
@@ -666,7 +673,7 @@ async function validateTokenForServing(
     }
     return logRejected(db, {
       code: 'QR_EXPIRED',
-      message: 'QR Code Expired. Please Use The QR Code During The Correct Meal Timing.',
+      message: 'This QR Code has expired',
       tokenId: token.id,
       studentId: student.id,
       serverId: server.id,

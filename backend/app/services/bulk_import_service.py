@@ -1,3 +1,4 @@
+import base64
 import csv
 import io
 import re
@@ -21,7 +22,7 @@ from app.repositories.audit_repo import AuditRepository
 from app.repositories.user_repo import UserRepository
 from app.utils.time_utils import ensure_aware
 
-TEMPLATE_COLUMNS = ["Student ID", "Name", "Department", "Hostel", "Food Category"]
+TEMPLATE_COLUMNS = ["Student ID", "Name", "Department", "Hostel", "Food Category", "Photo"]
 STUDENT_DELETE_TEMPLATE_COLUMNS = ["Student ID"]
 SERVER_TEMPLATE_COLUMNS = ["Server ID", "Name", "Email", "Counter"]
 SERVER_DELETE_TEMPLATE_COLUMNS = ["Server ID"]
@@ -53,6 +54,9 @@ STUDENT_HEADER_ALIASES = {
     "food category": "food_category",
     "food_category": "food_category",
     "category": "food_category",
+    "photo": "photo",
+    "image": "photo",
+    "profile photo": "photo",
 }
 
 STUDENT_DELETE_HEADER_ALIASES = {
@@ -299,6 +303,45 @@ def _read_spreadsheet_rows(
     return parsed
 
 
+MAX_IMPORT_PHOTO_BYTES = 512 * 1024
+
+
+def _detect_image_mime(raw: bytes) -> str | None:
+    if len(raw) >= 3 and raw[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if len(raw) >= 8 and raw[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+def _extract_xlsx_row_photos(file_bytes: bytes) -> dict[int, str]:
+    """Extract embedded images from an .xlsx worksheet keyed by 1-based Excel row number."""
+    photos: dict[int, str] = {}
+    try:
+        wb = load_workbook(io.BytesIO(file_bytes), read_only=False, data_only=True)
+        ws = wb.active
+        for img in getattr(ws, "_images", []):
+            anchor = getattr(img, "anchor", None)
+            anchor_from = getattr(anchor, "_from", None)
+            row_idx = getattr(anchor_from, "row", None)
+            if row_idx is None:
+                continue
+            row_num = int(row_idx) + 1
+            raw = img._data()
+            if not raw or len(raw) > MAX_IMPORT_PHOTO_BYTES:
+                continue
+            mime = _detect_image_mime(raw)
+            if not mime:
+                continue
+            photos[row_num] = f"data:{mime};base64,{base64.b64encode(raw).decode('ascii')}"
+        wb.close()
+    except Exception:
+        return {}
+    return photos
+
+
 @dataclass
 class ValidatedStudentRow:
     row_number: int
@@ -310,6 +353,7 @@ class ValidatedStudentRow:
     email: str
     status: str  # "valid" | "invalid" | "duplicate"
     reason: str | None = None
+    profile_photo_url: str | None = None
 
     def to_dict(self) -> dict:
         return {
@@ -353,10 +397,10 @@ class BulkImportService:
         return _build_styled_workbook(
             sheet_title="Students",
             headers=TEMPLATE_COLUMNS,
-            widths=[18, 26, 22, 22, 18],
+            widths=[18, 26, 22, 22, 18, 26],
             rows=[
-                ["717825F253", "Sundar R", "IT", "H BLOCK", "NON-VEG"],
-                ["717825F254", "Priya K", "CSE", "Emerald Hostel", "VEG"],
+                ["717825F253", "Sundar R", "IT", "H BLOCK", "NON-VEG", ""],
+                ["717825F254", "Priya K", "CSE", "Emerald Hostel", "VEG", ""],
             ],
         )
 
@@ -410,6 +454,7 @@ class BulkImportService:
             filename=filename,
             header_aliases=STUDENT_HEADER_ALIASES,
             required_keys={"student_id", "name", "department", "hostel_name", "food_category"},
+            optional_keys={"photo"},
             readable_names={
                 "student_id": "Student ID",
                 "name": "Name",
@@ -418,6 +463,9 @@ class BulkImportService:
                 "food_category": "Food Category",
             },
             expected_columns=TEMPLATE_COLUMNS,
+        )
+        embedded_photos = (
+            _extract_xlsx_row_photos(file_bytes) if (filename or "").strip().lower().endswith(".xlsx") else {}
         )
 
         db_ids = {u.strip().lower() for u in db.scalars(select(User.username)).all() if u} | {
@@ -455,10 +503,10 @@ class BulkImportService:
 
             if not name or len(name) < 2 or len(name) > 120:
                 errors.append("Name is required (2–120 chars)")
-            if not dept or len(dept) < 2 or len(dept) > 100:
-                errors.append("Department is required (2–100 chars)")
-            if not hostel or len(hostel) < 2 or len(hostel) > 100:
-                errors.append("Hostel is required (2–100 chars)")
+            if not dept or len(dept) < 1 or len(dept) > 100:
+                errors.append("Department is required (1–100 chars)")
+            if not hostel or len(hostel) < 1 or len(hostel) > 100:
+                errors.append("Hostel is required (1–100 chars)")
             if not raw_cat:
                 errors.append("Food Category is required (VEG or NON-VEG)")
             elif not norm_cat:
@@ -510,6 +558,18 @@ class BulkImportService:
                 )
                 continue
 
+            row_photo = embedded_photos.get(row_num)
+            if not row_photo:
+                photo_cell = raw.get("photo", "").strip()
+                if photo_cell.startswith("data:image/") and ";base64," in photo_cell:
+                    try:
+                        b64_part = photo_cell.split(";base64,", 1)[1]
+                        decoded = base64.b64decode(b64_part, validate=True)
+                        if 0 < len(decoded) <= MAX_IMPORT_PHOTO_BYTES and _detect_image_mime(decoded):
+                            row_photo = photo_cell
+                    except Exception:
+                        row_photo = None
+
             seen_ids.add(sid_lower)
             seen_emails.add(email_lower)
             valid_count += 1
@@ -524,6 +584,7 @@ class BulkImportService:
                     email=generated_email,
                     status="valid",
                     reason=None,
+                    profile_photo_url=row_photo,
                 )
             )
 
@@ -604,6 +665,7 @@ class BulkImportService:
                         department=row.department,
                         hostel_name=row.hostel_name,
                         food_category=row.food_category,
+                        profile_photo_url=row.profile_photo_url,
                         first_login_completed=False,
                         account_status=AccountStatus.ACTIVE.value,
                         is_active=True,
