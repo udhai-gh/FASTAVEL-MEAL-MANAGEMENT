@@ -67,10 +67,10 @@ async def submit_student_registration(
     year: str = Form(...),
     food_category: str = Form(...),
     hostel_name: str = Form(...),
-    photo: UploadFile = File(...),
+    photo: UploadFile | None = File(default=None),
     db: Session = Depends(get_db),
 ):
-    raw_bytes = await photo.read()
+    raw_bytes = await photo.read() if photo is not None else None
     data = RegistrationService.submit_registration(
         db=db,
         token=token,
@@ -82,7 +82,7 @@ async def submit_student_registration(
         food_category=food_category,
         hostel_name=hostel_name,
         photo_bytes=raw_bytes,
-        filename=photo.filename or "photo.jpg",
+        filename=photo.filename if photo is not None else None,
     )
     return APIResponse(
         data=data,

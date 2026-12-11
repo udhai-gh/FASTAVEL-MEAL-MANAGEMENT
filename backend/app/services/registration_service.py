@@ -110,8 +110,8 @@ class RegistrationService:
         year: str,
         food_category: str,
         hostel_name: str,
-        photo_bytes: bytes,
-        filename: str,
+        photo_bytes: bytes | None = None,
+        filename: str | None = None,
     ) -> dict:
         link = PhotoCollectionService.get_active_link_or_raise(db, token)
         RegistrationService.ensure_default_options(db)
@@ -180,26 +180,33 @@ class RegistrationService:
                 detail={"code": "INVALID_HOSTEL", "message": "Please select an active Hostel Name."},
             )
 
-        # Validate photo (JPG, JPEG, PNG <= 512 KB)
-        safe_name = (filename or "photo.jpg").strip()
-        ext = safe_name.rsplit(".", 1)[-1].lower() if "." in safe_name else ""
-        if ext not in {"jpg", "jpeg", "png"}:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail={"code": "INVALID_FILE_TYPE", "message": "Only JPG, JPEG, and PNG images are allowed."},
-            )
-        if not photo_bytes or len(photo_bytes) > MAX_PENDING_PHOTO_BYTES:
-            raise HTTPException(
-                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                detail={"code": "FILE_TOO_LARGE", "message": "Photo must be non-empty and at most 512 KB."},
-            )
-        mime = _detect_jpg_or_png(photo_bytes)
-        expected_mime = "image/png" if ext == "png" else "image/jpeg"
-        if mime != expected_mime:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail={"code": "INVALID_IMAGE_CONTENT", "message": "Uploaded file is not a valid JPG/JPEG/PNG image."},
-            )
+        # Validate photo if provided (JPG, JPEG, PNG <= 512 KB)
+        data_url: str | None = None
+        safe_name: str | None = None
+        mime: str | None = None
+        file_size = 0
+        if photo_bytes is not None and len(photo_bytes) > 0:
+            safe_name = (filename or "photo.jpg").strip()[:255]
+            ext = safe_name.rsplit(".", 1)[-1].lower() if "." in safe_name else ""
+            if ext not in {"jpg", "jpeg", "png"}:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail={"code": "INVALID_FILE_TYPE", "message": "Only JPG, JPEG, and PNG images are allowed."},
+                )
+            if len(photo_bytes) > MAX_PENDING_PHOTO_BYTES:
+                raise HTTPException(
+                    status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                    detail={"code": "FILE_TOO_LARGE", "message": "Photo must be at most 512 KB."},
+                )
+            mime = _detect_jpg_or_png(photo_bytes)
+            expected_mime = "image/png" if ext == "png" else "image/jpeg"
+            if mime != expected_mime:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail={"code": "INVALID_IMAGE_CONTENT", "message": "Uploaded file is not a valid JPG/JPEG/PNG image."},
+                )
+            data_url = f"data:{mime};base64,{base64.b64encode(photo_bytes).decode('ascii')}"
+            file_size = len(photo_bytes)
 
         # Check against existing student/user records
         existing_student = db.scalar(select(Student).where(func.upper(Student.student_id) == clean_sid))
@@ -243,7 +250,6 @@ class RegistrationService:
                 },
             )
 
-        data_url = f"data:{mime};base64,{base64.b64encode(photo_bytes).decode('ascii')}"
         reg = PendingStudentRegistration(
             collection_link_id=link.id,
             student_id=clean_sid,
@@ -254,9 +260,9 @@ class RegistrationService:
             food_category=norm_food,
             hostel_name=hostel_row.name,
             photo_data_url=data_url,
-            original_filename=safe_name[:255],
+            original_filename=safe_name,
             mime_type=mime,
-            file_size_bytes=len(photo_bytes),
+            file_size_bytes=file_size,
             status="PENDING",
         )
         db.add(reg)

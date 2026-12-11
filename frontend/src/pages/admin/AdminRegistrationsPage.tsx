@@ -18,6 +18,7 @@ import {
   ToggleLeft,
   ToggleRight,
   Trash2,
+  User,
   UserPlus,
   X,
   XCircle,
@@ -610,11 +611,17 @@ const AdminRegistrationsPage: React.FC = () => {
                             )}
                           </td>
                           <td className="px-4 py-3">
-                            <img
-                              src={r.photo_data_url}
-                              alt={r.student_id}
-                              className="w-10 h-10 rounded-full object-cover border border-[#263442]"
-                            />
+                            <div className="w-10 h-10 rounded-full bg-[#1B2633] border border-[#263442] flex items-center justify-center overflow-hidden">
+                              {r.photo_data_url ? (
+                                <img
+                                  src={r.photo_data_url}
+                                  alt={r.student_id}
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <User className="w-4 h-4 text-[#9CA3AF]" />
+                              )}
+                            </div>
                           </td>
                           <td className="px-4 py-3 font-mono font-bold text-[#34D399] whitespace-nowrap">
                             {r.student_id}
@@ -719,11 +726,17 @@ const AdminRegistrationsPage: React.FC = () => {
               </button>
             </div>
             <div className="flex items-center gap-4">
-              <img
-                src={viewTarget.photo_data_url}
-                alt={viewTarget.student_id}
-                className="w-20 h-20 rounded-2xl object-cover border-2 border-[#34D399]"
-              />
+              <div className="w-20 h-20 rounded-2xl bg-[#1B2633] border-2 border-[#34D399] flex items-center justify-center overflow-hidden flex-shrink-0">
+                {viewTarget.photo_data_url ? (
+                  <img
+                    src={viewTarget.photo_data_url}
+                    alt={viewTarget.student_id}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <User className="w-8 h-8 text-[#9CA3AF]" />
+                )}
+              </div>
               <div>
                 <p className="font-mono text-sm font-extrabold text-[#34D399]">{viewTarget.student_id}</p>
                 <p className="text-base font-bold text-[#F9FAFB]">{viewTarget.name}</p>
