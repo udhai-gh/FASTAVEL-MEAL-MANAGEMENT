@@ -37,10 +37,9 @@ INSERT OR IGNORE INTO academic_years (name, sort_order, is_active) VALUES
   ('4th Year', 4, 1);
 
 INSERT OR IGNORE INTO hostels (name, is_active) VALUES
-  ('Emerald Hostel', 1),
-  ('Pearl Hostel', 1),
-  ('Ruby Hostel', 1),
-  ('Sapphire Hostel', 1);
+  ('H BLOCK', 1),
+  ('J BLOCK', 1),
+  ('K BLOCK', 1);
 
 CREATE TABLE IF NOT EXISTS pending_student_registrations (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -55,7 +55,7 @@ class RegistrationService:
                 db.add(AcademicYearOption(name=name, sort_order=idx, is_active=True))
             changed = True
         if (db.scalar(select(func.count(HostelOption.id))) or 0) == 0:
-            for name in ["Emerald Hostel", "Pearl Hostel", "Ruby Hostel", "Sapphire Hostel"]:
+            for name in ["H BLOCK", "J BLOCK", "K BLOCK"]:
                 db.add(HostelOption(name=name, is_active=True))
             changed = True
         if changed:
