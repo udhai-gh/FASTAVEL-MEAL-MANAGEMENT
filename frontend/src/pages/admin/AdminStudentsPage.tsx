@@ -584,7 +584,6 @@ const AdminStudentsPage: React.FC = () => {
                         email: lowerSid ? `${lowerSid}@kce.ac.in` : '',
                       }));
                     }}
-                    placeholder="e.g. 717825F255"
                     className="fv-input font-mono"
                   />
                 </div>
@@ -596,7 +595,6 @@ const AdminStudentsPage: React.FC = () => {
                   required
                   value={form.name}
                   onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                  placeholder="Student Name"
                   className="fv-input"
                 />
               </div>
@@ -608,7 +606,6 @@ const AdminStudentsPage: React.FC = () => {
                   type="email"
                   value={form.email}
                   onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-                  placeholder="717825f255@kce.ac.in"
                   className="fv-input"
                 />
               </div>
@@ -620,7 +617,6 @@ const AdminStudentsPage: React.FC = () => {
                     required
                     value={form.department}
                     onChange={(e) => setForm((f) => ({ ...f, department: e.target.value }))}
-                    placeholder="Computer Science"
                     className="fv-input"
                   />
                 </div>
@@ -630,7 +626,6 @@ const AdminStudentsPage: React.FC = () => {
                     required
                     value={form.hostel_name}
                     onChange={(e) => setForm((f) => ({ ...f, hostel_name: e.target.value }))}
-                    placeholder="Emerald Hostel"
                     className="fv-input"
                   />
                 </div>
@@ -677,7 +672,7 @@ const AdminStudentsPage: React.FC = () => {
                   <span className="font-mono text-xs font-bold text-[#34D399]">
                     {form.student_id.trim()
                       ? form.student_id.trim().toUpperCase().slice(-6)
-                      : 'e.g. 25F255'}
+                      : ''}
                   </span>
                 </div>
               )}
