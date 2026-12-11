@@ -38,6 +38,16 @@ export const authService = {
 
 export const studentService = {
   getProfile: () => api.get('/student/profile'),
+  updateProfile: (payload: { name?: string; department?: string; hostel_name?: string }) =>
+    api.put('/student/profile', payload),
+  uploadProfilePhoto: (file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return api.post('/student/profile/photo', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+  },
+  deleteProfilePhoto: () => api.delete('/student/profile/photo'),
   getTodayMeals: () => api.get('/student/meals/today'),
   getWeeklyMenu: () => api.get('/student/weekly-menu'),
   getSavedMenus: () => api.get('/student/meal-menus'),

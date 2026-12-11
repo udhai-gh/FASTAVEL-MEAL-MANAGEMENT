@@ -82,6 +82,7 @@ export interface GeneratedMealQR {
   meal_type: MealType;
   meal_label: string;
   food_category: FoodCategory;
+  profile_photo_url?: string | null;
   session_date: string;
   timing_display: string;
   expires_at: string;
@@ -93,6 +94,7 @@ export interface StudentMealHistoryItem {
   meal_type: MealType;
   meal_label: string;
   food_category: FoodCategory;
+  profile_photo_url?: string | null;
   session_date: string;
   collected_at: string;
   server_name: string;
@@ -164,6 +166,7 @@ export interface VerifiedScanResult {
   department: string;
   hostel_name: string;
   food_category: FoodCategory;
+  profile_photo_url?: string | null;
   meal_type: MealType;
   meal_label: string;
   timing_display: string;
@@ -179,6 +182,7 @@ export interface ApprovedScanResult {
   department: string;
   hostel_name: string;
   food_category: FoodCategory;
+  profile_photo_url?: string | null;
   meal_type: MealType;
   meal_label: string;
   menu_item: string;

@@ -138,8 +138,8 @@ export async function sha256Hex(input: string): Promise<string> {
 export async function qrToSvgDataUrl(rawToken: string): Promise<string> {
   const svg = await QRCode.toString(rawToken, {
     type: 'svg',
-    margin: 2,
-    errorCorrectionLevel: 'M',
+    margin: 4,
+    errorCorrectionLevel: 'H',
     color: { dark: '#0f172a', light: '#ffffff' },
   });
   const encoded = btoa(unescape(encodeURIComponent(svg)));
@@ -505,6 +505,7 @@ export async function generateMealQr(
     meal_type: mealType,
     meal_label: mealLabel,
     food_category: student.food_category,
+    profile_photo_url: student.profile_photo_url ?? null,
     session_date: dateStr,
     timing_display: `${formatTime12h(session.start_time)} – ${formatTime12h(session.end_time)}`,
     expires_at: expiresAt,
@@ -741,6 +742,7 @@ export async function verifyQr(
     department: validated.student.department,
     hostel_name: validated.student.hostel_name,
     food_category: validated.student.food_category,
+    profile_photo_url: validated.student.profile_photo_url ?? null,
     meal_type: validated.session.meal_type,
     meal_label: mealLabel,
     timing_display: `${formatTime12h(validated.session.start_time)} – ${formatTime12h(validated.session.end_time)}`,
@@ -836,6 +838,7 @@ export async function approveQr(
     department: student.department,
     hostel_name: student.hostel_name,
     food_category: student.food_category,
+    profile_photo_url: student.profile_photo_url ?? null,
     meal_type: session.meal_type,
     meal_label: mealLabel,
     menu_item: menuForCategory(session, student.food_category),

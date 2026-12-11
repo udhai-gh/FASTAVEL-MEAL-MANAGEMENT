@@ -7,12 +7,72 @@ import {
   getStudentWeeklyMenu,
   qrToSvgDataUrl,
 } from '../services/meal';
-import { formatTime12h } from '../utils/time';
+import { formatTime12h, nowUtcIso } from '../utils/time';
 import { ApiError, type AppVariables, type Env, type StudentRow } from '../types';
 
 const studentRouter = new Hono<{ Bindings: Env; Variables: AppVariables }>();
 
 studentRouter.use('*', requireAuth('STUDENT'));
+
+const MAX_PROFILE_PHOTO_BYTES = 512 * 1024;
+
+function detectImageMime(bytes: Uint8Array): string | null {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return 'image/jpeg';
+  }
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  ) {
+    return 'image/png';
+  }
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return 'image/webp';
+  }
+  return null;
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function serializeStudentProfile(student: StudentRow) {
+  return {
+    id: student.id,
+    student_id: student.student_id,
+    email: student.email,
+    name: student.name,
+    department: student.department,
+    hostel_name: student.hostel_name,
+    food_category: student.food_category,
+    profile_photo_url: student.profile_photo_url ?? null,
+    first_login_completed: student.first_login_completed === 1,
+    account_status: student.account_status,
+    is_active: student.is_active === 1,
+  };
+}
 
 async function loadActiveStudent(db: D1Database, userId: number): Promise<StudentRow> {
   const student = await db.prepare('SELECT * FROM students WHERE user_id = ?').bind(userId).first<StudentRow>();
@@ -27,19 +87,100 @@ studentRouter.get('/profile', async (c) => {
   const student = await loadActiveStudent(c.env.DB, user.id);
   return c.json({
     success: true,
-    data: {
-      id: student.id,
-      student_id: student.student_id,
-      email: student.email,
-      name: student.name,
-      department: student.department,
-      hostel_name: student.hostel_name,
-      food_category: student.food_category,
-      first_login_completed: student.first_login_completed === 1,
-      account_status: student.account_status,
-      is_active: student.is_active === 1,
-    },
+    data: serializeStudentProfile(student),
     message: 'Student profile retrieved.',
+  });
+});
+
+studentRouter.put('/profile', async (c) => {
+  const user = c.get('user');
+  const student = await loadActiveStudent(c.env.DB, user.id);
+  const body = await c.req.json<{ name?: string; department?: string; hostel_name?: string }>();
+
+  const nextName = body.name !== undefined ? body.name.trim() : student.name;
+  const nextDept = body.department !== undefined ? body.department.trim() : student.department;
+  const nextHostel = body.hostel_name !== undefined ? body.hostel_name.trim() : student.hostel_name;
+
+  if (nextName.length < 2 || nextDept.length < 1 || nextHostel.length < 1) {
+    throw new ApiError(422, 'VALIDATION_ERROR', 'Name (min 2 chars), department, and hostel name are required.');
+  }
+
+  const nowIso = nowUtcIso();
+  await c.env.DB.prepare('UPDATE students SET name = ?, department = ?, hostel_name = ?, updated_at = ? WHERE id = ?')
+    .bind(nextName, nextDept, nextHostel, nowIso, student.id)
+    .run();
+
+  const updated = await loadActiveStudent(c.env.DB, user.id);
+  await c.env.DB.prepare(
+    `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, metadata_json, created_at)
+     VALUES (?, 'STUDENT_PROFILE_UPDATED', 'Student', ?, ?, ?)`
+  )
+    .bind(user.id, String(student.id), JSON.stringify({ student_id: student.student_id }), nowIso)
+    .run();
+
+  return c.json({
+    success: true,
+    data: serializeStudentProfile(updated),
+    message: 'Student profile updated.',
+  });
+});
+
+studentRouter.post('/profile/photo', async (c) => {
+  const user = c.get('user');
+  const student = await loadActiveStudent(c.env.DB, user.id);
+  const form = await c.req.formData();
+  const rawFile = form.get('file') as unknown as { arrayBuffer?: () => Promise<ArrayBuffer>; size?: number } | null;
+  if (!rawFile || typeof rawFile === 'string' || typeof rawFile.arrayBuffer !== 'function') {
+    throw new ApiError(422, 'EMPTY_FILE', 'Please select an image file.');
+  }
+
+  const buf = await rawFile.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  if (bytes.length === 0) {
+    throw new ApiError(422, 'EMPTY_FILE', 'Please select an image file.');
+  }
+  if (bytes.length > MAX_PROFILE_PHOTO_BYTES) {
+    throw new ApiError(413, 'FILE_TOO_LARGE', 'Profile photo must be 512 KB or smaller.');
+  }
+  const mime = detectImageMime(bytes);
+  if (!mime) {
+    throw new ApiError(422, 'INVALID_IMAGE_TYPE', 'Only JPEG, PNG, and WebP images are allowed.');
+  }
+
+  const dataUrl = `data:${mime};base64,${bytesToBase64(bytes)}`;
+  const nowIso = nowUtcIso();
+  await c.env.DB.prepare('UPDATE students SET profile_photo_url = ?, updated_at = ? WHERE id = ?')
+    .bind(dataUrl, nowIso, student.id)
+    .run();
+
+  const updated = await loadActiveStudent(c.env.DB, user.id);
+  await c.env.DB.prepare(
+    `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, metadata_json, created_at)
+     VALUES (?, 'STUDENT_PHOTO_UPDATED', 'Student', ?, ?, ?)`
+  )
+    .bind(user.id, String(student.id), JSON.stringify({ student_id: student.student_id, mime, bytes: bytes.length }), nowIso)
+    .run();
+
+  return c.json({
+    success: true,
+    data: serializeStudentProfile(updated),
+    message: 'Profile photo updated.',
+  });
+});
+
+studentRouter.delete('/profile/photo', async (c) => {
+  const user = c.get('user');
+  const student = await loadActiveStudent(c.env.DB, user.id);
+  const nowIso = nowUtcIso();
+  await c.env.DB.prepare('UPDATE students SET profile_photo_url = NULL, updated_at = ? WHERE id = ?')
+    .bind(nowIso, student.id)
+    .run();
+
+  const updated = await loadActiveStudent(c.env.DB, user.id);
+  return c.json({
+    success: true,
+    data: serializeStudentProfile(updated),
+    message: 'Profile photo removed.',
   });
 });
 

@@ -1,7 +1,7 @@
 from datetime import datetime
 from enum import Enum
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String
+from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -30,6 +30,7 @@ class Student(Base):
     department: Mapped[str] = mapped_column(String(100), nullable=False)
     hostel_name: Mapped[str] = mapped_column(String(100), nullable=False)
     food_category: Mapped[str] = mapped_column(String(16), default=FoodCategory.VEG.value, nullable=False)
+    profile_photo_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     first_login_completed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     account_status: Mapped[str] = mapped_column(String(20), default=AccountStatus.ACTIVE.value, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)

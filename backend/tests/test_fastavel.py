@@ -2090,6 +2090,132 @@ def test_weekly_menu_special_dish_qr_rules(client: TestClient, db_session: Sessi
     assert nv_dn_after["special_dish_name"] == "Chicken Gravy"
 
 
+def test_student_profile_photo_qr_and_server_scanner(client: TestClient, db_session: Session):
+    _seed_entities(db_session)
+
+    st_tok = client.post(
+        "/api/v1/auth/login",
+        json={"username": "23IT101", "password": "Student@1234"},
+    ).json()["data"]["access_token"]
+    srv_tok = client.post(
+        "/api/v1/auth/login",
+        json={"username": "server01", "password": "Server@1234"},
+    ).json()["data"]["access_token"]
+    st_headers = {"Authorization": f"Bearer {st_tok}"}
+    srv_headers = {"Authorization": f"Bearer {srv_tok}"}
+
+    # 1. Invalid image type and oversized photo are rejected; valid PNG upload succeeds
+    bad_type = client.post(
+        "/api/v1/student/profile/photo",
+        files={"file": ("not_image.txt", b"hello world", "text/plain")},
+        headers=st_headers,
+    )
+    assert bad_type.status_code == 422
+
+    too_big = client.post(
+        "/api/v1/student/profile/photo",
+        files={"file": ("big.png", b"\x89PNG\r\n\x1a\n" + b"0" * (520 * 1024), "image/png")},
+        headers=st_headers,
+    )
+    assert too_big.status_code == 413
+
+    png_bytes = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+    ok_photo = client.post(
+        "/api/v1/student/profile/photo",
+        files={"file": ("avatar.png", png_bytes, "image/png")},
+        headers=st_headers,
+    )
+    assert ok_photo.status_code == 200
+    photo_url = ok_photo.json()["data"]["profile_photo_url"]
+    assert photo_url.startswith("data:image/png;base64,")
+
+    # Server cannot upload to student photo endpoint (RBAC)
+    assert (
+        client.post(
+            "/api/v1/student/profile/photo",
+            files={"file": ("avatar.png", png_bytes, "image/png")},
+            headers=srv_headers,
+        ).status_code
+        == 403
+    )
+
+    # 2. Student updates permitted personal fields; student_id & food_category remain protected
+    upd = client.put(
+        "/api/v1/student/profile",
+        json={
+            "name": "Udhaya K",
+            "department": "CSE",
+            "hostel_name": "Sapphire Hostel",
+            "student_id": "HACKED",
+            "food_category": "VEG",
+        },
+        headers=st_headers,
+    )
+    assert upd.status_code == 200
+    upd_data = upd.json()["data"]
+    assert upd_data["name"] == "Udhaya K"
+    assert upd_data["department"] == "CSE"
+    assert upd_data["hostel_name"] == "Sapphire Hostel"
+    assert upd_data["student_id"] == "23IT101"
+    assert upd_data["food_category"] == "NON_VEG"
+
+    # 3. QR generation returns valid meal token payload + student profile photo
+    dt_8pm = _ist_dt(20, 0)
+    with patch("app.services.meal_service.now_kolkata", return_value=dt_8pm), \
+         patch("app.services.meal_service.today_kolkata", return_value=dt_8pm.date()), \
+         patch("app.repositories.meal_repo.now_kolkata", return_value=dt_8pm), \
+         patch("app.repositories.meal_repo.today_kolkata", return_value=dt_8pm.date()):
+        qr_res = client.post("/api/v1/student/meals/DINNER/qr", headers=st_headers)
+        assert qr_res.status_code == 200
+        qr_data = qr_res.json()["data"]
+        assert qr_data["raw_token"].startswith("FST_")
+        assert "Student@1234" not in qr_data["raw_token"]
+        assert qr_data["profile_photo_url"] == photo_url
+
+        # 4. Food Server scan verify & approve displays student photo, name, ID, meal, date, category
+        ver = client.post(
+            "/api/v1/server/scan/verify",
+            json={"token": qr_data["raw_token"]},
+            headers=srv_headers,
+        )
+        assert ver.status_code == 200
+        vdata = ver.json()["data"]
+        assert vdata["profile_photo_url"] == photo_url
+        assert vdata["student_name"] == "Udhaya K"
+        assert vdata["student_id"] == "23IT101"
+        assert vdata["meal_type"] == "DINNER"
+        assert vdata["session_date"] == "2026-12-02"
+        assert vdata["food_category"] == "NON_VEG"
+        assert vdata["token_status"] == "ACTIVE"
+
+        app_res = client.post(
+            "/api/v1/server/scan/approve",
+            json={"token_id": qr_data["token_id"]},
+            headers=srv_headers,
+        )
+        assert app_res.status_code == 200
+        assert app_res.json()["data"]["profile_photo_url"] == photo_url
+
+        # 5. Invalid token & duplicate scan rejected
+        assert (
+            client.post(
+                "/api/v1/server/scan/verify",
+                json={"token": "FST_nonexistent_invalid_token_12345"},
+                headers=srv_headers,
+            ).status_code
+            == 404
+        )
+        assert (
+            client.post(
+                "/api/v1/server/scan/verify",
+                json={"token": qr_data["raw_token"]},
+                headers=srv_headers,
+            ).status_code
+            == 409
+        )
+
+
+
 
 
 
