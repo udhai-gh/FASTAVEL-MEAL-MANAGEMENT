@@ -2,6 +2,7 @@ import base64
 import csv
 import io
 import re
+import zipfile
 from dataclasses import dataclass
 
 from fastapi import HTTPException, status
@@ -46,6 +47,9 @@ STUDENT_HEADER_ALIASES = {
     "name": "name",
     "student name": "name",
     "full name": "name",
+    "email": "email",
+    "email address": "email",
+    "mail": "email",
     "department": "department",
     "dept": "department",
     "hostel": "hostel_name",
@@ -304,6 +308,7 @@ def _read_spreadsheet_rows(
 
 
 MAX_IMPORT_PHOTO_BYTES = 512 * 1024
+MAX_ZIP_UPLOAD_BYTES = 25 * 1024 * 1024
 
 
 def _detect_image_mime(raw: bytes) -> str | None:
@@ -314,6 +319,61 @@ def _detect_image_mime(raw: bytes) -> str | None:
     if len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
         return "image/webp"
     return None
+
+
+def _extract_zip_photos(zip_bytes: bytes | None) -> tuple[dict[str, dict[str, str]], list[str]]:
+    """Extract JPG/JPEG/PNG photos from a ZIP archive keyed by uppercase Student ID stem."""
+    if not zip_bytes:
+        return {}, []
+    if len(zip_bytes) > MAX_ZIP_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail={"code": "ZIP_TOO_LARGE", "message": "Photo ZIP file exceeds the 25 MB limit."},
+        )
+    photos: dict[str, dict[str, str]] = {}
+    invalid_files: list[str] = []
+    try:
+        with zipfile.ZipFile(io.BytesIO(zip_bytes), "r") as zf:
+            for info in zf.infolist():
+                if info.is_dir():
+                    continue
+                norm_name = info.filename.replace("\\", "/")
+                if norm_name.startswith("__MACOSX/") or "/__MACOSX/" in norm_name:
+                    continue
+                basename = norm_name.rsplit("/", 1)[-1].strip()
+                if not basename or basename.startswith("."):
+                    continue
+                if "." not in basename:
+                    invalid_files.append(basename)
+                    continue
+                stem_raw, ext = basename.rsplit(".", 1)
+                ext_lower = ext.lower()
+                if ext_lower not in {"jpg", "jpeg", "png"}:
+                    invalid_files.append(basename)
+                    continue
+                stem = stem_raw.strip().upper()
+                if not stem:
+                    invalid_files.append(basename)
+                    continue
+                raw = zf.read(info)
+                if not raw or len(raw) > MAX_IMPORT_PHOTO_BYTES:
+                    invalid_files.append(f"{basename} (>512 KB)" if len(raw) > MAX_IMPORT_PHOTO_BYTES else basename)
+                    continue
+                mime = _detect_image_mime(raw)
+                expected_mime = "image/png" if ext_lower == "png" else "image/jpeg"
+                if mime != expected_mime:
+                    invalid_files.append(basename)
+                    continue
+                photos[stem] = {
+                    "data_url": f"data:{mime};base64,{base64.b64encode(raw).decode('ascii')}",
+                    "filename": basename,
+                }
+    except zipfile.BadZipFile as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "INVALID_ZIP", "message": "Uploaded photo archive is not a valid ZIP file."},
+        ) from exc
+    return photos, invalid_files
 
 
 def _extract_xlsx_row_photos(file_bytes: bytes) -> dict[int, str]:
@@ -354,6 +414,9 @@ class ValidatedStudentRow:
     status: str  # "valid" | "invalid" | "duplicate"
     reason: str | None = None
     profile_photo_url: str | None = None
+    photo_status: str = "missing"  # "matched" | "missing"
+    photo_filename: str | None = None
+    action: str = "create"  # "create" | "update" | "skip"
 
     def to_dict(self) -> dict:
         return {
@@ -366,6 +429,10 @@ class ValidatedStudentRow:
             "email": self.email,
             "status": self.status,
             "reason": self.reason,
+            "profile_photo_url": self.profile_photo_url,
+            "photo_status": self.photo_status,
+            "photo_filename": self.photo_filename,
+            "action": self.action,
         }
 
 
@@ -393,7 +460,17 @@ class ValidatedServerRow:
 
 class BulkImportService:
     @staticmethod
-    def build_excel_template() -> bytes:
+    def build_excel_template(include_email_format: bool = False) -> bytes:
+        if include_email_format:
+            return _build_styled_workbook(
+                sheet_title="Students",
+                headers=["Student ID", "Full Name", "Email", "Department", "Hostel Name", "Food Category"],
+                widths=[18, 24, 28, 22, 22, 18],
+                rows=[
+                    ["717825F253", "Sundar R", "717825f253@kce.ac.in", "IT", "H BLOCK", "NON-VEG"],
+                    ["717825F254", "Priya K", "717825f254@kce.ac.in", "CSE", "Emerald Hostel", "VEG"],
+                ],
+            )
         return _build_styled_workbook(
             sheet_title="Students",
             headers=TEMPLATE_COLUMNS,
@@ -448,13 +525,19 @@ class BulkImportService:
         )
 
     @staticmethod
-    def parse_and_validate(db: Session, file_bytes: bytes, filename: str) -> dict:
+    def parse_and_validate(
+        db: Session,
+        file_bytes: bytes,
+        filename: str,
+        zip_bytes: bytes | None = None,
+        overwrite_existing: bool = False,
+    ) -> dict:
         raw_rows = _read_spreadsheet_rows(
             file_bytes=file_bytes,
             filename=filename,
             header_aliases=STUDENT_HEADER_ALIASES,
             required_keys={"student_id", "name", "department", "hostel_name", "food_category"},
-            optional_keys={"photo"},
+            optional_keys={"photo", "email"},
             readable_names={
                 "student_id": "Student ID",
                 "name": "Name",
@@ -467,16 +550,23 @@ class BulkImportService:
         embedded_photos = (
             _extract_xlsx_row_photos(file_bytes) if (filename or "").strip().lower().endswith(".xlsx") else {}
         )
+        zip_photos, invalid_photo_files = _extract_zip_photos(zip_bytes)
 
-        db_ids = {u.strip().lower() for u in db.scalars(select(User.username)).all() if u} | {
-            s.strip().lower() for s in db.scalars(select(Student.student_id)).all() if s
+        existing_students_by_sid = {
+            s.student_id.strip().upper(): s
+            for s in db.scalars(select(Student)).all()
+            if s.student_id
         }
-        db_emails = {e.strip().lower() for e in db.scalars(select(User.email)).all() if e} | {
-            e.strip().lower() for e in db.scalars(select(Student.email)).all() if e
+        db_usernames = {u.strip().lower() for u in db.scalars(select(User.username)).all() if u}
+        db_email_to_user_id = {
+            u.email.strip().lower(): u.id
+            for u in db.scalars(select(User)).all()
+            if u.email
         }
 
         seen_ids: set[str] = set()
         seen_emails: set[str] = set()
+        matched_zip_sids: set[str] = set()
 
         validated_rows: list[ValidatedStudentRow] = []
         valid_count = 0
@@ -491,15 +581,43 @@ class BulkImportService:
             hostel = raw["hostel_name"]
             raw_cat = raw["food_category"]
             norm_cat = _normalize_food_category(raw_cat) if raw_cat else None
-            generated_email = (
-                UserRepository.format_student_email(sid) if sid and ID_CODE_PATTERN.match(sid) else ""
-            )
+            raw_email = raw.get("email", "").strip()
+
+            zip_hit = zip_photos.get(sid) if sid else None
+            if zip_hit:
+                matched_zip_sids.add(sid)
+
+            row_photo = zip_hit["data_url"] if zip_hit else embedded_photos.get(row_num)
+            photo_filename = zip_hit["filename"] if zip_hit else None
+            if not row_photo:
+                photo_cell = raw.get("photo", "").strip()
+                if photo_cell.startswith("data:image/") and ";base64," in photo_cell:
+                    try:
+                        b64_part = photo_cell.split(";base64,", 1)[1]
+                        decoded = base64.b64decode(b64_part, validate=True)
+                        if 0 < len(decoded) <= MAX_IMPORT_PHOTO_BYTES and _detect_image_mime(decoded):
+                            row_photo = photo_cell
+                    except Exception:
+                        row_photo = None
+
+            photo_status = "matched" if row_photo else "missing"
 
             errors: list[str] = []
             if not sid_raw:
                 errors.append("Student ID is required")
             elif not ID_CODE_PATTERN.match(sid_raw):
                 errors.append("Student ID must be 2–40 characters (letters, digits, '-' or '_')")
+
+            if raw_email:
+                if not EMAIL_REGEX.match(raw_email):
+                    errors.append(f"Invalid email '{raw_email}'")
+                    generated_email = raw_email
+                else:
+                    generated_email = raw_email.lower()
+            else:
+                generated_email = (
+                    UserRepository.format_student_email(sid) if sid and ID_CODE_PATTERN.match(sid) else ""
+                )
 
             if not name or len(name) < 2 or len(name) > 120:
                 errors.append("Name is required (2–120 chars)")
@@ -525,21 +643,37 @@ class BulkImportService:
                         email=generated_email,
                         status="invalid",
                         reason="; ".join(errors),
+                        profile_photo_url=row_photo,
+                        photo_status=photo_status,
+                        photo_filename=photo_filename,
+                        action="skip",
                     )
                 )
                 continue
 
             dup_reason: str | None = None
+            row_action = "create"
             sid_lower = sid.lower()
             email_lower = generated_email.lower()
-            if sid_lower in db_ids:
-                dup_reason = f"Duplicate Student ID '{sid}' already exists in database"
-            elif email_lower in db_emails:
-                dup_reason = f"Duplicate email '{generated_email}' already exists in database"
-            elif sid_lower in seen_ids:
+            existing_student = existing_students_by_sid.get(sid)
+
+            if sid_lower in seen_ids:
                 dup_reason = f"Duplicate Student ID '{sid}' repeated in uploaded file"
             elif email_lower in seen_emails:
                 dup_reason = f"Duplicate email '{generated_email}' repeated in uploaded file"
+            elif existing_student is not None:
+                if not overwrite_existing:
+                    dup_reason = f"Duplicate Student ID '{sid}' already exists in database"
+                else:
+                    owner_uid = db_email_to_user_id.get(email_lower)
+                    if owner_uid is not None and owner_uid != existing_student.user_id:
+                        dup_reason = f"Duplicate email '{generated_email}' already belongs to another account"
+                    else:
+                        row_action = "update"
+            elif sid_lower in db_usernames:
+                dup_reason = f"Duplicate Student ID '{sid}' already exists in database"
+            elif email_lower in db_email_to_user_id:
+                dup_reason = f"Duplicate email '{generated_email}' already exists in database"
 
             if dup_reason:
                 duplicate_count += 1
@@ -554,21 +688,13 @@ class BulkImportService:
                         email=generated_email,
                         status="duplicate",
                         reason=dup_reason,
+                        profile_photo_url=row_photo,
+                        photo_status=photo_status,
+                        photo_filename=photo_filename,
+                        action="skip",
                     )
                 )
                 continue
-
-            row_photo = embedded_photos.get(row_num)
-            if not row_photo:
-                photo_cell = raw.get("photo", "").strip()
-                if photo_cell.startswith("data:image/") and ";base64," in photo_cell:
-                    try:
-                        b64_part = photo_cell.split(";base64,", 1)[1]
-                        decoded = base64.b64decode(b64_part, validate=True)
-                        if 0 < len(decoded) <= MAX_IMPORT_PHOTO_BYTES and _detect_image_mime(decoded):
-                            row_photo = photo_cell
-                    except Exception:
-                        row_photo = None
 
             seen_ids.add(sid_lower)
             seen_emails.add(email_lower)
@@ -583,10 +709,19 @@ class BulkImportService:
                     food_category=norm_cat or FoodCategory.VEG.value,
                     email=generated_email,
                     status="valid",
-                    reason=None,
+                    reason="Will update existing student (explicitly confirmed)" if row_action == "update" else None,
                     profile_photo_url=row_photo,
+                    photo_status=photo_status,
+                    photo_filename=photo_filename,
+                    action=row_action,
                 )
             )
+
+        unmatched_photos = [
+            info["filename"] for stem, info in zip_photos.items() if stem not in matched_zip_sids
+        ]
+        matched_photo_count = sum(1 for r in validated_rows if r.status == "valid" and r.photo_status == "matched")
+        missing_photo_count = sum(1 for r in validated_rows if r.status == "valid" and r.photo_status == "missing")
 
         return {
             "filename": filename,
@@ -595,12 +730,24 @@ class BulkImportService:
             "invalid_count": invalid_count,
             "duplicate_count": duplicate_count,
             "skipped_count": invalid_count + duplicate_count,
+            "matched_photo_count": matched_photo_count,
+            "missing_photo_count": missing_photo_count,
+            "unmatched_photos": unmatched_photos,
+            "invalid_photo_files": invalid_photo_files,
             "validated_rows": validated_rows,
         }
 
     @staticmethod
-    def build_preview_response(db: Session, file_bytes: bytes, filename: str) -> dict:
-        result = BulkImportService.parse_and_validate(db, file_bytes, filename)
+    def build_preview_response(
+        db: Session,
+        file_bytes: bytes,
+        filename: str,
+        zip_bytes: bytes | None = None,
+        overwrite_existing: bool = False,
+    ) -> dict:
+        result = BulkImportService.parse_and_validate(
+            db, file_bytes, filename, zip_bytes=zip_bytes, overwrite_existing=overwrite_existing
+        )
         all_rows: list[ValidatedStudentRow] = result["validated_rows"]
         return {
             "filename": result["filename"],
@@ -609,6 +756,10 @@ class BulkImportService:
             "invalid_count": result["invalid_count"],
             "duplicate_count": result["duplicate_count"],
             "skipped_count": result["skipped_count"],
+            "matched_photo_count": result["matched_photo_count"],
+            "missing_photo_count": result["missing_photo_count"],
+            "unmatched_photos": result["unmatched_photos"],
+            "invalid_photo_files": result["invalid_photo_files"],
             "preview_truncated": len(all_rows) > PREVIEW_ROW_LIMIT,
             "preview_limit": PREVIEW_ROW_LIMIT,
             "preview_rows": [r.to_dict() for r in all_rows[:PREVIEW_ROW_LIMIT]],
@@ -616,10 +767,21 @@ class BulkImportService:
         }
 
     @staticmethod
-    def commit_import(db: Session, file_bytes: bytes, filename: str, admin_user: User) -> dict:
-        result = BulkImportService.parse_and_validate(db, file_bytes, filename)
+    def commit_import(
+        db: Session,
+        file_bytes: bytes,
+        filename: str,
+        admin_user: User,
+        zip_bytes: bytes | None = None,
+        overwrite_existing: bool = False,
+    ) -> dict:
+        result = BulkImportService.parse_and_validate(
+            db, file_bytes, filename, zip_bytes=zip_bytes, overwrite_existing=overwrite_existing
+        )
         all_rows: list[ValidatedStudentRow] = result["validated_rows"]
         valid_rows = [r for r in all_rows if r.status == "valid"]
+        create_rows = [r for r in valid_rows if r.action == "create"]
+        update_rows = [r for r in valid_rows if r.action == "update"]
         skipped_rows = [r.to_dict() for r in all_rows if r.status != "valid"]
 
         if not valid_rows:
@@ -627,23 +789,28 @@ class BulkImportService:
                 "filename": result["filename"],
                 "total_rows": result["total_rows"],
                 "imported_count": 0,
+                "updated_count": 0,
                 "valid_count": 0,
                 "invalid_count": result["invalid_count"],
                 "duplicate_count": result["duplicate_count"],
                 "skipped_count": len(skipped_rows),
+                "matched_photo_count": result["matched_photo_count"],
+                "missing_photo_count": result["missing_photo_count"],
+                "unmatched_photos": result["unmatched_photos"],
+                "invalid_photo_files": result["invalid_photo_files"],
                 "default_password": DEFAULT_BULK_STUDENT_PASSWORD,
                 "skipped_rows": skipped_rows,
             }
 
         try:
-            for offset in range(0, len(valid_rows), COMMIT_BATCH_SIZE):
-                chunk = valid_rows[offset : offset + COMMIT_BATCH_SIZE]
+            for offset in range(0, len(create_rows), COMMIT_BATCH_SIZE):
+                chunk = create_rows[offset : offset + COMMIT_BATCH_SIZE]
                 chunk_users: list[tuple[ValidatedStudentRow, User, str]] = []
                 for row in chunk:
                     row_pw_hash = hash_password(row.student_id[-6:])
                     user = User(
                         username=row.student_id,
-                        email=UserRepository.format_student_email(row.student_id),
+                        email=row.email,
                         password_hash=row_pw_hash,
                         role=UserRole.STUDENT.value,
                         account_status=AccountStatus.ACTIVE.value,
@@ -674,6 +841,26 @@ class BulkImportService:
                 ]
                 db.add_all(students_batch)
 
+            if update_rows:
+                existing_map = {
+                    s.student_id.strip().upper(): s
+                    for s in db.scalars(
+                        select(Student).where(Student.student_id.in_([r.student_id for r in update_rows]))
+                    ).all()
+                }
+                for row in update_rows:
+                    st = existing_map.get(row.student_id)
+                    if not st:
+                        continue
+                    st.name = row.name
+                    st.email = row.email
+                    st.user.email = row.email
+                    st.department = row.department
+                    st.hostel_name = row.hostel_name
+                    st.food_category = row.food_category
+                    if row.profile_photo_url:
+                        st.profile_photo_url = row.profile_photo_url
+
             db.commit()
         except IntegrityError as exc:
             db.rollback()
@@ -701,7 +888,8 @@ class BulkImportService:
             entity_type="Student",
             metadata={
                 "filename": filename,
-                "imported_count": len(valid_rows),
+                "imported_count": len(create_rows),
+                "updated_count": len(update_rows),
                 "skipped_count": len(skipped_rows),
             },
         )
@@ -709,11 +897,16 @@ class BulkImportService:
         return {
             "filename": result["filename"],
             "total_rows": result["total_rows"],
-            "imported_count": len(valid_rows),
+            "imported_count": len(create_rows),
+            "updated_count": len(update_rows),
             "valid_count": len(valid_rows),
             "invalid_count": result["invalid_count"],
             "duplicate_count": result["duplicate_count"],
             "skipped_count": len(skipped_rows),
+            "matched_photo_count": result["matched_photo_count"],
+            "missing_photo_count": result["missing_photo_count"],
+            "unmatched_photos": result["unmatched_photos"],
+            "invalid_photo_files": result["invalid_photo_files"],
             "default_password": DEFAULT_BULK_STUDENT_PASSWORD,
             "skipped_rows": skipped_rows,
         }

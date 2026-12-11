@@ -191,6 +191,56 @@ function extractXlsxRowPhotos(buf: ArrayBuffer): Map<number, string> {
   return photos;
 }
 
+function extractZipPhotos(buf: ArrayBuffer | null): {
+  photos: Map<string, { dataUrl: string; filename: string }>;
+  invalidFiles: string[];
+} {
+  const photos = new Map<string, { dataUrl: string; filename: string }>();
+  const invalidFiles: string[] = [];
+  if (!buf || buf.byteLength === 0) return { photos, invalidFiles };
+  if (buf.byteLength > 25 * 1024 * 1024) {
+    throw new ApiError(413, 'ZIP_TOO_LARGE', 'Photo ZIP file exceeds the 25 MB limit.');
+  }
+  let entries: Record<string, Uint8Array>;
+  try {
+    entries = unzipSync(new Uint8Array(buf));
+  } catch {
+    throw new ApiError(400, 'INVALID_ZIP', 'Uploaded photo archive is not a valid ZIP file.');
+  }
+  for (const [entryPath, raw] of Object.entries(entries)) {
+    const norm = entryPath.replace(/\\/g, '/');
+    if (norm.endsWith('/') || norm.startsWith('__MACOSX/') || norm.includes('/__MACOSX/')) continue;
+    const basename = (norm.split('/').pop() || '').trim();
+    if (!basename || basename.startsWith('.')) continue;
+    const dotIdx = basename.lastIndexOf('.');
+    if (dotIdx <= 0) {
+      invalidFiles.push(basename);
+      continue;
+    }
+    const stem = basename.slice(0, dotIdx).trim().toUpperCase();
+    const ext = basename.slice(dotIdx + 1).toLowerCase();
+    if (!stem || !['jpg', 'jpeg', 'png'].includes(ext)) {
+      invalidFiles.push(basename);
+      continue;
+    }
+    if (!raw || raw.length === 0 || raw.length > MAX_IMPORT_PHOTO_BYTES) {
+      invalidFiles.push(raw && raw.length > MAX_IMPORT_PHOTO_BYTES ? `${basename} (>512 KB)` : basename);
+      continue;
+    }
+    const mime = detectImageMime(raw);
+    const expectedMime = ext === 'png' ? 'image/png' : 'image/jpeg';
+    if (mime !== expectedMime) {
+      invalidFiles.push(basename);
+      continue;
+    }
+    photos.set(stem, {
+      dataUrl: `data:${mime};base64,${bytesToBase64(raw)}`,
+      filename: basename,
+    });
+  }
+  return { photos, invalidFiles };
+}
+
 async function readUploadRows(
   req: Request,
   aliases: Record<string, string>,
@@ -199,12 +249,22 @@ async function readUploadRows(
   filename: string;
   rows: Array<{ rowNum: number; data: Record<string, string> }>;
   rowPhotos: Map<number, string>;
+  zipBuffer: ArrayBuffer | null;
+  overwriteExisting: boolean;
 }> {
   const form = await req.formData();
   const rawFile = form.get('file') as unknown as { name?: string; arrayBuffer?: () => Promise<ArrayBuffer> } | null;
   if (!rawFile || typeof rawFile === 'string' || typeof rawFile.arrayBuffer !== 'function') {
     throw new ApiError(422, 'VALIDATION_ERROR', 'File upload is required.');
   }
+  const rawZip = form.get('photos_zip') as unknown as { arrayBuffer?: () => Promise<ArrayBuffer> } | null;
+  const zipBuffer =
+    rawZip && typeof rawZip !== 'string' && typeof rawZip.arrayBuffer === 'function'
+      ? await rawZip.arrayBuffer()
+      : null;
+  const overwriteRaw = form.get('overwrite_existing');
+  const overwriteExisting = typeof overwriteRaw === 'string' && overwriteRaw.toLowerCase() === 'true';
+
   const filename = rawFile.name || 'upload.xlsx';
   const buf = await rawFile.arrayBuffer();
   const wb = XLSX.read(buf, { type: 'array' });
@@ -236,7 +296,7 @@ async function readUploadRows(
     rows.push({ rowNum: i + 1, data: rec });
   }
   const rowPhotos = filename.toLowerCase().endsWith('.xlsx') ? extractXlsxRowPhotos(buf) : new Map<number, string>();
-  return { filename, rows, rowPhotos };
+  return { filename, rows, rowPhotos, zipBuffer, overwriteExisting };
 }
 
 // ---------------------------------------------------------------------------
@@ -584,8 +644,13 @@ const STUDENT_ALIASES: Record<string, string> = {
   student_id: 'student_id',
   studentid: 'student_id',
   'roll no': 'student_id',
+  'roll number': 'student_id',
   name: 'name',
   'student name': 'name',
+  'full name': 'name',
+  email: 'email',
+  'email address': 'email',
+  mail: 'email',
   department: 'department',
   dept: 'department',
   hostel: 'hostel_name',
@@ -599,16 +664,28 @@ const STUDENT_ALIASES: Record<string, string> = {
   'profile photo': 'photo',
 };
 
-adminRouter.get('/students/bulk-import/template', () => {
-  const buf = toXlsxBytes(
-    'Students',
-    ['Student ID', 'Name', 'Department', 'Hostel', 'Food Category', 'Photo'],
-    [
-      ['717825F201', 'Arjun Kumar', 'Computer Science', 'Emerald Hostel', 'VEG', ''],
-      ['717825F202', 'Priya Sharma', 'Electronics', 'Pearl Hostel', 'NON_VEG', ''],
-    ],
-    [18, 24, 20, 20, 16, 26]
-  );
+adminRouter.get('/students/bulk-import/template', (c) => {
+  const format = c.req.query('format');
+  const buf =
+    format === 'zip'
+      ? toXlsxBytes(
+          'Students',
+          ['Student ID', 'Full Name', 'Email', 'Department', 'Hostel Name', 'Food Category'],
+          [
+            ['717825F201', 'Arjun Kumar', '717825f201@kce.ac.in', 'Computer Science', 'Emerald Hostel', 'VEG'],
+            ['717825F202', 'Priya Sharma', '717825f202@kce.ac.in', 'Electronics', 'Pearl Hostel', 'NON_VEG'],
+          ],
+          [18, 24, 28, 20, 20, 16]
+        )
+      : toXlsxBytes(
+          'Students',
+          ['Student ID', 'Name', 'Department', 'Hostel', 'Food Category', 'Photo'],
+          [
+            ['717825F201', 'Arjun Kumar', 'Computer Science', 'Emerald Hostel', 'VEG', ''],
+            ['717825F202', 'Priya Sharma', 'Electronics', 'Pearl Hostel', 'NON_VEG', ''],
+          ],
+          [18, 24, 20, 20, 16, 26]
+        );
   return xlsxResponse(buf, 'fastavel_students_template.xlsx');
 });
 
@@ -631,21 +708,25 @@ adminRouter.get('/students/export-excel', async (c) => {
   return xlsxResponse(buf, 'fastavel_students_export.xlsx');
 });
 
+const EMAIL_VALID_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
 async function validateStudentImport(db: D1Database, req: Request) {
-  const { filename, rows, rowPhotos } = await readUploadRows(req, STUDENT_ALIASES, [
+  const { filename, rows, rowPhotos, zipBuffer, overwriteExisting } = await readUploadRows(req, STUDENT_ALIASES, [
     'student_id',
     'name',
     'department',
     'hostel_name',
     'food_category',
   ]);
-  const existingUsers = await db.prepare('SELECT LOWER(username) AS u, LOWER(email) AS e FROM users').all<{ u: string; e: string }>();
-  const existingStudents = await db.prepare('SELECT UPPER(student_id) AS sid FROM students').all<{ sid: string }>();
+  const { photos: zipPhotos, invalidFiles: invalidPhotoFiles } = extractZipPhotos(zipBuffer);
+  const existingUsers = await db.prepare('SELECT id, LOWER(username) AS u, LOWER(email) AS e FROM users').all<{ id: number; u: string; e: string }>();
+  const existingStudents = await db.prepare('SELECT id, user_id, UPPER(student_id) AS sid FROM students').all<{ id: number; user_id: number; sid: string }>();
   const dbUsernames = new Set(existingUsers.results.map((r) => r.u));
-  const dbEmails = new Set(existingUsers.results.map((r) => r.e));
-  const dbSids = new Set(existingStudents.results.map((r) => r.sid));
+  const dbEmailToUserId = new Map(existingUsers.results.map((r) => [r.e, r.id]));
+  const existingStudentBySid = new Map(existingStudents.results.map((r) => [r.sid, r]));
   const seenSids = new Set<string>();
   const seenEmails = new Set<string>();
+  const matchedZipSids = new Set<string>();
 
   const validated = [];
   let validCount = 0;
@@ -659,10 +740,27 @@ async function validateStudentImport(db: D1Database, req: Request) {
     const hostel = (data.hostel_name || '').trim();
     const catNorm = (data.food_category || '').trim().toUpperCase().replace(/[-\s]+/g, '_');
     const foodCategory = catNorm === 'VEG' || catNorm === 'NON_VEG' ? catNorm : '';
-    const email = sid ? defaultStudentEmail(sid) : '';
+    const rawEmail = (data.email || '').trim();
+
+    const zipHit = sid ? zipPhotos.get(sid) : undefined;
+    if (zipHit) matchedZipSids.add(sid);
+    const rowPhoto = zipHit?.dataUrl ?? rowPhotos.get(rowNum) ?? null;
+    const photoFilename = zipHit?.filename ?? null;
+    const photoStatus = rowPhoto ? 'matched' : 'missing';
 
     const errs: string[] = [];
     if (!ID_CODE_RE.test(sid)) errs.push('Invalid Student ID');
+    let email = '';
+    if (rawEmail) {
+      if (!EMAIL_VALID_RE.test(rawEmail)) {
+        errs.push(`Invalid email '${rawEmail}'`);
+        email = rawEmail;
+      } else {
+        email = rawEmail.toLowerCase();
+      }
+    } else {
+      email = sid ? defaultStudentEmail(sid) : '';
+    }
     if (name.length < 2) errs.push('Name required');
     if (dept.length < 1) errs.push('Department required');
     if (hostel.length < 1) errs.push('Hostel required');
@@ -678,6 +776,10 @@ async function validateStudentImport(db: D1Database, req: Request) {
         department: dept,
         hostel_name: hostel,
         food_category: foodCategory || data.food_category || '',
+        profile_photo_url: rowPhoto,
+        photo_status: photoStatus,
+        photo_filename: photoFilename,
+        action: 'skip',
         status: 'invalid',
         reason: errs.join('; '),
       });
@@ -685,10 +787,28 @@ async function validateStudentImport(db: D1Database, req: Request) {
     }
 
     let dupReason: string | null = null;
-    if (dbSids.has(sid) || dbUsernames.has(sid.toLowerCase())) dupReason = `Duplicate Student ID '${sid}' already exists`;
-    else if (dbEmails.has(email)) dupReason = `Duplicate email '${email}' already exists`;
-    else if (seenSids.has(sid)) dupReason = `Duplicate Student ID '${sid}' in file`;
-    else if (seenEmails.has(email)) dupReason = `Duplicate email '${email}' in file`;
+    let action: 'create' | 'update' | 'skip' = 'create';
+    const existingSt = existingStudentBySid.get(sid);
+    if (seenSids.has(sid)) {
+      dupReason = `Duplicate Student ID '${sid}' in file`;
+    } else if (seenEmails.has(email)) {
+      dupReason = `Duplicate email '${email}' in file`;
+    } else if (existingSt) {
+      if (!overwriteExisting) {
+        dupReason = `Duplicate Student ID '${sid}' already exists`;
+      } else {
+        const ownerUid = dbEmailToUserId.get(email);
+        if (ownerUid !== undefined && ownerUid !== existingSt.user_id) {
+          dupReason = `Duplicate email '${email}' already belongs to another account`;
+        } else {
+          action = 'update';
+        }
+      }
+    } else if (dbUsernames.has(sid.toLowerCase())) {
+      dupReason = `Duplicate Student ID '${sid}' already exists`;
+    } else if (dbEmailToUserId.has(email)) {
+      dupReason = `Duplicate email '${email}' already exists`;
+    }
 
     if (dupReason) {
       duplicateCount++;
@@ -700,6 +820,10 @@ async function validateStudentImport(db: D1Database, req: Request) {
         department: dept,
         hostel_name: hostel,
         food_category: foodCategory,
+        profile_photo_url: rowPhoto,
+        photo_status: photoStatus,
+        photo_filename: photoFilename,
+        action: 'skip',
         status: 'duplicate',
         reason: dupReason,
       });
@@ -709,7 +833,6 @@ async function validateStudentImport(db: D1Database, req: Request) {
     seenSids.add(sid);
     seenEmails.add(email);
     validCount++;
-    const embeddedPhoto = rowPhotos.get(rowNum) ?? null;
     validated.push({
       row_number: rowNum,
       student_id: sid,
@@ -718,11 +841,21 @@ async function validateStudentImport(db: D1Database, req: Request) {
       department: dept,
       hostel_name: hostel,
       food_category: foodCategory,
-      profile_photo_url: embeddedPhoto,
+      profile_photo_url: rowPhoto,
+      photo_status: photoStatus,
+      photo_filename: photoFilename,
+      action,
       status: 'valid',
-      reason: null,
+      reason: action === 'update' ? 'Will update existing student (explicitly confirmed)' : null,
     });
   }
+
+  const unmatchedPhotos: string[] = [];
+  for (const [stem, info] of zipPhotos.entries()) {
+    if (!matchedZipSids.has(stem)) unmatchedPhotos.push(info.filename);
+  }
+  const matchedPhotoCount = validated.filter((r) => r.status === 'valid' && r.photo_status === 'matched').length;
+  const missingPhotoCount = validated.filter((r) => r.status === 'valid' && r.photo_status === 'missing').length;
 
   return {
     filename,
@@ -731,6 +864,10 @@ async function validateStudentImport(db: D1Database, req: Request) {
     invalid_count: invalidCount,
     duplicate_count: duplicateCount,
     skipped_count: invalidCount + duplicateCount,
+    matched_photo_count: matchedPhotoCount,
+    missing_photo_count: missingPhotoCount,
+    unmatched_photos: unmatchedPhotos,
+    invalid_photo_files: invalidPhotoFiles,
     validated,
   };
 }
@@ -753,9 +890,11 @@ adminRouter.post('/students/bulk-import/preview', async (c) => {
 adminRouter.post('/students/bulk-import/commit', async (c) => {
   const res = await validateStudentImport(c.env.DB, c.req.raw);
   const validRows = res.validated.filter((r) => r.status === 'valid');
+  const createRows = validRows.filter((r) => r.action === 'create');
+  const updateRows = validRows.filter((r) => r.action === 'update');
   const nowIso = nowUtcIso();
 
-  for (const r of validRows) {
+  for (const r of createRows) {
     const pwHash = await hashPassword(defaultStudentPassword(r.student_id));
     const uRes = await c.env.DB.prepare(
       `INSERT INTO users (username, email, password_hash, role, account_status, first_login_completed, is_active, created_at, updated_at)
@@ -776,11 +915,25 @@ adminRouter.post('/students/bulk-import/commit', async (c) => {
         r.department,
         r.hostel_name,
         r.food_category,
-        (r as { profile_photo_url?: string | null }).profile_photo_url ?? null,
+        r.profile_photo_url ?? null,
         nowIso,
         nowIso
       )
       .run();
+  }
+
+  for (const r of updateRows) {
+    const st = await c.env.DB.prepare('SELECT id, user_id, profile_photo_url FROM students WHERE UPPER(student_id) = ?')
+      .bind(r.student_id)
+      .first<{ id: number; user_id: number; profile_photo_url: string | null }>();
+    if (!st) continue;
+    const nextPhoto = r.profile_photo_url ?? st.profile_photo_url ?? null;
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        `UPDATE students SET name = ?, email = ?, department = ?, hostel_name = ?, food_category = ?, profile_photo_url = ?, updated_at = ? WHERE id = ?`
+      ).bind(r.name, r.email, r.department, r.hostel_name, r.food_category, nextPhoto, nowIso, st.id),
+      c.env.DB.prepare(`UPDATE users SET email = ?, updated_at = ? WHERE id = ?`).bind(r.email, nowIso, st.user_id),
+    ]);
   }
 
   return c.json({
@@ -788,15 +941,20 @@ adminRouter.post('/students/bulk-import/commit', async (c) => {
     data: {
       filename: res.filename,
       total_rows: res.total_rows,
-      imported_count: validRows.length,
+      imported_count: createRows.length,
+      updated_count: updateRows.length,
       valid_count: validRows.length,
       invalid_count: res.invalid_count,
       duplicate_count: res.duplicate_count,
       skipped_count: res.skipped_count,
+      matched_photo_count: res.matched_photo_count,
+      missing_photo_count: res.missing_photo_count,
+      unmatched_photos: res.unmatched_photos,
+      invalid_photo_files: res.invalid_photo_files,
       default_password: 'Last 6 characters of Student ID',
       skipped_rows: res.validated.filter((r) => r.status !== 'valid'),
     },
-    message: `Imported ${validRows.length} student(s).`,
+    message: `Imported ${createRows.length} student(s)${updateRows.length ? `, updated ${updateRows.length}` : ''}.`,
   });
 });
 

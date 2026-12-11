@@ -262,6 +262,10 @@ export interface BulkImportRow {
   email: string;
   status: 'valid' | 'invalid' | 'duplicate';
   reason: string | null;
+  profile_photo_url?: string | null;
+  photo_status?: 'matched' | 'missing';
+  photo_filename?: string | null;
+  action?: 'create' | 'update' | 'skip';
 }
 
 export interface BulkImportPreviewResponse {
@@ -271,6 +275,10 @@ export interface BulkImportPreviewResponse {
   invalid_count: number;
   duplicate_count: number;
   skipped_count: number;
+  matched_photo_count?: number;
+  missing_photo_count?: number;
+  unmatched_photos?: string[];
+  invalid_photo_files?: string[];
   preview_truncated: boolean;
   preview_limit: number;
   preview_rows: BulkImportRow[];
@@ -281,10 +289,15 @@ export interface BulkImportCommitResponse {
   filename: string;
   total_rows: number;
   imported_count: number;
+  updated_count?: number;
   valid_count: number;
   invalid_count: number;
   duplicate_count: number;
   skipped_count: number;
+  matched_photo_count?: number;
+  missing_photo_count?: number;
+  unmatched_photos?: string[];
+  invalid_photo_files?: string[];
   default_password: string;
   skipped_rows: BulkImportRow[];
 }
