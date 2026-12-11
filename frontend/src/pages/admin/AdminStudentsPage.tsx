@@ -97,8 +97,12 @@ const AdminStudentsPage: React.FC = () => {
         return adminService.updateStudent(editing.id, payload);
       }
       return adminService.createStudent({
-        ...form,
-        password: form.password.trim() || undefined,
+        student_id: form.student_id,
+        name: form.name,
+        email: form.email,
+        department: form.department,
+        hostel_name: form.hostel_name,
+        food_category: form.food_category,
       });
     },
     onSuccess: () => {
@@ -654,22 +658,29 @@ const AdminStudentsPage: React.FC = () => {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-[#9CA3AF] mb-1">
-                  {editing ? 'Reset Password (optional)' : 'Initial Password (optional)'}
-                </label>
-                <input
-                  type="password"
-                  value={form.password}
-                  onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
-                  placeholder={
-                    editing
-                      ? 'Leave blank to keep unchanged'
-                      : 'Leave blank for last 6 digits of Student ID (e.g. 25F201)'
-                  }
-                  className="fv-input"
-                />
-              </div>
+              {editing ? (
+                <div>
+                  <label className="block text-xs font-bold text-[#9CA3AF] mb-1">
+                    Reset Password (optional)
+                  </label>
+                  <input
+                    type="password"
+                    value={form.password}
+                    onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
+                    placeholder="Leave blank to keep unchanged"
+                    className="fv-input"
+                  />
+                </div>
+              ) : (
+                <div className="rounded-xl bg-[#111820] border border-[#263442] px-3.5 py-2.5 flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#9CA3AF]">Auto Password (Last 6 digits)</span>
+                  <span className="font-mono text-xs font-bold text-[#34D399]">
+                    {form.student_id.trim()
+                      ? form.student_id.trim().toUpperCase().slice(-6)
+                      : 'e.g. 25F255'}
+                  </span>
+                </div>
+              )}
 
               {formError && <p className="text-xs font-semibold text-red-400">{formError}</p>}
 
