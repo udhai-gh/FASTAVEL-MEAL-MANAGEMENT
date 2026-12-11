@@ -7,7 +7,7 @@ import {
   getStudentWeeklyMenu,
   qrToSvgDataUrl,
 } from '../services/meal';
-import { formatTime12h, nowUtcIso } from '../utils/time';
+import { formatTime12h, getKolkataDateAndTime, nowUtcIso } from '../utils/time';
 import { ApiError, type AppVariables, type Env, type StudentRow } from '../types';
 
 const studentRouter = new Hono<{ Bindings: Env; Variables: AppVariables }>();
@@ -302,8 +302,22 @@ studentRouter.get('/tokens', async (c) => {
       end_time: string;
     }>();
 
+  const { dateStr, timeStr } = getKolkataDateAndTime();
+  const nowIso = nowUtcIso();
+  const validRows = [];
+  for (const r of rows.results) {
+    const isExpired =
+      r.status === 'ACTIVE' &&
+      (r.meal_date < dateStr || (r.meal_date === dateStr && timeStr > r.end_time) || r.expires_at < nowIso);
+    if (isExpired) {
+      await c.env.DB.prepare("UPDATE meal_tokens SET status = 'EXPIRED' WHERE id = ?").bind(r.token_id).run();
+      continue;
+    }
+    validRows.push(r);
+  }
+
   const tokens = await Promise.all(
-    rows.results.map(async (r) => ({
+    validRows.map(async (r) => ({
       token_id: r.token_id,
       meal_date: r.meal_date,
       meal_type: r.meal_type,

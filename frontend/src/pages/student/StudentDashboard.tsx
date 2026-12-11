@@ -148,6 +148,13 @@ const StudentDashboard: React.FC = () => {
       }
       setJustReceivedMeal(card.meal_label);
       setActiveQR(null);
+      return;
+    }
+    const isExpiredModal =
+      (card && card.availability === 'EXPIRED') ||
+      new Date(activeQR.expires_at).getTime() <= Date.now();
+    if (isExpiredModal) {
+      setActiveQR(null);
     }
   }, [data, activeQR, user?.student_id]);
 
@@ -395,15 +402,20 @@ const StudentDashboard: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Action Button: QR token shown only if Admin generated one for an Available Special Dish */}
+                {/* Action Button: QR token shown only when meal is Available (never when Expired or before Snacks 4 PM) */}
                 <div className="px-5 pb-5 sm:px-6 sm:pb-6">
                   {(() => {
+                    const isSnacksQr = meal.meal_type === 'SNACKS';
+                    const qrEligible =
+                      meal.special_dish_available || (isSnacksQr && meal.assigned_menu !== 'Not scheduled');
+                    const nowMs = Date.now();
                     const specialToken = myTokens.find(
                       (t) =>
                         t.meal_date === meal.session_date &&
                         t.meal_type === meal.meal_type &&
                         t.status === 'ACTIVE' &&
-                        Boolean(t.special_dish_name)
+                        Boolean(t.special_dish_name) &&
+                        new Date(t.expires_at).getTime() > nowMs
                     );
                     if (isReceived) {
                       return (
@@ -413,9 +425,15 @@ const StudentDashboard: React.FC = () => {
                         </div>
                       );
                     }
-                    const isSnacksQr = meal.meal_type === 'SNACKS';
-                    const qrEligible = meal.special_dish_available || (isSnacksQr && meal.assigned_menu !== 'Not scheduled');
-                    if (qrEligible && specialToken && specialToken.qr_image && specialToken.raw_token) {
+                    if (isExpired) {
+                      return (
+                        <div className="w-full py-3.5 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 bg-red-500/10 border border-red-500/30 text-red-400">
+                          <XCircle className="w-4 h-4" />
+                          {isSnacksQr ? 'Snacks QR Expired' : 'QR Expired'}
+                        </div>
+                      );
+                    }
+                    if (isAvailable && qrEligible && specialToken && specialToken.qr_image && specialToken.raw_token) {
                       return (
                         <button
                           onClick={() =>
@@ -439,7 +457,7 @@ const StudentDashboard: React.FC = () => {
                         </button>
                       );
                     }
-                    if (qrEligible && meal.can_generate_qr) {
+                    if (isAvailable && qrEligible && meal.can_generate_qr) {
                       return (
                         <button
                           onClick={() => qrMutation.mutate(meal.meal_type)}
@@ -455,11 +473,19 @@ const StudentDashboard: React.FC = () => {
                         </button>
                       );
                     }
+                    if (isSnacksQr && qrEligible) {
+                      return (
+                        <div className="w-full py-3.5 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 bg-[#1B2633] border border-[#263442] text-[#9CA3AF]/85">
+                          <Clock className="w-4 h-4" />
+                          Snacks QR Available at 4:00 PM
+                        </div>
+                      );
+                    }
                     if (qrEligible) {
                       return (
                         <div className="w-full py-3.5 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 bg-[#1B2633] border border-[#263442] text-[#9CA3AF]/85">
                           <QrCode className="w-4 h-4" />
-                          {isSnacksQr ? 'Snacks' : 'Special Dish'} QR available during {meal.timing_display}
+                          Special Dish QR available during {meal.timing_display}
                         </div>
                       );
                     }

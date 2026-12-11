@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { unzipSync } from 'fflate';
 import * as XLSX from 'xlsx';
 import { requireAuth } from '../middleware/auth';
 import {
@@ -42,9 +43,17 @@ function parseHhmm(raw: string): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00`;
 }
 
-function toXlsxBytes(sheetName: string, headers: string[], rows: Array<Array<string | number>>): ArrayBuffer {
+function toXlsxBytes(
+  sheetName: string,
+  headers: string[],
+  rows: Array<Array<string | number>>,
+  colWidths?: number[]
+): ArrayBuffer {
   const wb = XLSX.utils.book_new();
   const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+  if (colWidths?.length) {
+    ws['!cols'] = colWidths.map((wch) => ({ wch }));
+  }
   XLSX.utils.book_append_sheet(wb, ws, sheetName);
   return XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
 }
@@ -72,11 +81,125 @@ function xlsxResponse(buf: ArrayBuffer, filename: string): Response {
   });
 }
 
+const MAX_IMPORT_PHOTO_BYTES = 512 * 1024;
+
+function detectImageMime(bytes: Uint8Array): string | null {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return 'image/jpeg';
+  }
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  ) {
+    return 'image/png';
+  }
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return 'image/webp';
+  }
+  return null;
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function extractXlsxRowPhotos(buf: ArrayBuffer): Map<number, string> {
+  const photos = new Map<number, string>();
+  try {
+    const zip = unzipSync(new Uint8Array(buf));
+    const decoder = new TextDecoder();
+
+    // Find drawing XML referenced by sheet1.xml.rels (fallback to xl/drawings/drawing1.xml)
+    let drawingPath = 'xl/drawings/drawing1.xml';
+    const sheetRelsBytes = zip['xl/worksheets/_rels/sheet1.xml.rels'];
+    if (sheetRelsBytes) {
+      const sheetRelsXml = decoder.decode(sheetRelsBytes);
+      const drawMatch = sheetRelsXml.match(/Target="([^"]*drawings\/[^"]+\.xml)"/i);
+      if (drawMatch?.[1]) {
+        drawingPath = drawMatch[1].replace(/^\.\.\//, 'xl/').replace(/^\/+/, '');
+      }
+    }
+
+    const drawingBytes = zip[drawingPath];
+    if (!drawingBytes) return photos;
+
+    const drawingFile = drawingPath.split('/').pop() || 'drawing1.xml';
+    const drawingRelsPath = `xl/drawings/_rels/${drawingFile}.rels`;
+    const drawingRelsBytes = zip[drawingRelsPath];
+    if (!drawingRelsBytes) return photos;
+
+    const relMap = new Map<string, string>();
+    const relXml = decoder.decode(drawingRelsBytes);
+    const relRegex = /<Relationship\b[^>]*>/gi;
+    let relMatch: RegExpExecArray | null;
+    while ((relMatch = relRegex.exec(relXml)) !== null) {
+      const tag = relMatch[0];
+      const idMatch = tag.match(/\bId="([^"]+)"/i);
+      const targetMatch = tag.match(/\bTarget="([^"]+)"/i);
+      if (idMatch?.[1] && targetMatch?.[1]) {
+        const cleanTarget = targetMatch[1].replace(/^\.\.\//, 'xl/').replace(/^\/+/, '');
+        relMap.set(idMatch[1], cleanTarget);
+      }
+    }
+
+    const drawingXml = decoder.decode(drawingBytes);
+    const anchorRegex = /<(?:xdr:)?(?:twoCellAnchor|oneCellAnchor)\b[\s\S]*?<\/(?:xdr:)?(?:twoCellAnchor|oneCellAnchor)>/gi;
+    let anchorMatch: RegExpExecArray | null;
+    while ((anchorMatch = anchorRegex.exec(drawingXml)) !== null) {
+      const block = anchorMatch[0];
+      const rowMatch = block.match(/<(?:xdr:)?from>[\s\S]*?<(?:xdr:)?row>(\d+)<\/(?:xdr:)?row>/i);
+      const embedMatch = block.match(/\br:embed="([^"]+)"/i);
+      if (!rowMatch?.[1] || !embedMatch?.[1]) continue;
+
+      const rowNum = Number(rowMatch[1]) + 1;
+      const mediaPath = relMap.get(embedMatch[1]);
+      if (!mediaPath) continue;
+
+      const mediaBytes = zip[mediaPath];
+      if (!mediaBytes || mediaBytes.length === 0 || mediaBytes.length > MAX_IMPORT_PHOTO_BYTES) continue;
+
+      const mime = detectImageMime(mediaBytes);
+      if (!mime) continue;
+
+      photos.set(rowNum, `data:${mime};base64,${bytesToBase64(mediaBytes)}`);
+    }
+  } catch {
+    return new Map();
+  }
+  return photos;
+}
+
 async function readUploadRows(
   req: Request,
   aliases: Record<string, string>,
   requiredKeys: string[]
-): Promise<{ filename: string; rows: Array<{ rowNum: number; data: Record<string, string> }> }> {
+): Promise<{
+  filename: string;
+  rows: Array<{ rowNum: number; data: Record<string, string> }>;
+  rowPhotos: Map<number, string>;
+}> {
   const form = await req.formData();
   const rawFile = form.get('file') as unknown as { name?: string; arrayBuffer?: () => Promise<ArrayBuffer> } | null;
   if (!rawFile || typeof rawFile === 'string' || typeof rawFile.arrayBuffer !== 'function') {
@@ -112,7 +235,8 @@ async function readUploadRows(
     }
     rows.push({ rowNum: i + 1, data: rec });
   }
-  return { filename, rows };
+  const rowPhotos = filename.toLowerCase().endsWith('.xlsx') ? extractXlsxRowPhotos(buf) : new Map<number, string>();
+  return { filename, rows, rowPhotos };
 }
 
 // ---------------------------------------------------------------------------
@@ -453,16 +577,20 @@ const STUDENT_ALIASES: Record<string, string> = {
   'food category': 'food_category',
   food_category: 'food_category',
   category: 'food_category',
+  photo: 'photo',
+  image: 'photo',
+  'profile photo': 'photo',
 };
 
 adminRouter.get('/students/bulk-import/template', () => {
   const buf = toXlsxBytes(
     'Students',
-    ['Student ID', 'Name', 'Department', 'Hostel', 'Food Category'],
+    ['Student ID', 'Name', 'Department', 'Hostel', 'Food Category', 'Photo'],
     [
-      ['717825F201', 'Arjun Kumar', 'Computer Science', 'Emerald Hostel', 'VEG'],
-      ['717825F202', 'Priya Sharma', 'Electronics', 'Pearl Hostel', 'NON_VEG'],
-    ]
+      ['717825F201', 'Arjun Kumar', 'Computer Science', 'Emerald Hostel', 'VEG', ''],
+      ['717825F202', 'Priya Sharma', 'Electronics', 'Pearl Hostel', 'NON_VEG', ''],
+    ],
+    [18, 24, 20, 20, 16, 26]
   );
   return xlsxResponse(buf, 'fastavel_students_template.xlsx');
 });
@@ -487,7 +615,7 @@ adminRouter.get('/students/export-excel', async (c) => {
 });
 
 async function validateStudentImport(db: D1Database, req: Request) {
-  const { filename, rows } = await readUploadRows(req, STUDENT_ALIASES, [
+  const { filename, rows, rowPhotos } = await readUploadRows(req, STUDENT_ALIASES, [
     'student_id',
     'name',
     'department',
@@ -519,8 +647,8 @@ async function validateStudentImport(db: D1Database, req: Request) {
     const errs: string[] = [];
     if (!ID_CODE_RE.test(sid)) errs.push('Invalid Student ID');
     if (name.length < 2) errs.push('Name required');
-    if (dept.length < 2) errs.push('Department required');
-    if (hostel.length < 2) errs.push('Hostel required');
+    if (dept.length < 1) errs.push('Department required');
+    if (hostel.length < 1) errs.push('Hostel required');
     if (!foodCategory) errs.push('Food Category must be VEG or NON_VEG');
 
     if (errs.length) {
@@ -564,6 +692,7 @@ async function validateStudentImport(db: D1Database, req: Request) {
     seenSids.add(sid);
     seenEmails.add(email);
     validCount++;
+    const embeddedPhoto = rowPhotos.get(rowNum) ?? null;
     validated.push({
       row_number: rowNum,
       student_id: sid,
@@ -572,6 +701,7 @@ async function validateStudentImport(db: D1Database, req: Request) {
       department: dept,
       hostel_name: hostel,
       food_category: foodCategory,
+      profile_photo_url: embeddedPhoto,
       status: 'valid',
       reason: null,
     });
@@ -617,10 +747,22 @@ adminRouter.post('/students/bulk-import/commit', async (c) => {
       .bind(r.student_id, r.email, pwHash, nowIso, nowIso)
       .run();
     await c.env.DB.prepare(
-      `INSERT INTO students (user_id, student_id, email, password_hash, name, department, hostel_name, food_category, first_login_completed, account_status, is_active, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 'ACTIVE', 1, ?, ?)`
+      `INSERT INTO students (user_id, student_id, email, password_hash, name, department, hostel_name, food_category, profile_photo_url, first_login_completed, account_status, is_active, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'ACTIVE', 1, ?, ?)`
     )
-      .bind(Number(uRes.meta.last_row_id), r.student_id, r.email, pwHash, r.name, r.department, r.hostel_name, r.food_category, nowIso, nowIso)
+      .bind(
+        Number(uRes.meta.last_row_id),
+        r.student_id,
+        r.email,
+        pwHash,
+        r.name,
+        r.department,
+        r.hostel_name,
+        r.food_category,
+        (r as { profile_photo_url?: string | null }).profile_photo_url ?? null,
+        nowIso,
+        nowIso
+      )
       .run();
   }
 
