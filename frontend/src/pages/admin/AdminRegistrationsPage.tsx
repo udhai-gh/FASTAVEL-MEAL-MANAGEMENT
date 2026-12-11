@@ -515,17 +515,34 @@ const AdminRegistrationsPage: React.FC = () => {
               </select>
             </div>
 
-            {selectedIds.length > 0 && (
-              <button
-                type="button"
-                disabled={bulkApproveMutation.isPending}
-                onClick={() => bulkApproveMutation.mutate(selectedIds)}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] text-slate-950 text-xs font-extrabold disabled:opacity-50"
-              >
-                <CheckCircle2 className="w-4 h-4" />
-                Bulk Approve Selected ({selectedIds.length})
-              </button>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {selectedIds.length > 0 && (
+                <button
+                  type="button"
+                  disabled={bulkApproveMutation.isPending}
+                  onClick={() => bulkApproveMutation.mutate(selectedIds)}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#1B2633] hover:bg-[#233142] border border-[#263442] text-[#F9FAFB] text-xs font-extrabold disabled:opacity-50"
+                >
+                  <CheckCircle2 className="w-4 h-4 text-[#34D399]" />
+                  Bulk Approve Selected ({selectedIds.length})
+                </button>
+              )}
+              {pendingRows.length > 0 && (
+                <button
+                  type="button"
+                  disabled={bulkApproveMutation.isPending}
+                  onClick={() => bulkApproveMutation.mutate(pendingRows.map((r) => r.id))}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] hover:brightness-110 text-slate-950 text-xs font-extrabold disabled:opacity-50"
+                >
+                  {bulkApproveMutation.isPending ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="w-4 h-4" />
+                  )}
+                  Import All ({pendingRows.length})
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Registrations Table */}
