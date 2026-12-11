@@ -16,6 +16,7 @@ from app.models.meal import (
     TokenStatus,
     WeeklyMenuEntry,
 )
+from app.models.photo_collection import PendingStudentPhoto, PhotoCollectionLink
 from app.models.server import FoodServer
 from app.models.student import AccountStatus, FoodCategory, Student
 from app.models.user import User, UserRole
@@ -38,6 +39,8 @@ __all__ = [
     "MealTransactionStatus",
     "MealType",
     "OTPVerification",
+    "PendingStudentPhoto",
+    "PhotoCollectionLink",
     "RejectedScanAttempt",
     "RevokedRefreshToken",
     "Student",

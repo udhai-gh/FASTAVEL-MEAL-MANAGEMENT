@@ -302,6 +302,68 @@ export interface BulkImportCommitResponse {
   skipped_rows: BulkImportRow[];
 }
 
+export interface PendingPhotoImportCommitResponse {
+  imported_count: number;
+  failed_count: number;
+  unmatched_count: number;
+  skipped_already_assigned_count: number;
+  imported_items: PendingPhotoImportPreviewItem[];
+  failed_items: PendingPhotoImportPreviewItem[];
+  unmatched_items: PendingPhotoImportPreviewItem[];
+}
+
+export interface PhotoCollectionLinkItem {
+  id: number;
+  token: string;
+  class_name: string;
+  is_active: boolean;
+  expires_at: string | null;
+  created_at: string;
+  pending_count: number;
+  imported_count: number;
+}
+
+export interface PendingStudentPhotoItem {
+  id: number;
+  collection_link_id: number;
+  class_name: string;
+  roll_number: string;
+  submitted_name: string;
+  photo_data_url: string;
+  original_filename: string;
+  mime_type: string;
+  file_size_bytes: number;
+  status: string;
+  created_at: string;
+  imported_at: string | null;
+}
+
+export interface PendingPhotoImportPreviewItem {
+  pending_id: number;
+  class_name: string;
+  roll_number: string;
+  submitted_name: string;
+  registered_name: string | null;
+  student_db_id: number | null;
+  photo_data_url: string;
+  original_filename: string;
+  has_existing_photo: boolean;
+  name_mismatch: boolean;
+  match_status: 'MATCHED' | 'UNMATCHED' | 'DUPLICATE' | 'ALREADY_ASSIGNED';
+  can_import: boolean;
+  reason: string;
+}
+
+export interface PendingPhotoImportPreviewResponse {
+  total_selected: number;
+  matched_count: number;
+  unmatched_count: number;
+  duplicate_count: number;
+  already_assigned_count: number;
+  name_mismatch_count: number;
+  items: PendingPhotoImportPreviewItem[];
+}
+
 export interface BulkDeleteStudentsResponse {
   requested_count: number;
   deleted_count: number;

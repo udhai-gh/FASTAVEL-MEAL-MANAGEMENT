@@ -2062,4 +2062,373 @@ adminRouter.post('/tokens/generate', async (c) => {
   });
 });
 
+// ---------------------------------------------------------------------------
+// Stage 1 & Stage 2: Student Photo Collection & Bulk Photo Import
+// ---------------------------------------------------------------------------
+interface PhotoLinkRow {
+  id: number;
+  token: string;
+  class_name: string;
+  is_active: number;
+  expires_at: string | null;
+  created_by_user_id: number | null;
+  created_at: string;
+}
+
+interface PendingPhotoRow {
+  id: number;
+  collection_link_id: number;
+  class_name?: string;
+  roll_number: string;
+  submitted_name: string;
+  photo_data_url: string;
+  original_filename: string;
+  mime_type: string;
+  file_size_bytes: number;
+  status: string;
+  imported_at: string | null;
+  created_at: string;
+}
+
+function namesRoughlyMatch(submittedName: string, registeredName: string): boolean {
+  const norm = (s: string) => (s.toLowerCase().match(/[a-z0-9]+/g) || []).join(' ');
+  const sNorm = norm(submittedName);
+  const rNorm = norm(registeredName);
+  if (!sNorm || !rNorm) return false;
+  if (sNorm === rNorm || sNorm.includes(rNorm) || rNorm.includes(sNorm)) return true;
+  const sTokens = new Set(sNorm.split(' ').filter((t) => t.length >= 2));
+  const rTokens = rNorm.split(' ').filter((t) => t.length >= 2);
+  return rTokens.some((t) => sTokens.has(t));
+}
+
+function generateLinkToken(): string {
+  const arr = new Uint8Array(18);
+  crypto.getRandomValues(arr);
+  return btoa(String.fromCharCode(...arr))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+}
+
+adminRouter.post('/photo-collection/links', async (c) => {
+  const admin = c.get('user');
+  const body = await c.req.json<{ class_name?: string; expires_in_days?: number | null }>();
+  const className = (body.class_name || '').trim().replace(/\s+/g, ' ');
+  if (className.length < 2 || className.length > 120) {
+    throw new ApiError(422, 'VALIDATION_ERROR', 'Class name must be 2–120 characters.');
+  }
+  let expiresAt: string | null = null;
+  if (body.expires_in_days !== undefined && body.expires_in_days !== null) {
+    const days = Number(body.expires_in_days);
+    if (!Number.isFinite(days) || days < 1 || days > 365) {
+      throw new ApiError(422, 'VALIDATION_ERROR', 'Expiry days must be between 1 and 365.');
+    }
+    expiresAt = new Date(Date.now() + days * 86400 * 1000).toISOString();
+  }
+
+  const token = generateLinkToken();
+  const nowIso = nowUtcIso();
+  const ins = await c.env.DB.prepare(
+    `INSERT INTO photo_collection_links (token, class_name, is_active, expires_at, created_by_user_id, created_at)
+     VALUES (?, ?, 1, ?, ?, ?)`
+  )
+    .bind(token, className, expiresAt, admin.id, nowIso)
+    .run();
+
+  return c.json({
+    success: true,
+    data: {
+      id: Number(ins.meta.last_row_id),
+      token,
+      class_name: className,
+      is_active: true,
+      expires_at: expiresAt,
+      created_at: nowIso,
+      pending_count: 0,
+      imported_count: 0,
+    },
+    message: 'Photo collection link generated.',
+  });
+});
+
+adminRouter.get('/photo-collection/links', async (c) => {
+  const links = await c.env.DB.prepare('SELECT * FROM photo_collection_links ORDER BY created_at DESC').all<PhotoLinkRow>();
+  const counts = await c.env.DB.prepare(
+    'SELECT collection_link_id, status, COUNT(*) AS cnt FROM pending_student_photos GROUP BY collection_link_id, status'
+  ).all<{ collection_link_id: number; status: string; cnt: number }>();
+
+  const countMap = new Map<string, number>();
+  for (const row of counts.results) {
+    countMap.set(`${row.collection_link_id}:${row.status}`, row.cnt);
+  }
+
+  return c.json({
+    success: true,
+    data: links.results.map((l) => ({
+      id: l.id,
+      token: l.token,
+      class_name: l.class_name,
+      is_active: l.is_active === 1,
+      expires_at: l.expires_at,
+      created_at: l.created_at,
+      pending_count: countMap.get(`${l.id}:PENDING`) ?? 0,
+      imported_count: countMap.get(`${l.id}:IMPORTED`) ?? 0,
+    })),
+    message: 'Photo collection links loaded.',
+  });
+});
+
+adminRouter.patch('/photo-collection/links/:linkId/toggle', async (c) => {
+  const linkId = Number(c.req.param('linkId'));
+  const link = await c.env.DB.prepare('SELECT * FROM photo_collection_links WHERE id = ?')
+    .bind(linkId)
+    .first<PhotoLinkRow>();
+  if (!link) throw new ApiError(404, 'NOT_FOUND', 'Photo collection link not found.');
+  const nextActive = link.is_active === 1 ? 0 : 1;
+  await c.env.DB.prepare('UPDATE photo_collection_links SET is_active = ? WHERE id = ?').bind(nextActive, linkId).run();
+  return c.json({
+    success: true,
+    data: { id: linkId, is_active: nextActive === 1 },
+    message: `Link ${nextActive === 1 ? 'activated' : 'deactivated'}.`,
+  });
+});
+
+adminRouter.get('/photo-collection/pending', async (c) => {
+  const statusFilter = (c.req.query('status') || 'PENDING').toUpperCase();
+  const linkIdParam = c.req.query('link_id');
+  const clauses: string[] = [];
+  const binds: Array<string | number> = [];
+  if (statusFilter !== 'ALL') {
+    clauses.push('p.status = ?');
+    binds.push(statusFilter);
+  }
+  if (linkIdParam) {
+    clauses.push('p.collection_link_id = ?');
+    binds.push(Number(linkIdParam));
+  }
+  const whereSql = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+  const rows = await c.env.DB.prepare(
+    `SELECT p.*, l.class_name
+     FROM pending_student_photos p
+     JOIN photo_collection_links l ON l.id = p.collection_link_id
+     ${whereSql}
+     ORDER BY p.created_at DESC, p.id DESC`
+  )
+    .bind(...binds)
+    .all<PendingPhotoRow>();
+
+  return c.json({
+    success: true,
+    data: rows.results.map((p) => ({
+      id: p.id,
+      collection_link_id: p.collection_link_id,
+      class_name: p.class_name || '',
+      roll_number: p.roll_number,
+      submitted_name: p.submitted_name,
+      photo_data_url: p.photo_data_url,
+      original_filename: p.original_filename,
+      mime_type: p.mime_type,
+      file_size_bytes: p.file_size_bytes,
+      status: p.status,
+      created_at: p.created_at,
+      imported_at: p.imported_at,
+    })),
+    message: 'Pending student photos loaded.',
+  });
+});
+
+adminRouter.delete('/photo-collection/pending/:photoId', async (c) => {
+  const photoId = Number(c.req.param('photoId'));
+  const res = await c.env.DB.prepare('DELETE FROM pending_student_photos WHERE id = ?').bind(photoId).run();
+  if ((res.meta.changes ?? 0) === 0) {
+    throw new ApiError(404, 'NOT_FOUND', 'Pending photo not found.');
+  }
+  return c.json({
+    success: true,
+    data: { id: photoId },
+    message: 'Pending photo deleted.',
+  });
+});
+
+adminRouter.post('/photo-collection/pending/bulk-delete', async (c) => {
+  const body = await c.req.json<{ pending_photo_ids?: number[] }>();
+  const ids = Array.isArray(body.pending_photo_ids)
+    ? body.pending_photo_ids.map((n) => Number(n)).filter((n) => Number.isFinite(n))
+    : [];
+  if (ids.length === 0) {
+    throw new ApiError(422, 'VALIDATION_ERROR', 'At least one pending photo ID is required.');
+  }
+  const placeholders = ids.map(() => '?').join(',');
+  const res = await c.env.DB.prepare(`DELETE FROM pending_student_photos WHERE id IN (${placeholders})`)
+    .bind(...ids)
+    .run();
+  const deletedCount = res.meta.changes ?? 0;
+  return c.json({
+    success: true,
+    data: { deleted_count: deletedCount },
+    message: `Deleted ${deletedCount} pending photo(s).`,
+  });
+});
+
+async function buildPendingPhotoImportPlan(
+  db: D1Database,
+  pendingPhotoIds: number[] | undefined,
+  overwriteExisting: boolean
+) {
+  let sql = `SELECT p.*, l.class_name
+             FROM pending_student_photos p
+             JOIN photo_collection_links l ON l.id = p.collection_link_id
+             WHERE p.status = 'PENDING'`;
+  const binds: number[] = [];
+  if (pendingPhotoIds && pendingPhotoIds.length > 0) {
+    const placeholders = pendingPhotoIds.map(() => '?').join(',');
+    sql += ` AND p.id IN (${placeholders})`;
+    binds.push(...pendingPhotoIds);
+  }
+  sql += ' ORDER BY p.created_at DESC, p.id DESC';
+
+  const pendingRes = await db.prepare(sql).bind(...binds).all<PendingPhotoRow>();
+  const studentsRes = await db
+    .prepare('SELECT id, student_id, name, profile_photo_url FROM students')
+    .all<{ id: number; student_id: string; name: string; profile_photo_url: string | null }>();
+
+  const studentsBySid = new Map(studentsRes.results.map((s) => [s.student_id.trim().toUpperCase(), s]));
+  const seenRolls = new Set<string>();
+
+  const items = [];
+  let matchedCount = 0;
+  let unmatchedCount = 0;
+  let duplicateCount = 0;
+  let alreadyAssignedCount = 0;
+  let nameMismatchCount = 0;
+
+  for (const p of pendingRes.results) {
+    const roll = p.roll_number.trim().toUpperCase();
+    const student = studentsBySid.get(roll);
+    const isDuplicate = seenRolls.has(roll);
+    seenRolls.add(roll);
+
+    let matchStatus = 'MATCHED';
+    let canImport = false;
+    let reason = '';
+    const registeredName = student?.name ?? null;
+    const hasExistingPhoto = Boolean(student?.profile_photo_url);
+    let nameMismatch = false;
+
+    if (isDuplicate) {
+      duplicateCount++;
+      matchStatus = 'DUPLICATE';
+      reason = `Duplicate pending submission for Roll Number ${roll}`;
+    } else if (!student) {
+      unmatchedCount++;
+      matchStatus = 'UNMATCHED';
+      reason = `No existing student found with Roll Number ${roll}`;
+    } else {
+      nameMismatch = !namesRoughlyMatch(p.submitted_name, student.name);
+      if (nameMismatch) nameMismatchCount++;
+      if (hasExistingPhoto && !overwriteExisting) {
+        alreadyAssignedCount++;
+        matchStatus = 'ALREADY_ASSIGNED';
+        reason = 'Student already has a profile photo (confirm overwrite to replace)';
+      } else {
+        matchedCount++;
+        matchStatus = 'MATCHED';
+        canImport = true;
+        reason = nameMismatch
+          ? 'Matched (Name differs from registered name — please verify)'
+          : 'Matched by Roll Number';
+      }
+    }
+
+    items.push({
+      pending_id: p.id,
+      class_name: p.class_name || '',
+      roll_number: roll,
+      submitted_name: p.submitted_name,
+      registered_name: registeredName,
+      student_db_id: student?.id ?? null,
+      photo_data_url: p.photo_data_url,
+      original_filename: p.original_filename,
+      has_existing_photo: hasExistingPhoto,
+      name_mismatch: nameMismatch,
+      match_status: matchStatus,
+      can_import: canImport,
+      reason,
+    });
+  }
+
+  return {
+    total_selected: items.length,
+    matched_count: matchedCount,
+    unmatched_count: unmatchedCount,
+    duplicate_count: duplicateCount,
+    already_assigned_count: alreadyAssignedCount,
+    name_mismatch_count: nameMismatchCount,
+    items,
+  };
+}
+
+adminRouter.post('/photo-collection/import/preview', async (c) => {
+  const body = await c.req.json<{ pending_photo_ids?: number[]; overwrite_existing?: boolean }>();
+  const ids = Array.isArray(body.pending_photo_ids)
+    ? body.pending_photo_ids.map((n) => Number(n)).filter((n) => Number.isFinite(n))
+    : undefined;
+  const plan = await buildPendingPhotoImportPlan(c.env.DB, ids, Boolean(body.overwrite_existing));
+  return c.json({
+    success: true,
+    data: plan,
+    message: 'Pending photo import preview ready.',
+  });
+});
+
+adminRouter.post('/photo-collection/import/commit', async (c) => {
+  const body = await c.req.json<{ pending_photo_ids?: number[]; overwrite_existing?: boolean }>();
+  const ids = Array.isArray(body.pending_photo_ids)
+    ? body.pending_photo_ids.map((n) => Number(n)).filter((n) => Number.isFinite(n))
+    : undefined;
+  const plan = await buildPendingPhotoImportPlan(c.env.DB, ids, Boolean(body.overwrite_existing));
+  const importable = plan.items.filter((i) => i.can_import && i.student_db_id !== null);
+  const nowIso = nowUtcIso();
+
+  const importedItems = [];
+  const failedItems = [];
+
+  for (const item of importable) {
+    try {
+      await c.env.DB.batch([
+        c.env.DB.prepare('UPDATE students SET profile_photo_url = ?, updated_at = ? WHERE id = ?').bind(
+          item.photo_data_url,
+          nowIso,
+          item.student_db_id
+        ),
+        c.env.DB.prepare("UPDATE pending_student_photos SET status = 'IMPORTED', imported_at = ? WHERE id = ?").bind(
+          nowIso,
+          item.pending_id
+        ),
+      ]);
+      importedItems.push(item);
+    } catch {
+      failedItems.push(item);
+    }
+  }
+
+  const unmatchedItems = plan.items.filter((i) => i.match_status === 'UNMATCHED');
+  const duplicateItems = plan.items.filter((i) => i.match_status === 'DUPLICATE');
+  const skippedAssignedItems = plan.items.filter((i) => i.match_status === 'ALREADY_ASSIGNED');
+
+  return c.json({
+    success: true,
+    data: {
+      imported_count: importedItems.length,
+      failed_count: failedItems.length + duplicateItems.length,
+      unmatched_count: unmatchedItems.length,
+      skipped_already_assigned_count: skippedAssignedItems.length,
+      imported_items: importedItems,
+      failed_items: [...failedItems, ...duplicateItems],
+      unmatched_items: unmatchedItems,
+    },
+    message: `Imported ${importedItems.length} student photo(s).`,
+  });
+});
+
 export default adminRouter;

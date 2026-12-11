@@ -145,6 +145,19 @@ export const adminService = {
     uploadSpreadsheet('/admin/servers/bulk-import/preview', file),
   commitServerBulkImport: (file: File) =>
     uploadSpreadsheet('/admin/servers/bulk-import/commit', file),
+  createPhotoCollectionLink: (payload: { class_name: string; expires_in_days?: number | null }) =>
+    api.post('/admin/photo-collection/links', payload),
+  listPhotoCollectionLinks: () => api.get('/admin/photo-collection/links'),
+  togglePhotoCollectionLink: (linkId: number) => api.patch(`/admin/photo-collection/links/${linkId}/toggle`),
+  listPendingPhotos: (params?: { status?: string; link_id?: number }) =>
+    api.get('/admin/photo-collection/pending', { params }),
+  deletePendingPhoto: (photoId: number) => api.delete(`/admin/photo-collection/pending/${photoId}`),
+  bulkDeletePendingPhotos: (pendingPhotoIds: number[]) =>
+    api.post('/admin/photo-collection/pending/bulk-delete', { pending_photo_ids: pendingPhotoIds }),
+  previewPendingPhotoImport: (payload: { pending_photo_ids?: number[]; overwrite_existing?: boolean }) =>
+    api.post('/admin/photo-collection/import/preview', payload),
+  commitPendingPhotoImport: (payload: { pending_photo_ids?: number[]; overwrite_existing?: boolean }) =>
+    api.post('/admin/photo-collection/import/commit', payload),
   downloadServerDeleteTemplate: () =>
     downloadBlobFile('/admin/servers/bulk-delete/template', 'fastavel_servers_delete_template.xlsx'),
   previewServerExcelDelete: (file: File) =>
@@ -218,4 +231,13 @@ export const adminService = {
     window.URL.revokeObjectURL(url);
   },
   listAuditLogs: () => api.get('/admin/audit-logs'),
+};
+
+export const publicPhotoService = {
+  getLinkInfo: (token: string) => api.get(`/public/photo-collection/${encodeURIComponent(token)}`),
+  submitPhoto: (token: string, formData: FormData) =>
+    api.post(`/public/photo-collection/${encodeURIComponent(token)}/submit`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 60000,
+    }),
 };

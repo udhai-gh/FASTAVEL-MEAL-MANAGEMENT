@@ -17,7 +17,9 @@ import AdminDashboard from './pages/admin/AdminDashboard';
 import AdminMealsPage from './pages/admin/AdminMealsPage';
 import AdminWeeklyMenuPage from './pages/admin/AdminWeeklyMenuPage';
 import AdminStudentsPage from './pages/admin/AdminStudentsPage';
+import AdminPhotoImportPage from './pages/admin/AdminPhotoImportPage';
 import AdminServersPage from './pages/admin/AdminServersPage';
+import PublicPhotoUploadPage from './pages/PublicPhotoUploadPage';
 import { AdminCollectionsPage, AdminRejectedAuditPage } from './pages/admin/AdminReportsPage';
 
 const queryClient = new QueryClient({
@@ -44,6 +46,7 @@ function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/photo-upload/:token" element={<PublicPhotoUploadPage />} />
             <Route
               path="/"
               element={
@@ -100,6 +103,7 @@ function App() {
                       <Route path="meals" element={<AdminMealsPage />} />
                       <Route path="weekly-menu" element={<AdminWeeklyMenuPage />} />
                       <Route path="students" element={<AdminStudentsPage />} />
+                      <Route path="photo-import" element={<AdminPhotoImportPage />} />
                       <Route path="servers" element={<AdminServersPage />} />
                       <Route path="collections" element={<AdminCollectionsPage />} />
                       <Route path="rejected" element={<AdminRejectedAuditPage />} />

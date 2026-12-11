@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import adminRouter from './routes/admin';
 import authRouter from './routes/auth';
+import publicPhotoRouter from './routes/publicPhotoCollection';
 import serverRouter from './routes/server';
 import studentRouter from './routes/student';
 import { ApiError, type AppVariables, type Env } from './types';
@@ -89,5 +90,6 @@ app.route('/api/v1/auth', authRouter);
 app.route('/api/v1/student', studentRouter);
 app.route('/api/v1/server', serverRouter);
 app.route('/api/v1/admin', adminRouter);
+app.route('/api/v1/public/photo-collection', publicPhotoRouter);
 
 export default app;

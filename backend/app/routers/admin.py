@@ -15,6 +15,7 @@ from app.core.security import hash_password
 from app.dependencies.auth import get_current_admin
 from app.models.audit import AuditLog, RejectedScanAttempt
 from app.models.auth_otp import OTPVerification
+from app.models.photo_collection import PendingStudentPhoto, PhotoCollectionLink
 from app.models.meal import (
     MEAL_LABELS,
     MEAL_ORDER,
@@ -46,6 +47,7 @@ from app.schemas.meal import (
 )
 from app.services.bulk_import_service import BulkImportService, ServerExcelService
 from app.services.meal_service import MealService
+from app.services.photo_collection_service import PhotoCollectionService
 from app.utils.time_utils import (
     current_time_kolkata,
     ensure_aware,
@@ -1434,3 +1436,131 @@ def generate_meal_tokens(
         data=data,
         message=f"Generated {data['generated_count']} token(s) for {data['meal_label']} on {data['meal_date']}.",
     )
+
+
+class CreatePhotoCollectionLinkRequest(BaseModel):
+    class_name: str = Field(..., min_length=2, max_length=120)
+    expires_in_days: int | None = Field(default=None, ge=1, le=365)
+
+
+class PendingPhotoImportRequest(BaseModel):
+    pending_photo_ids: list[int] | None = None
+    overwrite_existing: bool = False
+
+
+class PendingPhotoBulkDeleteRequest(BaseModel):
+    pending_photo_ids: list[int] = Field(..., min_length=1, max_length=1000)
+
+
+@router.post("/photo-collection/links", response_model=APIResponse[dict])
+def create_photo_collection_link(
+    req: CreatePhotoCollectionLinkRequest,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    data = PhotoCollectionService.create_link(
+        db=db, admin=admin, class_name=req.class_name, expires_in_days=req.expires_in_days
+    )
+    return APIResponse(data=data, message="Photo collection link generated.")
+
+
+@router.get("/photo-collection/links", response_model=APIResponse[list[dict]])
+def list_photo_collection_links(
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    return APIResponse(data=PhotoCollectionService.list_links(db), message="Photo collection links loaded.")
+
+
+@router.patch("/photo-collection/links/{link_id}/toggle", response_model=APIResponse[dict])
+def toggle_photo_collection_link(
+    link_id: int,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    link = db.scalar(select(PhotoCollectionLink).where(PhotoCollectionLink.id == link_id))
+    if not link:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "NOT_FOUND", "message": "Photo collection link not found."},
+        )
+    link.is_active = not link.is_active
+    db.commit()
+    db.refresh(link)
+    return APIResponse(
+        data={"id": link.id, "is_active": link.is_active},
+        message=f"Link {'activated' if link.is_active else 'deactivated'}.",
+    )
+
+
+@router.get("/photo-collection/pending", response_model=APIResponse[list[dict]])
+def list_pending_student_photos(
+    status_filter: str = Query(default="PENDING", alias="status"),
+    link_id: int | None = Query(default=None),
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    data = PhotoCollectionService.list_pending_photos(db=db, status_filter=status_filter, link_id=link_id)
+    return APIResponse(data=data, message="Pending student photos loaded.")
+
+
+@router.delete("/photo-collection/pending/{photo_id}", response_model=APIResponse[dict])
+def delete_pending_student_photo(
+    photo_id: int,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    row = db.scalar(select(PendingStudentPhoto).where(PendingStudentPhoto.id == photo_id))
+    if not row:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "NOT_FOUND", "message": "Pending photo not found."},
+        )
+    db.delete(row)
+    db.commit()
+    return APIResponse(data={"id": photo_id}, message="Pending photo deleted.")
+
+
+@router.post("/photo-collection/pending/bulk-delete", response_model=APIResponse[dict])
+def bulk_delete_pending_student_photos(
+    req: PendingPhotoBulkDeleteRequest,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    res = db.execute(delete(PendingStudentPhoto).where(PendingStudentPhoto.id.in_(req.pending_photo_ids)))
+    db.commit()
+    return APIResponse(
+        data={"deleted_count": int(res.rowcount or 0)},
+        message=f"Deleted {int(res.rowcount or 0)} pending photo(s).",
+    )
+
+
+@router.post("/photo-collection/import/preview", response_model=APIResponse[dict])
+def preview_pending_photo_import(
+    req: PendingPhotoImportRequest,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    data = PhotoCollectionService.preview_import(
+        db=db, pending_photo_ids=req.pending_photo_ids, overwrite_existing=req.overwrite_existing
+    )
+    return APIResponse(data=data, message="Pending photo import preview ready.")
+
+
+@router.post("/photo-collection/import/commit", response_model=APIResponse[dict])
+def commit_pending_photo_import(
+    req: PendingPhotoImportRequest,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    data = PhotoCollectionService.commit_import(
+        db=db,
+        admin=admin,
+        pending_photo_ids=req.pending_photo_ids,
+        overwrite_existing=req.overwrite_existing,
+    )
+    return APIResponse(
+        data=data,
+        message=f"Imported {data['imported_count']} student photo(s).",
+    )
+
