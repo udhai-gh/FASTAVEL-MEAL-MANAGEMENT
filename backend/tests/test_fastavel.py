@@ -2675,10 +2675,21 @@ def test_two_stage_student_photo_collection_and_bulk_import(client: TestClient, 
     )
     assert dup_res.status_code == 409
 
-    # Stage 2: Admin lists pending, previews, and commits import
+    # Calling link generation again reuses the existing active link
+    reused_res = client.post(
+        "/api/v1/admin/photo-collection/links",
+        json={},
+        headers=admin_headers,
+    )
+    assert reused_res.status_code == 200
+    assert reused_res.json()["data"]["token"] == token
+    assert reused_res.json()["data"]["reused"] is True
+
+    # Stage 2: Admin lists pending (with match_status), previews, and commits import
     pend_list = client.get("/api/v1/admin/photo-collection/pending", headers=admin_headers).json()["data"]
     assert len(pend_list) == 1
     assert pend_list[0]["roll_number"] == "23IT101"
+    assert pend_list[0]["match_status"] == "MATCHED"
 
     prev = client.post(
         "/api/v1/admin/photo-collection/import/preview",

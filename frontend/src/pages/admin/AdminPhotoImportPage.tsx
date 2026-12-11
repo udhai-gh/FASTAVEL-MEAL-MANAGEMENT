@@ -6,14 +6,14 @@ import {
   Camera,
   CheckCircle2,
   Copy,
-  FolderOpen,
+  Image as ImageIcon,
   Link2,
   Loader2,
   MessageCircle,
-  ToggleLeft,
-  ToggleRight,
+  Sparkles,
   Trash2,
   Upload,
+  Users,
   X,
 } from 'lucide-react';
 import type {
@@ -26,16 +26,12 @@ import type {
 const AdminPhotoImportPage: React.FC = () => {
   const queryClient = useQueryClient();
 
-  const [classNameInput, setClassNameInput] = useState('');
-  const [expiresDays, setExpiresDays] = useState('');
+  const [copied, setCopied] = useState(false);
   const [linkError, setLinkError] = useState('');
-  const [copiedId, setCopiedId] = useState<number | null>(null);
-
-  const [filterLinkId, setFilterLinkId] = useState<string>('');
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
-  const [selectMode, setSelectMode] = useState(false);
 
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [targetImportIds, setTargetImportIds] = useState<number[]>([]);
   const [overwriteExisting, setOverwriteExisting] = useState(false);
   const [confirmOverwrite, setConfirmOverwrite] = useState(false);
   const [previewData, setPreviewData] = useState<PendingPhotoImportPreviewResponse | null>(null);
@@ -47,38 +43,31 @@ const AdminPhotoImportPage: React.FC = () => {
     queryFn: () => adminService.listPhotoCollectionLinks().then((r) => r.data.data as PhotoCollectionLinkItem[]),
   });
 
+  const activeLink = useMemo(() => {
+    const now = Date.now();
+    return (
+      linksData.find(
+        (l) => l.is_active && (!l.expires_at || new Date(l.expires_at).getTime() >= now)
+      ) ?? null
+    );
+  }, [linksData]);
+
   const { data: pendingPhotos = [], isLoading: pendingLoading } = useQuery({
-    queryKey: ['pending-student-photos', filterLinkId],
+    queryKey: ['pending-student-photos'],
     queryFn: () =>
-      adminService
-        .listPendingPhotos({
-          status: 'PENDING',
-          link_id: filterLinkId ? Number(filterLinkId) : undefined,
-        })
-        .then((r) => r.data.data as PendingStudentPhotoItem[]),
+      adminService.listPendingPhotos({ status: 'PENDING' }).then((r) => r.data.data as PendingStudentPhotoItem[]),
   });
 
-  const createLinkMutation = useMutation({
-    mutationFn: () =>
-      adminService.createPhotoCollectionLink({
-        class_name: classNameInput.trim(),
-        expires_in_days: expiresDays.trim() ? Number(expiresDays.trim()) : null,
-      }),
+  const generateLinkMutation = useMutation({
+    mutationFn: () => adminService.createPhotoCollectionLink({ class_name: 'All Students' }),
     onSuccess: () => {
-      setClassNameInput('');
-      setExpiresDays('');
       setLinkError('');
       queryClient.invalidateQueries({ queryKey: ['photo-collection-links'] });
     },
     onError: (err: unknown) => {
       const e = err as { response?: { data?: { error?: { message?: string } } } };
-      setLinkError(e?.response?.data?.error?.message || 'Failed to generate link.');
+      setLinkError(e?.response?.data?.error?.message || 'Unable to generate upload link.');
     },
-  });
-
-  const toggleLinkMutation = useMutation({
-    mutationFn: (id: number) => adminService.togglePhotoCollectionLink(id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['photo-collection-links'] }),
   });
 
   const deletePhotoMutation = useMutation({
@@ -100,9 +89,9 @@ const AdminPhotoImportPage: React.FC = () => {
   });
 
   const previewMutation = useMutation({
-    mutationFn: (opts: { ids?: number[]; overwrite: boolean }) =>
+    mutationFn: (opts: { ids: number[]; overwrite: boolean }) =>
       adminService.previewPendingPhotoImport({
-        pending_photo_ids: opts.ids && opts.ids.length > 0 ? opts.ids : undefined,
+        pending_photo_ids: opts.ids.length > 0 ? opts.ids : undefined,
         overwrite_existing: opts.overwrite,
       }),
     onSuccess: (res) => {
@@ -113,14 +102,14 @@ const AdminPhotoImportPage: React.FC = () => {
     },
     onError: (err: unknown) => {
       const e = err as { response?: { data?: { error?: { message?: string } } } };
-      setImportError(e?.response?.data?.error?.message || 'Failed to preview photo import.');
+      setImportError(e?.response?.data?.error?.message || 'Failed to prepare photo import preview.');
     },
   });
 
   const commitMutation = useMutation({
     mutationFn: () =>
       adminService.commitPendingPhotoImport({
-        pending_photo_ids: selectedIds.length > 0 ? selectedIds : undefined,
+        pending_photo_ids: targetImportIds.length > 0 ? targetImportIds : undefined,
         overwrite_existing: overwriteExisting && confirmOverwrite,
       }),
     onSuccess: (res) => {
@@ -133,226 +122,268 @@ const AdminPhotoImportPage: React.FC = () => {
     },
     onError: (err: unknown) => {
       const e = err as { response?: { data?: { error?: { message?: string } } } };
-      setImportError(e?.response?.data?.error?.message || 'Failed to commit photo import.');
+      setImportError(e?.response?.data?.error?.message || 'Failed to import student photos.');
     },
   });
+
+  const matchedGroup = useMemo(
+    () =>
+      pendingPhotos.filter(
+        (p) => p.match_status !== 'UNMATCHED' && p.match_status !== 'DUPLICATE'
+      ),
+    [pendingPhotos]
+  );
+  const unmatchedGroup = useMemo(
+    () => pendingPhotos.filter((p) => p.match_status === 'UNMATCHED'),
+    [pendingPhotos]
+  );
+  const duplicateGroup = useMemo(
+    () => pendingPhotos.filter((p) => p.match_status === 'DUPLICATE'),
+    [pendingPhotos]
+  );
 
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
   const allSelected = pendingPhotos.length > 0 && pendingPhotos.every((p) => selectedSet.has(p.id));
 
-  const buildShareUrl = (token: string) => `${window.location.origin}/photo-upload/${token}`;
+  const shareUrl = activeLink ? `${window.location.origin}/photo-upload/${activeLink.token}` : '';
 
-  const handleCopyLink = async (link: PhotoCollectionLinkItem) => {
-    const url = buildShareUrl(link.token);
-    await navigator.clipboard.writeText(url);
-    setCopiedId(link.id);
-    setTimeout(() => setCopiedId((prev) => (prev === link.id ? null : prev)), 2000);
+  const handleCopyLink = async () => {
+    if (!shareUrl) return;
+    await navigator.clipboard.writeText(shareUrl);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
   };
 
-  const handleWhatsAppShare = (link: PhotoCollectionLinkItem) => {
-    const url = buildShareUrl(link.token);
-    const text = `Fastavel Meal Pass Photo Upload (${link.class_name}): Please upload your passport-size photo using your Roll Number here: ${url}`;
+  const handleWhatsAppShare = () => {
+    if (!shareUrl) return;
+    const text = `Fastavel Student Photo Upload: Please submit your Name, Roll Number, and passport-size photo here: ${shareUrl}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
   };
 
-  const startImportPreview = (useSelectedOnly: boolean) => {
+  const toggleSelect = (id: number) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
+  };
+
+  const toggleSelectAll = () => {
+    setSelectedIds(allSelected ? [] : pendingPhotos.map((p) => p.id));
+  };
+
+  const openImportPreview = (ids: number[]) => {
+    if (ids.length === 0) return;
+    setTargetImportIds(ids);
     setOverwriteExisting(false);
     setConfirmOverwrite(false);
-    const ids = useSelectedOnly && selectedIds.length > 0 ? selectedIds : pendingPhotos.map((p) => p.id);
     previewMutation.mutate({ ids, overwrite: false });
+  };
+
+  const renderStatusBadge = (p: PendingStudentPhotoItem) => {
+    if (p.match_status === 'UNMATCHED') {
+      return (
+        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-500/15 text-red-400 border border-red-500/35">
+          Unmatched
+        </span>
+      );
+    }
+    if (p.match_status === 'DUPLICATE') {
+      return (
+        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-[#F59E0B] border border-amber-500/35">
+          Duplicate
+        </span>
+      );
+    }
+    if (p.match_status === 'ALREADY_ASSIGNED') {
+      return (
+        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/15 text-sky-300 border border-sky-500/35">
+          Photo Assigned
+        </span>
+      );
+    }
+    if (p.name_mismatch) {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/35">
+          <AlertTriangle className="w-2.5 h-2.5" />
+          Check Name
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-[#34D399] border border-emerald-500/35">
+        Matched
+      </span>
+    );
+  };
+
+  const renderPhotoCard = (p: PendingStudentPhotoItem) => {
+    const checked = selectedSet.has(p.id);
+    return (
+      <div
+        key={p.id}
+        onClick={() => toggleSelect(p.id)}
+        className={`group cursor-pointer rounded-2xl p-3.5 border transition-all duration-200 ${
+          checked
+            ? 'bg-emerald-500/[0.08] border-[#34D399] shadow-md shadow-emerald-950/30'
+            : 'bg-[#111820] border-[#263442] hover:border-[#34D399]/40 hover:bg-[#161F2A]'
+        }`}
+      >
+        <div className="flex items-start gap-3">
+          <input
+            type="checkbox"
+            checked={checked}
+            onChange={() => {}}
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleSelect(p.id);
+            }}
+            aria-label={`Select photo for ${p.roll_number}`}
+            className="mt-1 w-4 h-4 rounded accent-[#10B981] cursor-pointer flex-shrink-0"
+          />
+          <img
+            src={p.photo_data_url}
+            alt={p.roll_number}
+            className="w-14 h-14 rounded-2xl object-cover border border-[#263442] flex-shrink-0"
+          />
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-mono text-xs font-extrabold text-[#34D399] truncate">{p.roll_number}</p>
+              {renderStatusBadge(p)}
+            </div>
+            <p className="text-xs font-semibold text-[#F9FAFB] truncate">{p.submitted_name}</p>
+            {p.registered_name && p.name_mismatch && (
+              <p className="text-[11px] text-amber-300/90 truncate">Registered: {p.registered_name}</p>
+            )}
+          </div>
+          <button
+            type="button"
+            title="Delete pending photo"
+            onClick={(e) => {
+              e.stopPropagation();
+              deletePhotoMutation.mutate(p.id);
+            }}
+            className="p-1.5 rounded-xl bg-[#1B2633] hover:bg-red-500/20 border border-[#263442] text-[#9CA3AF] hover:text-red-400 transition-colors flex-shrink-0"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+    );
   };
 
   return (
     <div className="space-y-6 animate-fade-slide-up">
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-[#F9FAFB]">Bulk Student Photo Import</h1>
-        <p className="text-sm text-[#9CA3AF] mt-1">
-          Stage 1: Generate class links for WhatsApp photo collection • Stage 2: Review &amp; import pending photos
-        </p>
-      </div>
-
-      {/* Stage 1: Generate Photo Collection Link */}
-      <div className="bg-[#151D27] border border-[#263442] rounded-3xl p-5 sm:p-6 space-y-5 shadow-lg">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-emerald-500/15 border border-emerald-500/35 text-[#34D399] flex items-center justify-center">
-            <Link2 className="w-5 h-5" />
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3.5">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#10B981] to-[#34D399] flex items-center justify-center shadow-lg shadow-emerald-950/50">
+            <Camera className="w-6 h-6 text-slate-950" />
           </div>
           <div>
-            <h2 className="text-base font-extrabold text-[#F9FAFB]">Stage 1 — Student Photo Collection Links</h2>
-            <p className="text-xs text-[#9CA3AF]">
-              Generate a class-specific link and share it via WhatsApp. Uploaded photos wait safely in Pending storage.
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#F9FAFB]">
+              Student Photo Management
+            </h1>
+            <p className="text-sm text-[#9CA3AF]">
+              Collect student photos with one shared upload link and assign them to student profiles
             </p>
           </div>
         </div>
-
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            createLinkMutation.mutate();
-          }}
-          className="grid grid-cols-1 sm:grid-cols-12 gap-3"
-        >
-          <div className="sm:col-span-6">
-            <input
-              required
-              value={classNameInput}
-              onChange={(e) => setClassNameInput(e.target.value)}
-              placeholder="Class / Batch Name (e.g. II IT - A)"
-              className="fv-input"
-            />
-          </div>
-          <div className="sm:col-span-3">
-            <input
-              type="number"
-              min={1}
-              max={365}
-              value={expiresDays}
-              onChange={(e) => setExpiresDays(e.target.value)}
-              placeholder="Expiry days (optional)"
-              className="fv-input"
-            />
-          </div>
-          <div className="sm:col-span-3">
-            <button
-              type="submit"
-              disabled={createLinkMutation.isPending}
-              className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] hover:brightness-110 text-slate-950 text-xs font-extrabold disabled:opacity-60"
-            >
-              {createLinkMutation.isPending ? 'Generating...' : 'Generate Collection Link'}
-            </button>
-          </div>
-        </form>
-
-        {linkError && <p className="text-xs font-semibold text-red-400">{linkError}</p>}
-
-        {linksLoading ? (
-          <p className="text-xs text-[#9CA3AF]">Loading links...</p>
-        ) : linksData.length === 0 ? (
-          <p className="text-xs text-[#9CA3AF]">No photo collection links created yet.</p>
-        ) : (
-          <div className="space-y-2.5">
-            {linksData.map((link) => (
-              <div
-                key={link.id}
-                className="p-3.5 rounded-2xl bg-[#111820] border border-[#263442] flex flex-col lg:flex-row lg:items-center justify-between gap-3"
-              >
-                <div className="space-y-1 min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-bold text-[#F9FAFB]">{link.class_name}</span>
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                        link.is_active
-                          ? 'bg-emerald-500/15 text-[#34D399] border-emerald-500/35'
-                          : 'bg-red-500/15 text-red-400 border-red-500/35'
-                      }`}
-                    >
-                      {link.is_active ? 'ACTIVE' : 'INACTIVE'}
-                    </span>
-                    <span className="text-[11px] font-semibold text-amber-300">
-                      {link.pending_count} pending
-                    </span>
-                    <span className="text-[11px] text-[#9CA3AF]">• {link.imported_count} imported</span>
-                  </div>
-                  <p className="text-[11px] font-mono text-[#9CA3AF] truncate">{buildShareUrl(link.token)}</p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyLink(link)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1B2633] hover:bg-[#233142] border border-[#263442] text-xs font-bold text-[#F9FAFB]"
-                  >
-                    <Copy className="w-3.5 h-3.5 text-[#34D399]" />
-                    {copiedId === link.id ? 'Copied!' : 'Copy Link'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleWhatsAppShare(link)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-xs font-bold text-[#34D399]"
-                  >
-                    <MessageCircle className="w-3.5 h-3.5" />
-                    WhatsApp
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => toggleLinkMutation.mutate(link.id)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1B2633] border border-[#263442] text-xs font-bold text-[#9CA3AF] hover:text-[#F9FAFB]"
-                  >
-                    {link.is_active ? (
-                      <ToggleRight className="w-4 h-4 text-[#34D399]" />
-                    ) : (
-                      <ToggleLeft className="w-4 h-4 text-[#9CA3AF]" />
-                    )}
-                    {link.is_active ? 'Deactivate' : 'Activate'}
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
       </div>
 
-      {/* Stage 2: Pending Student Photos Folder & Bulk Import */}
-      <div className="bg-[#151D27] border border-[#263442] rounded-3xl p-5 sm:p-6 space-y-5 shadow-lg">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-amber-500/15 border border-amber-500/35 text-amber-300 flex items-center justify-center">
-              <FolderOpen className="w-5 h-5" />
+      {/* SECTION 1 – GENERATE PHOTO UPLOAD LINK */}
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#151D27] via-[#151D27] to-[#111820] border border-[#263442] p-5 sm:p-6 shadow-xl">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-start gap-3.5">
+            <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-500/35 text-[#34D399] flex items-center justify-center flex-shrink-0">
+              <Link2 className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-extrabold text-[#F9FAFB]">
-                Stage 2 — Pending Photos Folder ({pendingPhotos.length})
+              <h2 className="text-lg font-extrabold text-[#F9FAFB]">Generate Photo Upload Link</h2>
+              <p className="text-xs text-[#9CA3AF] mt-0.5">
+                Students open this link to submit their Name, Roll Number, and Photo.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={generateLinkMutation.isPending || linksLoading}
+            onClick={() => generateLinkMutation.mutate()}
+            className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-gradient-to-r from-[#10B981] to-[#34D399] hover:brightness-110 text-slate-950 text-xs font-extrabold shadow-lg shadow-emerald-950/40 transition-all disabled:opacity-60 flex-shrink-0"
+          >
+            {generateLinkMutation.isPending ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Sparkles className="w-4 h-4" />
+            )}
+            Generate Upload Link
+          </button>
+        </div>
+
+        {linkError && <p className="text-xs font-semibold text-red-400 mt-3">{linkError}</p>}
+
+        {activeLink && (
+          <div className="mt-5 p-4 rounded-2xl bg-[#0B0F14]/70 border border-[#263442] flex flex-col lg:flex-row lg:items-center justify-between gap-3 animate-pop-in">
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-[#34D399] border border-emerald-500/35">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#34D399] animate-pulse" />
+                  ACTIVE PUBLIC LINK
+                </span>
+                <span className="text-[11px] text-[#9CA3AF]">
+                  {pendingPhotos.length} pending • {activeLink.imported_count} imported
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm font-mono text-[#F9FAFB] truncate select-all">{shareUrl}</p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
+              <button
+                type="button"
+                onClick={() => void handleCopyLink()}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#1B2633] hover:bg-[#233142] border border-[#263442] text-xs font-bold text-[#F9FAFB] transition-colors"
+              >
+                <Copy className="w-3.5 h-3.5 text-[#34D399]" />
+                {copied ? 'Copied!' : 'Copy Link'}
+              </button>
+              <button
+                type="button"
+                onClick={handleWhatsAppShare}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-xs font-bold text-[#34D399] transition-colors"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                Share via WhatsApp
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* SECTION 2 – STUDENT PHOTOS */}
+      <section className="rounded-3xl bg-[#151D27] border border-[#263442] p-5 sm:p-6 space-y-5 shadow-xl">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 rounded-2xl bg-[#1B2633] border border-[#263442] text-[#34D399] flex items-center justify-center flex-shrink-0">
+              <Users className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-lg font-extrabold text-[#F9FAFB]">
+                Student Photos ({pendingPhotos.length})
               </h2>
               <p className="text-xs text-[#9CA3AF]">
-                Review student-submitted photos, select files, and import them into existing student profiles.
+                Submitted photos are automatically matched by Roll Number and await your confirmation
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <select
-              value={filterLinkId}
-              onChange={(e) => {
-                setFilterLinkId(e.target.value);
-                setSelectedIds([]);
-              }}
-              className="px-3 py-2 rounded-xl border border-[#263442] bg-[#111820] text-xs font-semibold text-[#F9FAFB]"
-            >
-              <option value="">All Classes</option>
-              {linksData.map((l) => (
-                <option key={l.id} value={String(l.id)}>
-                  {l.class_name} ({l.pending_count})
-                </option>
-              ))}
-            </select>
-
-            <button
-              type="button"
-              onClick={() => {
-                const next = !selectMode;
-                setSelectMode(next);
-                if (!next) setSelectedIds([]);
-              }}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-bold ${
-                selectMode
-                  ? 'bg-emerald-500/15 border-emerald-500/40 text-[#34D399]'
-                  : 'bg-[#1B2633] border-[#263442] text-[#F9FAFB]'
-              }`}
-            >
-              <Camera className="w-3.5 h-3.5" />
-              Select Photo Files
-            </button>
-
-            {selectMode && pendingPhotos.length > 0 && (
-              <button
-                type="button"
-                onClick={() =>
-                  setSelectedIds(allSelected ? [] : pendingPhotos.map((p) => p.id))
-                }
-                className="px-3 py-2 rounded-xl bg-[#1B2633] border border-[#263442] text-xs font-bold text-[#9CA3AF] hover:text-[#F9FAFB]"
-              >
-                {allSelected ? 'Clear Selection' : 'Select All'}
-              </button>
+            {pendingPhotos.length > 0 && (
+              <label className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#111820] border border-[#263442] text-xs font-bold text-[#F9FAFB] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={allSelected}
+                  onChange={toggleSelectAll}
+                  className="w-4 h-4 rounded accent-[#10B981] cursor-pointer"
+                />
+                Select All
+              </label>
             )}
 
             {selectedIds.length > 0 && (
@@ -360,27 +391,35 @@ const AdminPhotoImportPage: React.FC = () => {
                 type="button"
                 disabled={bulkDeleteMutation.isPending}
                 onClick={() => bulkDeleteMutation.mutate(selectedIds)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/35 text-xs font-bold text-red-300"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/35 text-xs font-bold text-red-300 transition-colors"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                Delete Selected ({selectedIds.length})
+                Delete ({selectedIds.length})
               </button>
             )}
 
             <button
               type="button"
+              disabled={selectedIds.length === 0 || previewMutation.isPending}
+              onClick={() => openImportPreview(selectedIds)}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#1B2633] hover:bg-[#233142] border border-[#263442] text-xs font-bold text-[#F9FAFB] disabled:opacity-45 transition-colors"
+            >
+              <Upload className="w-3.5 h-3.5 text-[#34D399]" />
+              Import Selected Photos{selectedIds.length > 0 ? ` (${selectedIds.length})` : ''}
+            </button>
+
+            <button
+              type="button"
               disabled={pendingPhotos.length === 0 || previewMutation.isPending}
-              onClick={() => startImportPreview(selectedIds.length > 0)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] hover:brightness-110 text-slate-950 text-xs font-extrabold disabled:opacity-50"
+              onClick={() => openImportPreview(pendingPhotos.map((p) => p.id))}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] hover:brightness-110 text-slate-950 text-xs font-extrabold disabled:opacity-45 transition-all"
             >
               {previewMutation.isPending ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
-                <Upload className="w-3.5 h-3.5" />
+                <CheckCircle2 className="w-3.5 h-3.5" />
               )}
-              {selectedIds.length > 0
-                ? `Import Selected Photos (${selectedIds.length})`
-                : 'Import All Student Photos'}
+              Import All Photos
             </button>
           </div>
         </div>
@@ -388,90 +427,80 @@ const AdminPhotoImportPage: React.FC = () => {
         {importError && <p className="text-xs font-semibold text-red-400">{importError}</p>}
 
         {pendingLoading ? (
-          <div className="p-8 text-center text-xs text-[#9CA3AF]">Loading pending photos...</div>
+          <div className="py-12 text-center space-y-2">
+            <Loader2 className="w-6 h-6 animate-spin text-[#34D399] mx-auto" />
+            <p className="text-xs text-[#9CA3AF]">Loading submitted student photos...</p>
+          </div>
         ) : pendingPhotos.length === 0 ? (
-          <div className="p-10 rounded-2xl bg-[#111820] border border-[#263442] text-center text-xs text-[#9CA3AF]">
-            No pending student photos right now. Share a Stage 1 collection link with students to collect photos.
+          <div className="p-10 rounded-2xl bg-[#111820] border border-dashed border-[#263442] text-center space-y-2">
+            <ImageIcon className="w-8 h-8 text-[#6B7280] mx-auto" />
+            <p className="text-sm font-bold text-[#F9FAFB]">No pending student photos yet</p>
+            <p className="text-xs text-[#9CA3AF]">
+              Generate and share the upload link above so students can submit their photos.
+            </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
-            {pendingPhotos.map((p) => {
-              const isSelected = selectedSet.has(p.id);
-              return (
-                <div
-                  key={p.id}
-                  onClick={() => {
-                    if (!selectMode) return;
-                    setSelectedIds((prev) =>
-                      prev.includes(p.id) ? prev.filter((id) => id !== p.id) : [...prev, p.id]
-                    );
-                  }}
-                  className={`p-3.5 rounded-2xl bg-[#111820] border transition-colors ${
-                    selectMode ? 'cursor-pointer' : ''
-                  } ${
-                    isSelected
-                      ? 'border-[#34D399] bg-emerald-500/[0.08]'
-                      : 'border-[#263442] hover:border-[#34D399]/40'
-                  }`}
-                >
-                  <div className="flex items-start gap-3">
-                    {selectMode && (
-                      <input
-                        type="checkbox"
-                        checked={isSelected}
-                        onChange={() => {}}
-                        className="mt-1 w-4 h-4 rounded accent-[#10B981]"
-                      />
-                    )}
-                    <img
-                      src={p.photo_data_url}
-                      alt={p.roll_number}
-                      className="w-14 h-14 rounded-full object-cover border border-[#263442] flex-shrink-0"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="font-mono text-xs font-bold text-[#34D399] truncate">{p.roll_number}</p>
-                      <p className="text-xs font-semibold text-[#F9FAFB] truncate">{p.submitted_name}</p>
-                      <p className="text-[11px] text-[#9CA3AF] truncate">{p.class_name}</p>
-                      <p className="text-[10px] font-mono text-[#6B7280] truncate">{p.original_filename}</p>
-                    </div>
-                    <button
-                      type="button"
-                      title="Delete pending photo"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        deletePhotoMutation.mutate(p.id);
-                      }}
-                      className="p-1.5 rounded-lg bg-[#1B2633] hover:bg-red-500/20 text-[#9CA3AF] hover:text-red-400"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
+          <div className="space-y-6">
+            {/* Matched Student Photos */}
+            {matchedGroup.length > 0 && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#34D399]">
+                    Matched Student Photos ({matchedGroup.length})
+                  </h3>
                 </div>
-              );
-            })}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+                  {matchedGroup.map(renderPhotoCard)}
+                </div>
+              </div>
+            )}
+
+            {/* Unmatched Photos (Separate) */}
+            {unmatchedGroup.length > 0 && (
+              <div className="space-y-3 pt-2 border-t border-[#263442]">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-red-400">
+                  Unmatched Roll Numbers ({unmatchedGroup.length})
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+                  {unmatchedGroup.map(renderPhotoCard)}
+                </div>
+              </div>
+            )}
+
+            {/* Duplicate Submissions (Separate) */}
+            {duplicateGroup.length > 0 && (
+              <div className="space-y-3 pt-2 border-t border-[#263442]">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#F59E0B]">
+                  Duplicate Submissions ({duplicateGroup.length})
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+                  {duplicateGroup.map(renderPhotoCard)}
+                </div>
+              </div>
+            )}
           </div>
         )}
-      </div>
+      </section>
 
-      {/* Stage 2 Preview & Summary Modal */}
+      {/* Confirmation Preview & Import Summary Modal */}
       {previewOpen && (
         <div
           className="fixed inset-0 z-50 bg-[#0B0F14]/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
           onClick={() => !commitMutation.isPending && setPreviewOpen(false)}
         >
           <div
-            className="w-full max-w-4xl max-h-[90vh] bg-[#151D27] border border-[#263442] rounded-3xl shadow-2xl flex flex-col overflow-hidden"
+            className="w-full max-w-4xl max-h-[90vh] bg-[#151D27] border border-[#263442] rounded-3xl shadow-2xl flex flex-col overflow-hidden animate-pop-in"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-6 py-4 border-b border-[#263442] bg-[#111820] flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-extrabold text-[#F9FAFB]">
-                  {commitResult ? 'Photo Import Summary' : 'Preview Student Photo Matching'}
+                  {commitResult ? 'Import Summary' : 'Confirm Student Photo Import'}
                 </h3>
                 <p className="text-xs text-[#9CA3AF]">
                   {commitResult
-                    ? 'Matched photos assigned to existing student profiles'
-                    : 'Verify Roll Number and Name matches before assigning photos'}
+                    ? 'Matched photos are now active in student profiles and QR codes'
+                    : 'Review Roll Number matching before assigning photos to student profiles'}
                 </p>
               </div>
               <button
@@ -489,10 +518,10 @@ const AdminPhotoImportPage: React.FC = () => {
                   <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/35 flex items-start gap-3">
                     <CheckCircle2 className="w-5 h-5 text-[#22C55E] flex-shrink-0 mt-0.5" />
                     <div className="text-xs space-y-1">
-                      <p className="text-sm font-bold text-[#F9FAFB]">Student Photo Import Completed</p>
+                      <p className="text-sm font-bold text-[#F9FAFB]">Student Photos Imported Successfully</p>
                       <p className="text-[#9CA3AF]">
-                        Student profiles and QR codes now use the imported photos. Unmatched photos remain in Pending
-                        storage.
+                        Matched photos have been assigned to existing student profiles. Unmatched photos remain in the
+                        pending list.
                       </p>
                     </div>
                   </div>
@@ -506,11 +535,11 @@ const AdminPhotoImportPage: React.FC = () => {
                       <p className="text-xl font-extrabold text-red-400 mt-1">{commitResult.failed_count}</p>
                     </div>
                     <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30">
-                      <p className="text-[10px] font-bold text-[#F59E0B] uppercase">Unmatched (Kept Pending)</p>
+                      <p className="text-[10px] font-bold text-[#F59E0B] uppercase">Unmatched</p>
                       <p className="text-xl font-extrabold text-[#F59E0B] mt-1">{commitResult.unmatched_count}</p>
                     </div>
                     <div className="p-3.5 rounded-2xl bg-[#111820] border border-[#263442]">
-                      <p className="text-[10px] font-bold text-[#9CA3AF] uppercase">Skipped (Already Assigned)</p>
+                      <p className="text-[10px] font-bold text-[#9CA3AF] uppercase">Skipped (Assigned)</p>
                       <p className="text-xl font-extrabold text-[#F9FAFB] mt-1">
                         {commitResult.skipped_already_assigned_count}
                       </p>
@@ -525,7 +554,7 @@ const AdminPhotoImportPage: React.FC = () => {
                       <p className="text-lg font-extrabold text-[#22C55E] mt-0.5">{previewData.matched_count}</p>
                     </div>
                     <div className="p-3 rounded-2xl bg-red-500/10 border border-red-500/30">
-                      <p className="text-[10px] font-bold text-red-400 uppercase">Unmatched Roll No</p>
+                      <p className="text-[10px] font-bold text-red-400 uppercase">Unmatched</p>
                       <p className="text-lg font-extrabold text-red-400 mt-0.5">{previewData.unmatched_count}</p>
                     </div>
                     <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30">
@@ -554,9 +583,7 @@ const AdminPhotoImportPage: React.FC = () => {
                             const next = e.target.checked;
                             setOverwriteExisting(next);
                             setConfirmOverwrite(false);
-                            const ids =
-                              selectedIds.length > 0 ? selectedIds : pendingPhotos.map((p) => p.id);
-                            previewMutation.mutate({ ids, overwrite: next });
+                            previewMutation.mutate({ ids: targetImportIds, overwrite: next });
                           }}
                           className="w-4 h-4 rounded accent-[#F59E0B]"
                         />
@@ -668,7 +695,7 @@ const AdminPhotoImportPage: React.FC = () => {
                   >
                     {commitMutation.isPending
                       ? 'Importing...'
-                      : `Confirm & Import (${previewData?.matched_count ?? 0})`}
+                      : `Confirm Import (${previewData?.matched_count ?? 0})`}
                   </button>
                 </>
               )}

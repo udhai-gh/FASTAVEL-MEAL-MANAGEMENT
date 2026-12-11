@@ -186,10 +186,12 @@ const PublicPhotoUploadPage: React.FC = () => {
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="px-3.5 py-2.5 rounded-xl bg-[#111820] border border-[#263442] flex items-center justify-between">
-              <span className="text-xs text-[#9CA3AF] font-semibold">Class</span>
-              <span className="text-xs font-bold text-[#34D399]">{className}</span>
-            </div>
+            {className && className !== 'All Students' && (
+              <div className="px-3.5 py-2.5 rounded-xl bg-[#111820] border border-[#263442] flex items-center justify-between">
+                <span className="text-xs text-[#9CA3AF] font-semibold">Class</span>
+                <span className="text-xs font-bold text-[#34D399]">{className}</span>
+              </div>
+            )}
 
             <div>
               <label className="block text-xs font-bold text-[#9CA3AF] mb-1">Student Name</label>

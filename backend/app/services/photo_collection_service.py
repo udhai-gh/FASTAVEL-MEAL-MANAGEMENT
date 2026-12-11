@@ -60,13 +60,53 @@ class PhotoCollectionService:
         return link
 
     @staticmethod
-    def create_link(db: Session, admin: User, class_name: str, expires_in_days: int | None = None) -> dict:
-        clean_class = " ".join((class_name or "").strip().split())
+    def create_link(db: Session, admin: User, class_name: str = "All Students", expires_in_days: int | None = None) -> dict:
+        clean_class = " ".join((class_name or "All Students").strip().split()) or "All Students"
         if len(clean_class) < 2 or len(clean_class) > 120:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail={"code": "VALIDATION_ERROR", "message": "Class name must be 2–120 characters."},
             )
+
+        # Reuse existing active non-expired link instead of creating duplicate links
+        now = now_kolkata()
+        active_links = db.scalars(
+            select(PhotoCollectionLink)
+            .where(PhotoCollectionLink.is_active.is_(True))
+            .order_by(PhotoCollectionLink.created_at.desc())
+        ).all()
+        for existing in active_links:
+            if existing.expires_at is None or ensure_aware(existing.expires_at) >= now:
+                pending_cnt = int(
+                    db.scalar(
+                        select(func.count(PendingStudentPhoto.id)).where(
+                            PendingStudentPhoto.collection_link_id == existing.id,
+                            PendingStudentPhoto.status == "PENDING",
+                        )
+                    )
+                    or 0
+                )
+                imported_cnt = int(
+                    db.scalar(
+                        select(func.count(PendingStudentPhoto.id)).where(
+                            PendingStudentPhoto.collection_link_id == existing.id,
+                            PendingStudentPhoto.status == "IMPORTED",
+                        )
+                    )
+                    or 0
+                )
+                return {
+                    "id": existing.id,
+                    "token": existing.token,
+                    "class_name": existing.class_name,
+                    "is_active": existing.is_active,
+                    "expires_at": existing.expires_at.isoformat() if existing.expires_at else None,
+                    "created_at": existing.created_at.isoformat(),
+                    "pending_count": pending_cnt,
+                    "imported_count": imported_cnt,
+                    "reused": True,
+                }
+
         expires_at = None
         if expires_in_days is not None:
             if expires_in_days < 1 or expires_in_days > 365:
@@ -74,7 +114,7 @@ class PhotoCollectionService:
                     status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                     detail={"code": "VALIDATION_ERROR", "message": "Expiry days must be between 1 and 365."},
                 )
-            expires_at = now_kolkata() + timedelta(days=expires_in_days)
+            expires_at = now + timedelta(days=expires_in_days)
 
         link = PhotoCollectionLink(
             token=secrets.token_urlsafe(18),
@@ -238,23 +278,59 @@ class PhotoCollectionService:
         if link_id is not None:
             q = q.where(PendingStudentPhoto.collection_link_id == link_id)
         rows = db.execute(q).all()
-        return [
-            {
-                "id": p.id,
-                "collection_link_id": p.collection_link_id,
-                "class_name": class_name,
-                "roll_number": p.roll_number,
-                "submitted_name": p.submitted_name,
-                "photo_data_url": p.photo_data_url,
-                "original_filename": p.original_filename,
-                "mime_type": p.mime_type,
-                "file_size_bytes": p.file_size_bytes,
-                "status": p.status,
-                "created_at": p.created_at.isoformat(),
-                "imported_at": p.imported_at.isoformat() if p.imported_at else None,
-            }
-            for p, class_name in rows
-        ]
+
+        students_by_sid = {
+            s.student_id.strip().upper(): s
+            for s in db.scalars(select(Student)).all()
+            if s.student_id
+        }
+        seen_rolls: set[str] = set()
+        result: list[dict] = []
+
+        for p, class_name in rows:
+            roll = p.roll_number.strip().upper()
+            student = students_by_sid.get(roll)
+            is_dup = p.status == "PENDING" and roll in seen_rolls
+            if p.status == "PENDING":
+                seen_rolls.add(roll)
+
+            if is_dup:
+                match_status = "DUPLICATE"
+                registered_name = student.name if student else None
+                has_existing_photo = bool(student and student.profile_photo_url)
+                name_mismatch = False
+            elif not student:
+                match_status = "UNMATCHED"
+                registered_name = None
+                has_existing_photo = False
+                name_mismatch = False
+            else:
+                registered_name = student.name
+                has_existing_photo = bool(student.profile_photo_url)
+                name_mismatch = not _names_roughly_match(p.submitted_name, student.name)
+                match_status = "ALREADY_ASSIGNED" if has_existing_photo else "MATCHED"
+
+            result.append(
+                {
+                    "id": p.id,
+                    "collection_link_id": p.collection_link_id,
+                    "class_name": class_name,
+                    "roll_number": p.roll_number,
+                    "submitted_name": p.submitted_name,
+                    "photo_data_url": p.photo_data_url,
+                    "original_filename": p.original_filename,
+                    "mime_type": p.mime_type,
+                    "file_size_bytes": p.file_size_bytes,
+                    "status": p.status,
+                    "created_at": p.created_at.isoformat(),
+                    "imported_at": p.imported_at.isoformat() if p.imported_at else None,
+                    "match_status": match_status,
+                    "registered_name": registered_name,
+                    "has_existing_photo": has_existing_photo,
+                    "name_mismatch": name_mismatch,
+                }
+            )
+        return result
 
     @staticmethod
     def _build_import_plan(
