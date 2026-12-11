@@ -5,6 +5,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { studentService } from '../../services';
 import { FoodCategoryBadge } from '../../components/FoodCategoryBadge';
 import { MealIcon, mealThemes } from '../../components/MealIcon';
+import { MealQRCode } from '../../components/MealQRCode';
 import {
   Building2,
   CalendarDays,
@@ -14,6 +15,7 @@ import {
   QrCode,
   RefreshCw,
   Sparkles,
+  User as UserIcon,
   Utensils,
   X,
   XCircle,
@@ -128,6 +130,13 @@ const StudentDashboard: React.FC = () => {
     refetchInterval: activeQR ? 3500 : 15000,
   });
 
+  const { data: studentProfile } = useQuery({
+    queryKey: ['student-profile', user?.user_id],
+    queryFn: () => studentService.getProfile().then((r) => r.data.data as { profile_photo_url?: string | null }),
+    enabled: !!user?.user_id,
+    staleTime: 30_000,
+  });
+
   // Detect live transition from QR Active -> Received for the logged-in student only
   useEffect(() => {
     if (!activeQR || !data) return;
@@ -148,9 +157,21 @@ const StudentDashboard: React.FC = () => {
       <div className="bg-[#151D27] rounded-3xl border border-[#263442] shadow-lg shadow-black/25 p-5 sm:p-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#10B981] to-[#34D399] text-slate-950 flex items-center justify-center text-xl font-extrabold shadow-lg shadow-emerald-950/50 flex-shrink-0">
-              {user?.name?.[0] || 'S'}
-            </div>
+            <Link
+              to="/student/profile"
+              title="Open My Profile"
+              className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#10B981] to-[#34D399] text-slate-950 flex items-center justify-center text-xl font-extrabold shadow-lg shadow-emerald-950/50 flex-shrink-0 overflow-hidden border border-emerald-500/40"
+            >
+              {studentProfile?.profile_photo_url ? (
+                <img
+                  src={studentProfile.profile_photo_url}
+                  alt={user?.name || 'Student'}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                user?.name?.[0] || 'S'
+              )}
+            </Link>
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-xl sm:text-2xl font-extrabold text-[#F9FAFB]">{user?.name}</h1>
@@ -171,6 +192,13 @@ const StudentDashboard: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+            <Link
+              to="/student/profile"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1B2633] hover:bg-[#233142] border border-[#263442] text-[#F9FAFB] text-xs font-bold transition-all"
+            >
+              <UserIcon className="w-3.5 h-3.5 text-[#34D399]" />
+              My Profile
+            </Link>
             <Link
               to="/student/weekly-menu"
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] hover:brightness-110 text-slate-950 text-xs font-bold shadow-md transition-all"
@@ -486,13 +514,12 @@ const StudentDashboard: React.FC = () => {
                 <CountdownBadge expiresAt={activeQR.expires_at} />
               </div>
 
-              <div className="p-4 rounded-3xl bg-white border-2 border-[#263442] shadow-lg inline-block">
-                <img
-                  src={activeQR.qr_image}
-                  alt={`${activeQR.meal_label} QR Code`}
-                  className="w-56 h-56 mx-auto rounded-xl"
-                />
-              </div>
+              <MealQRCode
+                qrImage={activeQR.qr_image}
+                mealLabel={activeQR.meal_label}
+                photoUrl={activeQR.profile_photo_url ?? studentProfile?.profile_photo_url}
+                studentName={user?.name}
+              />
 
               <div className="bg-[#1B2633] rounded-2xl p-3.5 text-left border border-[#263442] space-y-1.5">
                 <div className="flex justify-between text-xs">

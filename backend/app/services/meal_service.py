@@ -40,9 +40,9 @@ from app.utils.time_utils import (
 def _qr_to_base64_png(data: str) -> str:
     qr = qrcode.QRCode(
         version=1,
-        error_correction=qrcode.constants.ERROR_CORRECT_M,
+        error_correction=qrcode.constants.ERROR_CORRECT_H,
         box_size=10,
-        border=3,
+        border=4,
     )
     qr.add_data(data)
     qr.make(fit=True)
@@ -339,6 +339,7 @@ class MealService:
             "meal_type": meal_type,
             "meal_label": meal_label,
             "food_category": student.food_category,
+            "profile_photo_url": student.profile_photo_url,
             "session_date": str(today),
             "timing_display": f"{format_time_12h(session.start_time)} – {format_time_12h(session.end_time)}",
             "expires_at": ensure_aware(token.expires_at).isoformat(),
@@ -469,6 +470,7 @@ class MealService:
             "department": student.department,
             "hostel_name": student.hostel_name,
             "food_category": student.food_category,
+            "profile_photo_url": student.profile_photo_url,
             "meal_type": session.meal_type,
             "meal_label": meal_label,
             "timing_display": f"{format_time_12h(session.start_time)} – {format_time_12h(session.end_time)}",
@@ -580,6 +582,7 @@ class MealService:
             "department": student.department,
             "hostel_name": student.hostel_name,
             "food_category": student.food_category,
+            "profile_photo_url": student.profile_photo_url,
             "meal_type": session.meal_type,
             "meal_label": meal_label,
             "menu_item": _menu_for_category(session, student.food_category),

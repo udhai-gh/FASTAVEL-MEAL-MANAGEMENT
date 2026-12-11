@@ -43,6 +43,7 @@ export interface StudentRow {
   department: string;
   hostel_name: string;
   food_category: string;
+  profile_photo_url?: string | null;
   first_login_completed: number;
   account_status: string;
   is_active: number;

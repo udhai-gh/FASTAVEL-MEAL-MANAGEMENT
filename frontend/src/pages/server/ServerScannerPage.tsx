@@ -12,6 +12,7 @@ import {
   Keyboard,
   RefreshCw,
   ScanLine,
+  User,
   Volume2,
   VolumeX,
   X,
@@ -361,15 +362,30 @@ const ServerScannerPage: React.FC = () => {
               <FoodCategoryBadge category={verifiedData.food_category} size="lg" />
             </div>
 
-            {/* Student Identity Card */}
-            <div className="bg-[#1B2633] rounded-2xl p-4 space-y-2.5 border border-[#263442]">
-              <div className="flex items-center justify-between">
-                <span className="text-xs text-[#9CA3AF]">Student Name</span>
-                <span className="text-base font-extrabold text-[#F9FAFB]">{verifiedData.student_name}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-xs text-[#9CA3AF]">Student ID</span>
-                <span className="text-sm font-mono font-bold text-[#34D399]">{verifiedData.student_id}</span>
+            {/* Student Identity Card with Prominent Profile Photo */}
+            <div className="bg-[#1B2633] rounded-2xl p-4 space-y-3 border border-[#263442]">
+              <div className="flex items-center gap-4 pb-3 border-b border-[#263442]">
+                <div className="w-16 h-16 rounded-2xl bg-[#111820] border-2 border-[#10B981]/50 flex items-center justify-center overflow-hidden flex-shrink-0 shadow-md">
+                  {verifiedData.profile_photo_url ? (
+                    <img
+                      src={verifiedData.profile_photo_url}
+                      alt={verifiedData.student_name}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <User className="w-8 h-8 text-[#34D399]" />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-base font-extrabold text-[#F9FAFB] truncate">{verifiedData.student_name}</p>
+                  <p className="text-sm font-mono font-bold text-[#34D399] mt-0.5">{verifiedData.student_id}</p>
+                  <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-[#34D399] text-[10px] font-bold uppercase">
+                      Valid • Unused
+                    </span>
+                    <span className="text-[11px] font-mono text-[#9CA3AF]">{verifiedData.session_date}</span>
+                  </div>
+                </div>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-xs text-[#9CA3AF] flex items-center gap-1">
@@ -411,8 +427,23 @@ const ServerScannerPage: React.FC = () => {
       {/* APPROVED SUCCESS ANIMATION */}
       {phase === 'approved' && approvedData && (
         <div className="bg-[#151D27] rounded-3xl border-2 border-[#22C55E]/70 shadow-2xl p-7 text-center space-y-5 animate-success-bounce">
-          <div className="w-20 h-20 rounded-full bg-[#22C55E]/15 border border-[#22C55E]/40 text-[#22C55E] flex items-center justify-center mx-auto">
-            <CheckCircle2 className="w-12 h-12" />
+          <div className="relative w-20 h-20 mx-auto">
+            <div className="w-20 h-20 rounded-full bg-[#22C55E]/15 border-2 border-[#22C55E]/50 text-[#22C55E] flex items-center justify-center overflow-hidden">
+              {approvedData.profile_photo_url ? (
+                <img
+                  src={approvedData.profile_photo_url}
+                  alt={approvedData.student_name}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <CheckCircle2 className="w-12 h-12" />
+              )}
+            </div>
+            {approvedData.profile_photo_url && (
+              <div className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-[#22C55E] text-slate-950 flex items-center justify-center border-2 border-[#151D27]">
+                <CheckCircle2 className="w-4 h-4" />
+              </div>
+            )}
           </div>
           <div>
             <h2 className="text-2xl font-extrabold text-[#22C55E]">{approvedData.message}</h2>
