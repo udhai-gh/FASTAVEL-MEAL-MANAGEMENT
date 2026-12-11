@@ -17,6 +17,7 @@ import {
   ToggleRight,
   Trash2,
   Upload,
+  User,
   X,
 } from 'lucide-react';
 import type { AdminStudent, BulkDeleteStudentsResponse, FoodCategory } from '../../types';
@@ -451,7 +452,22 @@ const AdminStudentsPage: React.FC = () => {
                           />
                         </td>
                         <td className="px-5 py-3.5 font-mono font-bold text-[#34D399]">{s.student_id}</td>
-                        <td className="px-5 py-3.5 font-semibold text-[#F9FAFB]">{s.name}</td>
+                        <td className="px-5 py-3.5">
+                          <div className="flex items-center gap-3">
+                            <div className="w-9 h-9 rounded-full bg-[#1B2633] border border-[#263442] flex items-center justify-center overflow-hidden flex-shrink-0">
+                              {s.profile_photo_url ? (
+                                <img
+                                  src={s.profile_photo_url}
+                                  alt={s.name}
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <User className="w-4 h-4 text-[#9CA3AF]" />
+                              )}
+                            </div>
+                            <span className="font-semibold text-[#F9FAFB]">{s.name}</span>
+                          </div>
+                        </td>
                         <td className="px-5 py-3.5 text-xs text-[#9CA3AF]">{s.email}</td>
                         <td className="px-5 py-3.5 text-[#F9FAFB]/85">{s.department}</td>
                         <td className="px-5 py-3.5 text-[#F9FAFB]/85">{s.hostel_name}</td>

@@ -223,6 +223,7 @@ export interface AdminStudent {
   department: string;
   hostel_name: string;
   food_category: FoodCategory;
+  profile_photo_url?: string | null;
   first_login_completed: boolean;
   account_status: string;
   is_active: boolean;

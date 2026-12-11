@@ -223,6 +223,7 @@ adminRouter.get('/students', async (c) => {
     department: s.department,
     hostel_name: s.hostel_name,
     food_category: s.food_category,
+    profile_photo_url: s.profile_photo_url ?? null,
     first_login_completed: s.first_login_completed === 1,
     account_status: s.account_status,
     is_active: s.is_active === 1,
