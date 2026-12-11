@@ -2420,6 +2420,51 @@ def test_admin_bulk_upload_student_photos_by_roll_number(client: TestClient, db_
     assert profile_res.json()["data"]["profile_photo_url"] == valid_data_url
 
 
+def test_admin_update_student_edit_and_delete_photo(client: TestClient, db_session: Session):
+    import base64
+
+    entities = _seed_entities(db_session)
+    student_db_id = entities["student"].id
+
+    adm_tok = client.post(
+        "/api/v1/auth/login",
+        json={"username": "admin@fastavel.edu", "password": "Admin@1234"},
+    ).json()["data"]["access_token"]
+    admin_headers = {"Authorization": f"Bearer {adm_tok}"}
+
+    png_b64 = base64.b64encode(
+        b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + b"\x00" * 16
+    ).decode("ascii")
+    valid_data_url = f"data:image/png;base64,{png_b64}"
+
+    # Invalid photo payload is rejected
+    bad_res = client.put(
+        f"/api/v1/admin/students/{student_db_id}",
+        json={"profile_photo_url": "data:text/plain;base64,aGVsbG8="},
+        headers=admin_headers,
+    )
+    assert bad_res.status_code == 422
+
+    # Edit photo via Update Student
+    edit_res = client.put(
+        f"/api/v1/admin/students/{student_db_id}",
+        json={"profile_photo_url": valid_data_url},
+        headers=admin_headers,
+    )
+    assert edit_res.status_code == 200
+    assert edit_res.json()["data"]["profile_photo_url"] == valid_data_url
+
+    # Delete photo via Update Student
+    del_res = client.put(
+        f"/api/v1/admin/students/{student_db_id}",
+        json={"remove_photo": True},
+        headers=admin_headers,
+    )
+    assert del_res.status_code == 200
+    assert del_res.json()["data"]["profile_photo_url"] is None
+
+
+
 
 
 

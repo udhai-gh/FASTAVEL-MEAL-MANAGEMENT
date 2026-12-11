@@ -31,6 +31,8 @@ class StudentUpdateRequest(BaseModel):
     food_category: str | None = Field(default=None, pattern=r"^(VEG|NON_VEG)$")
     is_active: bool | None = None
     password: str | None = Field(default=None, min_length=6, max_length=128)
+    profile_photo_url: str | None = Field(default=None, max_length=750000)
+    remove_photo: bool = False
 
 
 class ServerCreateRequest(BaseModel):
