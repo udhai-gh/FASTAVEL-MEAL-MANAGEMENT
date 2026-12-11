@@ -180,33 +180,33 @@ class RegistrationService:
                 detail={"code": "INVALID_HOSTEL", "message": "Please select an active Hostel Name."},
             )
 
-        # Validate photo if provided (JPG, JPEG, PNG <= 512 KB)
-        data_url: str | None = None
-        safe_name: str | None = None
-        mime: str | None = None
-        file_size = 0
-        if photo_bytes is not None and len(photo_bytes) > 0:
-            safe_name = (filename or "photo.jpg").strip()[:255]
-            ext = safe_name.rsplit(".", 1)[-1].lower() if "." in safe_name else ""
-            if ext not in {"jpg", "jpeg", "png"}:
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                    detail={"code": "INVALID_FILE_TYPE", "message": "Only JPG, JPEG, and PNG images are allowed."},
-                )
-            if len(photo_bytes) > MAX_PENDING_PHOTO_BYTES:
-                raise HTTPException(
-                    status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                    detail={"code": "FILE_TOO_LARGE", "message": "Photo must be at most 512 KB."},
-                )
-            mime = _detect_jpg_or_png(photo_bytes)
-            expected_mime = "image/png" if ext == "png" else "image/jpeg"
-            if mime != expected_mime:
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                    detail={"code": "INVALID_IMAGE_CONTENT", "message": "Uploaded file is not a valid JPG/JPEG/PNG image."},
-                )
-            data_url = f"data:{mime};base64,{base64.b64encode(photo_bytes).decode('ascii')}"
-            file_size = len(photo_bytes)
+        # Validate photo (JPG, JPEG, PNG <= 512 KB, compulsory)
+        if not photo_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail={"code": "VALIDATION_ERROR", "message": "Student Photo upload is required."},
+            )
+        safe_name = (filename or "photo.jpg").strip()[:255]
+        ext = safe_name.rsplit(".", 1)[-1].lower() if "." in safe_name else ""
+        if ext not in {"jpg", "jpeg", "png"}:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail={"code": "INVALID_FILE_TYPE", "message": "Only JPG, JPEG, and PNG images are allowed."},
+            )
+        if len(photo_bytes) > MAX_PENDING_PHOTO_BYTES:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail={"code": "FILE_TOO_LARGE", "message": "Photo must be at most 512 KB."},
+            )
+        mime = _detect_jpg_or_png(photo_bytes)
+        expected_mime = "image/png" if ext == "png" else "image/jpeg"
+        if mime != expected_mime:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail={"code": "INVALID_IMAGE_CONTENT", "message": "Uploaded file is not a valid JPG/JPEG/PNG image."},
+            )
+        data_url = f"data:{mime};base64,{base64.b64encode(photo_bytes).decode('ascii')}"
+        file_size = len(photo_bytes)
 
         # Check against existing student/user records
         existing_student = db.scalar(select(Student).where(func.upper(Student.student_id) == clean_sid))

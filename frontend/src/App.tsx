@@ -17,7 +17,6 @@ import AdminDashboard from './pages/admin/AdminDashboard';
 import AdminMealsPage from './pages/admin/AdminMealsPage';
 import AdminWeeklyMenuPage from './pages/admin/AdminWeeklyMenuPage';
 import AdminStudentsPage from './pages/admin/AdminStudentsPage';
-import AdminPhotoImportPage from './pages/admin/AdminPhotoImportPage';
 import AdminRegistrationsPage from './pages/admin/AdminRegistrationsPage';
 import AdminServersPage from './pages/admin/AdminServersPage';
 import PublicPhotoUploadPage from './pages/PublicPhotoUploadPage';
@@ -107,7 +106,6 @@ function App() {
                       <Route path="weekly-menu" element={<AdminWeeklyMenuPage />} />
                       <Route path="students" element={<AdminStudentsPage />} />
                       <Route path="registrations" element={<AdminRegistrationsPage />} />
-                      <Route path="photo-import" element={<AdminPhotoImportPage />} />
                       <Route path="servers" element={<AdminServersPage />} />
                       <Route path="collections" element={<AdminCollectionsPage />} />
                       <Route path="rejected" element={<AdminRejectedAuditPage />} />

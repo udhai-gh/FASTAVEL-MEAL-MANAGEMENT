@@ -2914,7 +2914,7 @@ def test_student_self_registration_and_admin_approval(client: TestClient, db_ses
     del_res = client.delete(f"/api/v1/admin/registrations/{reg2_id}", headers=admin_headers)
     assert del_res.status_code == 200
 
-    # 8. Registration without photo succeeds (photo is optional)
+    # 8. Registration without photo is rejected (photo is compulsory)
     no_photo_reg = client.post(
         f"/api/v1/public/photo-collection/{token}/register",
         data={
@@ -2927,11 +2927,7 @@ def test_student_self_registration_and_admin_approval(client: TestClient, db_ses
             "hostel_name": "H BLOCK",
         },
     )
-    assert no_photo_reg.status_code == 200
-    no_photo_id = no_photo_reg.json()["data"]["id"]
-    app_no_photo = client.post(f"/api/v1/admin/registrations/{no_photo_id}/approve", headers=admin_headers)
-    assert app_no_photo.status_code == 200
-    assert app_no_photo.json()["data"]["photo_data_url"] is None
+    assert no_photo_reg.status_code == 422
 
 
 

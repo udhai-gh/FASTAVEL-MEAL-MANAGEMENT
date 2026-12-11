@@ -142,6 +142,10 @@ const PublicRegistrationPage: React.FC = () => {
       setSubmitError('College Email must be a valid @kce.ac.in address.');
       return;
     }
+    if (!photoFile) {
+      setSubmitError('Please upload a JPG, JPEG, or PNG Student Photo.');
+      return;
+    }
 
     setSubmitting(true);
     setSubmitError('');
@@ -154,9 +158,7 @@ const PublicRegistrationPage: React.FC = () => {
       formData.append('year', year);
       formData.append('food_category', foodCategory);
       formData.append('hostel_name', hostelName);
-      if (photoFile) {
-        formData.append('photo', photoFile);
-      }
+      formData.append('photo', photoFile);
 
       const res = await publicPhotoService.submitRegistration(token, formData);
       const d = res.data?.data;
@@ -339,7 +341,7 @@ const PublicRegistrationPage: React.FC = () => {
 
             <div>
               <label className="block text-xs font-bold text-[#9CA3AF] mb-1.5">
-                Student Photo <span className="text-[11px] font-normal text-[#6B7280]">(Optional — JPG, JPEG, PNG)</span>
+                Student Photo * (JPG, JPEG, PNG)
               </label>
               <label className="cursor-pointer block rounded-2xl border-2 border-dashed border-[#263442] bg-[#111820] hover:border-[#10B981]/60 p-4 text-center transition-colors">
                 <input

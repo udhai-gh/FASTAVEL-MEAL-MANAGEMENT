@@ -5,7 +5,6 @@ import { FoodCategoryBadge } from '../components/FoodCategoryBadge';
 import {
   CalendarClock,
   CalendarDays,
-  Camera,
   ClipboardList,
   Clock,
   History,
@@ -49,7 +48,6 @@ const navByRole: Record<UserRole, NavItem[]> = {
     { to: '/admin/meals', label: 'Meal Timings', icon: <CalendarClock className="w-4 h-4" /> },
     { to: '/admin/students', label: 'Students', icon: <Users className="w-4 h-4" /> },
     { to: '/admin/registrations', label: 'Registrations', icon: <UserPlus className="w-4 h-4" /> },
-    { to: '/admin/photo-import', label: 'Photo Management', icon: <Camera className="w-4 h-4" /> },
     { to: '/admin/servers', label: 'Food Servers', icon: <ShieldCheck className="w-4 h-4" /> },
     { to: '/admin/collections', label: 'Meal Collections', icon: <ClipboardList className="w-4 h-4" /> },
     { to: '/admin/rejected', label: 'Rejected & Audit', icon: <ShieldAlert className="w-4 h-4" /> },
