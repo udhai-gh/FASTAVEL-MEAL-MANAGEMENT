@@ -64,7 +64,6 @@ const PublicPhotoUploadPage: React.FC = () => {
   const { token = '' } = useParams<{ token: string }>();
   const [linkLoading, setLinkLoading] = useState(true);
   const [linkError, setLinkError] = useState('');
-  const [className, setClassName] = useState('');
 
   const [studentName, setStudentName] = useState('');
   const [rollNumber, setRollNumber] = useState('');
@@ -76,7 +75,6 @@ const PublicPhotoUploadPage: React.FC = () => {
   const [submittedInfo, setSubmittedInfo] = useState<{
     roll_number: string;
     submitted_name: string;
-    class_name: string;
   } | null>(null);
 
   useEffect(() => {
@@ -85,9 +83,8 @@ const PublicPhotoUploadPage: React.FC = () => {
     setLinkError('');
     publicPhotoService
       .getLinkInfo(token)
-      .then((res) => {
+      .then(() => {
         if (!active) return;
-        setClassName(res.data?.data?.class_name || '');
       })
       .catch((err: unknown) => {
         if (!active) return;
@@ -135,7 +132,6 @@ const PublicPhotoUploadPage: React.FC = () => {
       setSubmittedInfo({
         roll_number: d?.roll_number || rollNumber.trim().toUpperCase(),
         submitted_name: d?.submitted_name || studentName.trim(),
-        class_name: d?.class_name || className,
       });
     } catch (err: unknown) {
       const e = err as { response?: { data?: { error?: { message?: string } } } };
@@ -177,8 +173,7 @@ const PublicPhotoUploadPage: React.FC = () => {
             <h2 className="text-base font-extrabold text-[#F9FAFB]">Photo Submitted!</h2>
             <p className="text-xs text-[#9CA3AF]">
               Your photo for <strong className="text-[#34D399] font-mono">{submittedInfo.roll_number}</strong> (
-              {submittedInfo.submitted_name}) has been saved to Pending Review for{' '}
-              <strong className="text-[#F9FAFB]">{submittedInfo.class_name}</strong>.
+              {submittedInfo.submitted_name}) has been saved to Pending Review.
             </p>
             <p className="text-[11px] text-[#9CA3AF]">
               Admin will verify and import it into your Fastavel profile shortly.
@@ -186,13 +181,6 @@ const PublicPhotoUploadPage: React.FC = () => {
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
-            {className && className !== 'All Students' && (
-              <div className="px-3.5 py-2.5 rounded-xl bg-[#111820] border border-[#263442] flex items-center justify-between">
-                <span className="text-xs text-[#9CA3AF] font-semibold">Class</span>
-                <span className="text-xs font-bold text-[#34D399]">{className}</span>
-              </div>
-            )}
-
             <div>
               <label className="block text-xs font-bold text-[#9CA3AF] mb-1">Student Name</label>
               <input
