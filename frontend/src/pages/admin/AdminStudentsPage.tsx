@@ -5,12 +5,14 @@ import { FoodCategoryBadge } from '../../components/FoodCategoryBadge';
 import BulkImportStudentsModal, { type StudentExcelMode } from '../../components/BulkImportStudentsModal';
 import {
   AlertTriangle,
+  Camera,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Download,
   Edit2,
   FileSpreadsheet,
+  Loader2,
   Plus,
   Search,
   ToggleLeft,
@@ -23,6 +25,38 @@ import {
 import type { AdminStudent, BulkDeleteStudentsResponse, FoodCategory } from '../../types';
 
 const PAGE_SIZE = 25;
+
+async function compressStudentPhotoToDataUrl(file: File): Promise<string> {
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+    throw new Error(`Unsupported image type: ${file.name}`);
+  }
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const size = 256;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        reject(new Error('Canvas unavailable'));
+        return;
+      }
+      const minDim = Math.min(img.width, img.height);
+      const sx = (img.width - minDim) / 2;
+      const sy = (img.height - minDim) / 2;
+      ctx.drawImage(img, sx, sy, minDim, minDim, 0, 0, size, size);
+      resolve(canvas.toDataURL('image/jpeg', 0.85));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error(`Unable to read ${file.name}`));
+    };
+    img.src = url;
+  });
+}
 
 const AdminStudentsPage: React.FC = () => {
   const queryClient = useQueryClient();
@@ -45,6 +79,17 @@ const AdminStudentsPage: React.FC = () => {
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [bulkDeleteError, setBulkDeleteError] = useState('');
   const [actionBanner, setActionBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const [photoModalOpen, setPhotoModalOpen] = useState(false);
+  const [photoUploading, setPhotoUploading] = useState(false);
+  const [photoError, setPhotoError] = useState('');
+  const [photoResult, setPhotoResult] = useState<{
+    updated_count: number;
+    invalid_count: number;
+    unmatched_ids: string[];
+    total_submitted: number;
+  } | null>(null);
 
   const [form, setForm] = useState({
     student_id: '',
@@ -221,6 +266,69 @@ const AdminStudentsPage: React.FC = () => {
     );
   };
 
+  const handleBulkPhotoSelect = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setPhotoUploading(true);
+    setPhotoError('');
+    setPhotoResult(null);
+    try {
+      const prepared: Array<{ student_id: string; photo_data_url: string }> = [];
+      let localInvalid = 0;
+      for (const file of Array.from(files)) {
+        const stem = file.name.replace(/\.[^.]+$/, '').trim().toUpperCase();
+        if (!stem) {
+          localInvalid++;
+          continue;
+        }
+        try {
+          const dataUrl = await compressStudentPhotoToDataUrl(file);
+          prepared.push({ student_id: stem, photo_data_url: dataUrl });
+        } catch {
+          localInvalid++;
+        }
+      }
+
+      if (prepared.length === 0) {
+        setPhotoError('No valid JPEG, PNG, or WebP images were found in your selection.');
+        return;
+      }
+
+      let updatedTotal = 0;
+      let invalidTotal = localInvalid;
+      const unmatchedAll: string[] = [];
+
+      for (let i = 0; i < prepared.length; i += 20) {
+        const batch = prepared.slice(i, i + 20);
+        const res = await adminService.bulkUploadStudentPhotos(batch);
+        const d = res.data.data as {
+          updated_count: number;
+          invalid_count: number;
+          unmatched_ids: string[];
+        };
+        updatedTotal += d.updated_count || 0;
+        invalidTotal += d.invalid_count || 0;
+        if (Array.isArray(d.unmatched_ids)) {
+          unmatchedAll.push(...d.unmatched_ids);
+        }
+      }
+
+      setPhotoResult({
+        updated_count: updatedTotal,
+        invalid_count: invalidTotal,
+        unmatched_ids: unmatchedAll,
+        total_submitted: files.length,
+      });
+      if (updatedTotal > 0) {
+        queryClient.invalidateQueries({ queryKey: ['admin-students'] });
+      }
+    } catch (err: unknown) {
+      const e = err as { response?: { data?: { error?: { message?: string } } } };
+      setPhotoError(e?.response?.data?.error?.message || 'Failed to upload student photos.');
+    } finally {
+      setPhotoUploading(false);
+    }
+  };
+
   const openCreate = () => {
     setEditing(null);
     setForm({
@@ -271,6 +379,18 @@ const AdminStudentsPage: React.FC = () => {
           >
             <Trash2 className="w-4 h-4" />
             Delete Selected {selectedIds.length > 0 ? `(${selectedIds.length})` : ''}
+          </button>
+          <button
+            onClick={() => {
+              setPhotoError('');
+              setPhotoResult(null);
+              setPhotoModalOpen(true);
+            }}
+            disabled={isBusy}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#1B2633] hover:bg-[#233142] border border-[#263442] text-[#F9FAFB] text-xs font-bold disabled:opacity-50"
+          >
+            <Camera className="w-4 h-4 text-[#34D399]" />
+            Upload Photos
           </button>
           <button
             onClick={openCreate}
@@ -820,6 +940,105 @@ const AdminStudentsPage: React.FC = () => {
           queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] });
         }}
       />
+
+      {/* Bulk Upload Student Photos by Roll Number */}
+      {photoModalOpen && (
+        <div className="fixed inset-0 z-50 bg-[#0B0F14]/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-[#151D27] border border-[#263442] rounded-3xl shadow-2xl p-6 space-y-4 animate-pop-in">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-[#34D399] flex items-center justify-center">
+                  <Camera className="w-4 h-4" />
+                </div>
+                <h2 className="text-base font-extrabold text-[#F9FAFB]">Bulk Upload Student Photos</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPhotoModalOpen(false)}
+                disabled={photoUploading}
+                className="p-1.5 rounded-lg bg-[#1B2633] border border-[#263442] text-[#9CA3AF] hover:text-[#F9FAFB]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="rounded-2xl bg-[#111820] border border-[#263442] p-4 space-y-2 text-xs text-[#9CA3AF]">
+              <p className="font-bold text-[#F9FAFB]">How it works:</p>
+              <p>
+                Name each photo file with the student&apos;s <span className="text-[#34D399] font-semibold">Student ID / Roll No</span>{' '}
+                (e.g. <span className="font-mono text-[#F9FAFB]">717825F201.jpg</span>,{' '}
+                <span className="font-mono text-[#F9FAFB]">717825F255.png</span>).
+              </p>
+              <p>Select all photos at once (Ctrl+A) and they will automatically match and save to each student&apos;s profile &amp; QR.</p>
+            </div>
+
+            {photoError && (
+              <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/35 text-xs text-red-400 font-semibold">
+                {photoError}
+              </div>
+            )}
+
+            {photoResult && (
+              <div className="p-3.5 rounded-2xl bg-[#22C55E]/10 border border-[#22C55E]/35 space-y-1.5 text-xs">
+                <p className="font-bold text-[#34D399]">
+                  Updated {photoResult.updated_count} of {photoResult.total_submitted} student photo(s).
+                </p>
+                {photoResult.unmatched_ids.length > 0 && (
+                  <p className="text-amber-400">
+                    Unmatched Roll Numbers ({photoResult.unmatched_ids.length}):{' '}
+                    <span className="font-mono">{photoResult.unmatched_ids.slice(0, 10).join(', ')}</span>
+                    {photoResult.unmatched_ids.length > 10 ? ' ...' : ''}
+                  </p>
+                )}
+                {photoResult.invalid_count > 0 && (
+                  <p className="text-red-400">Skipped {photoResult.invalid_count} invalid image file(s).</p>
+                )}
+              </div>
+            )}
+
+            <input
+              ref={photoInputRef}
+              type="file"
+              multiple
+              accept="image/jpeg,image/png,image/webp"
+              className="hidden"
+              onChange={(e) => {
+                handleBulkPhotoSelect(e.target.files);
+                e.target.value = '';
+              }}
+            />
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setPhotoModalOpen(false)}
+                disabled={photoUploading}
+                className="px-4 py-2.5 rounded-xl border border-[#263442] bg-[#1B2633] text-xs font-bold text-[#9CA3AF] hover:text-[#F9FAFB]"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={() => photoInputRef.current?.click()}
+                disabled={photoUploading}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] hover:brightness-110 text-slate-950 text-xs font-extrabold disabled:opacity-60"
+              >
+                {photoUploading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Uploading...
+                  </>
+                ) : (
+                  <>
+                    <Upload className="w-4 h-4" />
+                    Select Photo Files
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -1,9 +1,11 @@
+import base64
 import csv
 import io
 from datetime import date, time
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -401,6 +403,84 @@ def toggle_student_status(
     return APIResponse(
         data={"id": student.id, "is_active": new_status, "account_status": student.account_status},
         message=f"Student {'activated' if new_status else 'deactivated'}.",
+    )
+
+
+class BulkPhotoItem(BaseModel):
+    student_id: str = Field(..., min_length=2, max_length=60)
+    photo_data_url: str = Field(..., min_length=20, max_length=750000)
+
+
+class BulkPhotoUploadRequest(BaseModel):
+    items: list[BulkPhotoItem] = Field(..., min_length=1, max_length=100)
+
+
+def _is_valid_photo_data_url(data_url: str) -> bool:
+    if not data_url.startswith(("data:image/jpeg;base64,", "data:image/png;base64,", "data:image/webp;base64,")):
+        return False
+    try:
+        raw = base64.b64decode(data_url.split(";base64,", 1)[1], validate=True)
+    except Exception:
+        return False
+    if not raw or len(raw) > 512 * 1024:
+        return False
+    return (
+        (len(raw) >= 3 and raw[:3] == b"\xff\xd8\xff")
+        or (len(raw) >= 8 and raw[:8] == b"\x89PNG\r\n\x1a\n")
+        or (len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP")
+    )
+
+
+@router.post("/students/bulk-photos", response_model=APIResponse[dict])
+def bulk_upload_student_photos(
+    req: BulkPhotoUploadRequest,
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    updated_count = 0
+    invalid_count = 0
+    unmatched_ids: list[str] = []
+
+    students_by_sid = {
+        s.student_id.upper(): s
+        for s in db.scalars(select(Student)).all()
+    }
+
+    for item in req.items:
+        sid = item.student_id.strip().upper()
+        if not _is_valid_photo_data_url(item.photo_data_url):
+            invalid_count += 1
+            continue
+        st = students_by_sid.get(sid)
+        if not st:
+            unmatched_ids.append(sid)
+            continue
+        st.profile_photo_url = item.photo_data_url
+        updated_count += 1
+
+    if updated_count > 0:
+        db.commit()
+        AuditRepository.log(
+            db=db,
+            action="STUDENTS_BULK_PHOTOS_UPLOADED",
+            user_id=admin.id,
+            entity_type="Student",
+            entity_id="bulk",
+            metadata={
+                "updated_count": updated_count,
+                "invalid_count": invalid_count,
+                "unmatched_count": len(unmatched_ids),
+            },
+        )
+
+    return APIResponse(
+        data={
+            "updated_count": updated_count,
+            "invalid_count": invalid_count,
+            "unmatched_ids": unmatched_ids,
+            "total_submitted": len(req.items),
+        },
+        message=f"Updated {updated_count} student photo(s).",
     )
 
 

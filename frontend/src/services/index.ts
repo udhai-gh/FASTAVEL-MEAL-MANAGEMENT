@@ -103,6 +103,8 @@ export const adminService = {
     uploadSpreadsheet('/admin/students/bulk-import/preview', file),
   commitBulkImportStudents: (file: File) =>
     uploadSpreadsheet('/admin/students/bulk-import/commit', file),
+  bulkUploadStudentPhotos: (items: Array<{ student_id: string; photo_data_url: string }>) =>
+    api.post('/admin/students/bulk-photos', { items }, { timeout: 120000 }),
   exportStudentsExcel: () =>
     downloadBlobFile('/admin/students/export-excel', 'fastavel_students_export.xlsx'),
   downloadStudentDeleteTemplate: () =>
