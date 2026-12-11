@@ -2775,8 +2775,9 @@ def test_student_self_registration_and_admin_approval(client: TestClient, db_ses
     assert pub_opts.status_code == 200
     opts_data = pub_opts.json()["data"]
     assert any(d["name"] == "AI and Data Science" for d in opts_data["departments"])
+    assert [h["name"] for h in opts_data["hostels"]] == ["H BLOCK", "J BLOCK", "K BLOCK"]
     assert len(opts_data["years"]) >= 4
-    assert len(opts_data["hostels"]) >= 4
+    assert len(opts_data["hostels"]) >= 3
 
     jpg_bytes = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xff\xd9"
 
@@ -2790,7 +2791,7 @@ def test_student_self_registration_and_admin_approval(client: TestClient, db_ses
             "department": "AI and Data Science",
             "year": "1st Year",
             "food_category": "VEG",
-            "hostel_name": "Emerald Hostel",
+            "hostel_name": "H BLOCK",
         },
         files={"photo": ("717825F301.jpg", jpg_bytes, "image/jpeg")},
     )
@@ -2806,7 +2807,7 @@ def test_student_self_registration_and_admin_approval(client: TestClient, db_ses
             "department": "AI and Data Science",
             "year": "1st Year",
             "food_category": "VEG",
-            "hostel_name": "Emerald Hostel",
+            "hostel_name": "H BLOCK",
         },
         files={"photo": ("23IT101.jpg", jpg_bytes, "image/jpeg")},
     )
@@ -2822,7 +2823,7 @@ def test_student_self_registration_and_admin_approval(client: TestClient, db_ses
             "department": "AI and Data Science",
             "year": "2nd Year",
             "food_category": "NON_VEG",
-            "hostel_name": "Emerald Hostel",
+            "hostel_name": "H BLOCK",
         },
         files={"photo": ("717825F301.jpg", jpg_bytes, "image/jpeg")},
     )
@@ -2849,7 +2850,7 @@ def test_student_self_registration_and_admin_approval(client: TestClient, db_ses
             "department": "AI and Data Science",
             "year": "2nd Year",
             "food_category": "NON_VEG",
-            "hostel_name": "Emerald Hostel",
+            "hostel_name": "H BLOCK",
         },
         files={"photo": ("717825F301.jpg", jpg_bytes, "image/jpeg")},
     )
@@ -2895,7 +2896,7 @@ def test_student_self_registration_and_admin_approval(client: TestClient, db_ses
             "department": "AI and Data Science",
             "year": "1st Year",
             "food_category": "VEG",
-            "hostel_name": "Pearl Hostel",
+            "hostel_name": "J BLOCK",
         },
         files={"photo": ("717825F302.jpg", jpg_bytes, "image/jpeg")},
     )
