@@ -87,6 +87,22 @@ const uploadSpreadsheet = (endpoint: string, file: File) => {
   });
 };
 
+const uploadStudentImportBundle = (
+  url: string,
+  file: File,
+  photosZip?: File | null,
+  overwriteExisting?: boolean
+) => {
+  const form = new FormData();
+  form.append('file', file);
+  if (photosZip) form.append('photos_zip', photosZip);
+  if (overwriteExisting) form.append('overwrite_existing', 'true');
+  return api.post(url, form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 120000,
+  });
+};
+
 export const adminService = {
   getDashboard: () => api.get('/admin/dashboard'),
   listStudents: (params?: { search?: string; food_category?: string }) =>
@@ -97,12 +113,15 @@ export const adminService = {
   deleteStudent: (id: number) => api.delete(`/admin/students/${id}`),
   bulkDeleteStudents: (studentIds: number[]) =>
     api.delete('/admin/students', { data: { student_ids: studentIds } }),
-  downloadStudentTemplate: () =>
-    downloadBlobFile('/admin/students/bulk-import/template', 'fastavel_students_template.xlsx'),
-  previewBulkImportStudents: (file: File) =>
-    uploadSpreadsheet('/admin/students/bulk-import/preview', file),
-  commitBulkImportStudents: (file: File) =>
-    uploadSpreadsheet('/admin/students/bulk-import/commit', file),
+  downloadStudentTemplate: (format: 'default' | 'zip' = 'zip') =>
+    downloadBlobFile(
+      format === 'zip' ? '/admin/students/bulk-import/template?format=zip' : '/admin/students/bulk-import/template',
+      'fastavel_students_template.xlsx'
+    ),
+  previewBulkImportStudents: (file: File, photosZip?: File | null, overwriteExisting?: boolean) =>
+    uploadStudentImportBundle('/admin/students/bulk-import/preview', file, photosZip, overwriteExisting),
+  commitBulkImportStudents: (file: File, photosZip?: File | null, overwriteExisting?: boolean) =>
+    uploadStudentImportBundle('/admin/students/bulk-import/commit', file, photosZip, overwriteExisting),
   bulkUploadStudentPhotos: (items: Array<{ student_id: string; photo_data_url: string }>) =>
     api.post('/admin/students/bulk-photos', { items }, { timeout: 120000 }),
   exportStudentsExcel: () =>

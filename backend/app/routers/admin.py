@@ -3,7 +3,7 @@ import csv
 import io
 from datetime import date, time
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select, update
@@ -658,8 +658,11 @@ def delete_student(
 
 
 @router.get("/students/bulk-import/template")
-def download_student_bulk_template(admin: User = Depends(get_current_admin)):
-    xlsx_bytes = BulkImportService.build_excel_template()
+def download_student_bulk_template(
+    format: str = Query(default="default"),
+    admin: User = Depends(get_current_admin),
+):
+    xlsx_bytes = BulkImportService.build_excel_template(include_email_format=(format == "zip"))
     return StreamingResponse(
         io.BytesIO(xlsx_bytes),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -670,22 +673,41 @@ def download_student_bulk_template(admin: User = Depends(get_current_admin)):
 @router.post("/students/bulk-import/preview", response_model=APIResponse[dict])
 async def preview_student_bulk_import(
     file: UploadFile = File(...),
+    photos_zip: UploadFile | None = File(default=None),
+    overwrite_existing: bool = Form(default=False),
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
     content = await file.read()
-    data = BulkImportService.build_preview_response(db, content, file.filename or "upload.xlsx")
+    zip_bytes = await photos_zip.read() if photos_zip is not None else None
+    data = BulkImportService.build_preview_response(
+        db,
+        content,
+        file.filename or "upload.xlsx",
+        zip_bytes=zip_bytes,
+        overwrite_existing=overwrite_existing,
+    )
     return APIResponse(data=data, message="Spreadsheet validated for preview.")
 
 
 @router.post("/students/bulk-import/commit", response_model=APIResponse[dict])
 async def commit_student_bulk_import(
     file: UploadFile = File(...),
+    photos_zip: UploadFile | None = File(default=None),
+    overwrite_existing: bool = Form(default=False),
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
     content = await file.read()
-    data = BulkImportService.commit_import(db, content, file.filename or "upload.xlsx", admin)
+    zip_bytes = await photos_zip.read() if photos_zip is not None else None
+    data = BulkImportService.commit_import(
+        db,
+        content,
+        file.filename or "upload.xlsx",
+        admin,
+        zip_bytes=zip_bytes,
+        overwrite_existing=overwrite_existing,
+    )
     return APIResponse(
         data=data,
         message=f"Imported {data['imported_count']} student(s); skipped {data['skipped_count']} row(s).",

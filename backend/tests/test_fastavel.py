@@ -2464,6 +2464,141 @@ def test_admin_update_student_edit_and_delete_photo(client: TestClient, db_sessi
     assert del_res.json()["data"]["profile_photo_url"] is None
 
 
+def test_bulk_import_students_with_photos_zip_and_overwrite_guard(client: TestClient, db_session: Session):
+    import io
+    import struct
+    import zipfile
+    import zlib
+    from openpyxl import Workbook, load_workbook
+
+    _seed_entities(db_session)
+
+    adm_tok = client.post(
+        "/api/v1/auth/login",
+        json={"username": "admin@fastavel.edu", "password": "Admin@1234"},
+    ).json()["data"]["access_token"]
+    admin_headers = {"Authorization": f"Bearer {adm_tok}"}
+
+    # 1. Template with ?format=zip has expected 6 columns
+    tpl_res = client.get("/api/v1/admin/students/bulk-import/template?format=zip", headers=admin_headers)
+    assert tpl_res.status_code == 200
+    tpl_wb = load_workbook(io.BytesIO(tpl_res.content))
+    assert [c.value for c in tpl_wb.active[1]] == [
+        "Student ID",
+        "Full Name",
+        "Email",
+        "Department",
+        "Hostel Name",
+        "Food Category",
+    ]
+
+    # Build sample Excel with valid, missing-photo, duplicate, and invalid-email rows
+    wb = Workbook()
+    ws = wb.active
+    ws.append(["Student ID", "Full Name", "Email", "Department", "Hostel Name", "Food Category"])
+    ws.append(["717825F101", "Aarav S", "aarav101@kce.ac.in", "CSE", "Emerald", "VEG"])
+    ws.append(["717825F102", "Diya M", "diya102@kce.ac.in", "IT", "Pearl", "NON_VEG"])
+    ws.append(["717825F103", "Kiran R", "kiran103@kce.ac.in", "ECE", "Ruby", "VEG"])
+    ws.append(["23IT101", "Overwrite Attempt", "23it101@fastavel.edu", "IT", "Emerald", "VEG"])
+    ws.append(["717825F104", "Bad Email", "not-an-email", "IT", "Ruby", "VEG"])
+    xlsx_buf = io.BytesIO()
+    wb.save(xlsx_buf)
+
+    # Build sample ZIP with JPG (101), PNG (102), and unmatched JPG (999)
+    def _chunk(ctype: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + ctype + data + struct.pack(">I", zlib.crc32(ctype + data) & 0xFFFFFFFF)
+
+    png_bytes = (
+        b"\x89PNG\r\n\x1a\n"
+        + _chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
+        + _chunk(b"IDAT", zlib.compress(b"\x00\x10\xb9\x81"))
+        + _chunk(b"IEND", b"")
+    )
+    jpg_bytes = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xff\xd9"
+
+    zip_buf = io.BytesIO()
+    with zipfile.ZipFile(zip_buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("717825F101.jpg", jpg_bytes)
+        zf.writestr("photos/717825f102.png", png_bytes)
+        zf.writestr("999.jpg", jpg_bytes)
+
+    # 2. Preview detects duplicates, invalid email, matched/missing/unmatched photos
+    prev_res = client.post(
+        "/api/v1/admin/students/bulk-import/preview",
+        files={
+            "file": ("students.xlsx", xlsx_buf.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+            "photos_zip": ("photos.zip", zip_buf.getvalue(), "application/zip"),
+        },
+        headers=admin_headers,
+    )
+    assert prev_res.status_code == 200
+    prev = prev_res.json()["data"]
+    assert prev["total_rows"] == 5
+    assert prev["valid_count"] == 3
+    assert prev["invalid_count"] == 1
+    assert prev["duplicate_count"] == 1
+    assert prev["matched_photo_count"] == 2
+    assert prev["missing_photo_count"] == 1
+    assert prev["unmatched_photos"] == ["999.jpg"]
+    row_101 = next(r for r in prev["preview_rows"] if r["student_id"] == "717825F101")
+    assert row_101["profile_photo_url"].startswith("data:image/jpeg;base64,")
+
+    # 3. Commit without overwrite preserves existing 23IT101 and imports 3 new students
+    commit_res = client.post(
+        "/api/v1/admin/students/bulk-import/commit",
+        files={
+            "file": ("students.xlsx", xlsx_buf.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+            "photos_zip": ("photos.zip", zip_buf.getvalue(), "application/zip"),
+        },
+        headers=admin_headers,
+    )
+    assert commit_res.status_code == 200
+    comm = commit_res.json()["data"]
+    assert comm["imported_count"] == 3
+    assert comm["updated_count"] == 0
+    assert comm["skipped_count"] == 2
+    assert comm["missing_photo_count"] == 1
+    assert comm["unmatched_photos"] == ["999.jpg"]
+
+    # Existing student 23IT101 was NOT overwritten
+    existing_st = db_session.scalar(select(Student).where(Student.student_id == "23IT101"))
+    assert existing_st is not None and existing_st.name == "Udhaya Kumar"
+
+    # Imported student 717825F101 sees their photo in My Profile and QR
+    s101_tok = client.post(
+        "/api/v1/auth/login",
+        json={"username": "717825F101", "password": "25F101"},
+    ).json()["data"]["access_token"]
+    s101_headers = {"Authorization": f"Bearer {s101_tok}"}
+    prof = client.get("/api/v1/student/profile", headers=s101_headers).json()["data"]
+    assert prof["profile_photo_url"].startswith("data:image/jpeg;base64,")
+
+    dt_8am = _ist_dt(8, 0)
+    with patch("app.services.meal_service.now_kolkata", return_value=dt_8am), \
+         patch("app.services.meal_service.today_kolkata", return_value=dt_8am.date()), \
+         patch("app.repositories.meal_repo.now_kolkata", return_value=dt_8am), \
+         patch("app.repositories.meal_repo.today_kolkata", return_value=dt_8am.date()):
+        qr = client.post("/api/v1/student/meals/BREAKFAST/qr", headers=s101_headers).json()["data"]
+        assert qr["profile_photo_url"] == prof["profile_photo_url"]
+
+    # 4. Explicit overwrite_existing=true updates 23IT101 when confirmed
+    ow_res = client.post(
+        "/api/v1/admin/students/bulk-import/commit",
+        files={
+            "file": ("students.xlsx", xlsx_buf.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+            "photos_zip": ("photos.zip", zip_buf.getvalue(), "application/zip"),
+        },
+        data={"overwrite_existing": "true"},
+        headers=admin_headers,
+    )
+    assert ow_res.status_code == 200
+    assert ow_res.json()["data"]["updated_count"] == 4
+    db_session.expire_all()
+    updated_st = db_session.scalar(select(Student).where(Student.student_id == "23IT101"))
+    assert updated_st is not None and updated_st.name == "Overwrite Attempt"
+
+
+
 
 
 
