@@ -2366,6 +2366,61 @@ def test_excel_photo_import_expired_qrs_and_snacks_timing(client: TestClient, db
         assert client.post("/api/v1/server/scan/verify", json={"token": sn_raw}, headers=srv_headers).status_code == 410
 
 
+def test_admin_bulk_upload_student_photos_by_roll_number(client: TestClient, db_session: Session):
+    import base64
+
+    _seed_entities(db_session)
+
+    adm_tok = client.post(
+        "/api/v1/auth/login",
+        json={"username": "admin@fastavel.edu", "password": "Admin@1234"},
+    ).json()["data"]["access_token"]
+    stu_tok = client.post(
+        "/api/v1/auth/login",
+        json={"username": "23IT101", "password": "Student@1234"},
+    ).json()["data"]["access_token"]
+    admin_headers = {"Authorization": f"Bearer {adm_tok}"}
+    stu_headers = {"Authorization": f"Bearer {stu_tok}"}
+
+    png_b64 = base64.b64encode(
+        b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + b"\x00" * 16
+    ).decode("ascii")
+    valid_data_url = f"data:image/png;base64,{png_b64}"
+
+    # Non-admin must be rejected
+    forbidden = client.post(
+        "/api/v1/admin/students/bulk-photos",
+        json={"items": [{"student_id": "23IT101", "photo_data_url": valid_data_url}]},
+        headers=stu_headers,
+    )
+    assert forbidden.status_code == 403
+
+    # Admin bulk upload: 1 matched student, 1 unmatched roll number, 1 invalid photo payload
+    res = client.post(
+        "/api/v1/admin/students/bulk-photos",
+        json={
+            "items": [
+                {"student_id": "23it101", "photo_data_url": valid_data_url},
+                {"student_id": "99XX999", "photo_data_url": valid_data_url},
+                {"student_id": "23IT102", "photo_data_url": "data:text/plain;base64,aGVsbG8="},
+            ]
+        },
+        headers=admin_headers,
+    )
+    assert res.status_code == 200
+    data = res.json()["data"]
+    assert data["updated_count"] == 1
+    assert data["invalid_count"] == 1
+    assert data["unmatched_ids"] == ["99XX999"]
+    assert data["total_submitted"] == 3
+
+    # Verify student profile reflects the uploaded photo
+    profile_res = client.get("/api/v1/student/profile", headers=stu_headers)
+    assert profile_res.status_code == 200
+    assert profile_res.json()["data"]["profile_photo_url"] == valid_data_url
+
+
+
 
 
 

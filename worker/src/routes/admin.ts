@@ -783,6 +783,81 @@ adminRouter.post('/students/bulk-import/commit', async (c) => {
   });
 });
 
+function isValidPhotoDataUrl(dataUrl: string): boolean {
+  const m = dataUrl.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);
+  if (!m) return false;
+  try {
+    const bin = atob(m[2]);
+    if (bin.length === 0 || bin.length > MAX_IMPORT_PHOTO_BYTES) return false;
+    const bytes = new Uint8Array(Math.min(bin.length, 16));
+    for (let i = 0; i < bytes.length; i++) {
+      bytes[i] = bin.charCodeAt(i);
+    }
+    return detectImageMime(bytes) !== null;
+  } catch {
+    return false;
+  }
+}
+
+adminRouter.post('/students/bulk-photos', async (c) => {
+  const admin = c.get('user');
+  const body = await c.req.json<{
+    items?: Array<{ student_id?: string; photo_data_url?: string }>;
+  }>();
+  const items = Array.isArray(body.items) ? body.items : [];
+  if (items.length === 0) {
+    throw new ApiError(422, 'VALIDATION_ERROR', 'At least one student photo item is required.');
+  }
+
+  let updatedCount = 0;
+  let invalidCount = 0;
+  const unmatchedIds: string[] = [];
+  const nowIso = nowUtcIso();
+
+  for (const item of items.slice(0, 100)) {
+    const sid = (item.student_id || '').trim().toUpperCase();
+    const dataUrl = (item.photo_data_url || '').trim();
+    if (!sid || !isValidPhotoDataUrl(dataUrl)) {
+      invalidCount++;
+      continue;
+    }
+    const res = await c.env.DB.prepare(
+      'UPDATE students SET profile_photo_url = ?, updated_at = ? WHERE UPPER(student_id) = ?'
+    )
+      .bind(dataUrl, nowIso, sid)
+      .run();
+    if ((res.meta.changes ?? 0) > 0) {
+      updatedCount++;
+    } else {
+      unmatchedIds.push(sid);
+    }
+  }
+
+  if (updatedCount > 0) {
+    await c.env.DB.prepare(
+      `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, metadata_json, created_at)
+       VALUES (?, 'STUDENTS_BULK_PHOTOS_UPLOADED', 'Student', 'bulk', ?, ?)`
+    )
+      .bind(
+        admin.id,
+        JSON.stringify({ updated_count: updatedCount, invalid_count: invalidCount, unmatched_count: unmatchedIds.length }),
+        nowIso
+      )
+      .run();
+  }
+
+  return c.json({
+    success: true,
+    data: {
+      updated_count: updatedCount,
+      invalid_count: invalidCount,
+      unmatched_ids: unmatchedIds,
+      total_submitted: items.length,
+    },
+    message: `Updated ${updatedCount} student photo(s).`,
+  });
+});
+
 adminRouter.get('/students/bulk-delete/template', () => {
   const buf = toXlsxBytes('DeleteStudents', ['Student ID'], [['717825F201']]);
   return xlsxResponse(buf, 'fastavel_students_delete_template.xlsx');
