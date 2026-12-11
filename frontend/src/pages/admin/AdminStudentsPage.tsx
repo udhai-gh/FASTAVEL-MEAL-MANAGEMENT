@@ -101,6 +101,9 @@ const AdminStudentsPage: React.FC = () => {
     password: '',
   });
   const [formError, setFormError] = useState('');
+  const [editPhotoUrl, setEditPhotoUrl] = useState<string | null>(null);
+  const [editPhotoDirty, setEditPhotoDirty] = useState(false);
+  const editPhotoInputRef = useRef<HTMLInputElement | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ['admin-students', search, catFilter],
@@ -140,6 +143,13 @@ const AdminStudentsPage: React.FC = () => {
           food_category: form.food_category,
         };
         if (form.password.trim()) payload.password = form.password.trim();
+        if (editPhotoDirty) {
+          if (editPhotoUrl) {
+            payload.profile_photo_url = editPhotoUrl;
+          } else {
+            payload.remove_photo = true;
+          }
+        }
         return adminService.updateStudent(editing.id, payload);
       }
       return adminService.createStudent({
@@ -341,6 +351,8 @@ const AdminStudentsPage: React.FC = () => {
       password: '',
     });
     setFormError('');
+    setEditPhotoUrl(null);
+    setEditPhotoDirty(false);
     setModalOpen(true);
   };
 
@@ -356,6 +368,8 @@ const AdminStudentsPage: React.FC = () => {
       password: '',
     });
     setFormError('');
+    setEditPhotoUrl(s.profile_photo_url ?? null);
+    setEditPhotoDirty(false);
     setModalOpen(true);
   };
 
@@ -705,6 +719,64 @@ const AdminStudentsPage: React.FC = () => {
               }}
               className="space-y-3.5"
             >
+              {editing && (
+                <div className="rounded-2xl bg-[#111820] border border-[#263442] p-3.5 flex items-center gap-4">
+                  <div className="w-16 h-16 rounded-full bg-[#1B2633] border-2 border-[#263442] flex items-center justify-center overflow-hidden flex-shrink-0">
+                    {editPhotoUrl ? (
+                      <img src={editPhotoUrl} alt={editing.name} className="w-full h-full object-cover" />
+                    ) : (
+                      <User className="w-7 h-7 text-[#9CA3AF]" />
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs font-bold text-[#F9FAFB] mb-2">Student Photo</p>
+                    <input
+                      ref={editPhotoInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file) return;
+                        try {
+                          const dataUrl = await compressStudentPhotoToDataUrl(file);
+                          setEditPhotoUrl(dataUrl);
+                          setEditPhotoDirty(true);
+                          setFormError('');
+                        } catch {
+                          setFormError('Please select a valid JPEG, PNG, or WebP image.');
+                        }
+                      }}
+                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => editPhotoInputRef.current?.click()}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1B2633] hover:bg-[#263442] border border-[#263442] text-xs font-bold text-[#F9FAFB]"
+                      >
+                        <Camera className="w-3.5 h-3.5 text-[#34D399]" />
+                        {editPhotoUrl ? 'Edit Photo' : 'Add Photo'}
+                      </button>
+                      {editPhotoUrl && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditPhotoUrl(null);
+                            setEditPhotoDirty(true);
+                            setFormError('');
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-xs font-bold text-red-400"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          Delete Photo
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {!editing && (
                 <div>
                   <label className="block text-xs font-bold text-[#9CA3AF] mb-1">Student ID</label>

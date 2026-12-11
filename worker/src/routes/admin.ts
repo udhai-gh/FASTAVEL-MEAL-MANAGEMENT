@@ -452,6 +452,8 @@ adminRouter.put('/students/:studentDbId', async (c) => {
     hostel_name?: string;
     food_category?: string;
     is_active?: boolean;
+    profile_photo_url?: string | null;
+    remove_photo?: boolean;
   }>();
 
   const name = body.name?.trim() || st.name;
@@ -461,12 +463,26 @@ adminRouter.put('/students/:studentDbId', async (c) => {
   const category = (body.food_category || st.food_category).toUpperCase();
   const isActive = body.is_active !== undefined ? (body.is_active ? 1 : 0) : st.is_active;
   const accStatus = isActive === 1 ? 'ACTIVE' : 'INACTIVE';
+  let nextPhotoUrl: string | null = st.profile_photo_url ?? null;
+  if (body.remove_photo === true || body.profile_photo_url === null) {
+    nextPhotoUrl = null;
+  } else if (typeof body.profile_photo_url === 'string') {
+    const cleanPhoto = body.profile_photo_url.trim();
+    if (cleanPhoto === '') {
+      nextPhotoUrl = null;
+    } else {
+      if (!isValidPhotoDataUrl(cleanPhoto)) {
+        throw new ApiError(422, 'INVALID_PHOTO', 'Invalid photo format or size (max 512 KB JPEG/PNG/WebP).');
+      }
+      nextPhotoUrl = cleanPhoto;
+    }
+  }
   const nowIso = nowUtcIso();
 
   await c.env.DB.batch([
     c.env.DB.prepare(
-      `UPDATE students SET name = ?, email = ?, department = ?, hostel_name = ?, food_category = ?, is_active = ?, account_status = ?, updated_at = ? WHERE id = ?`
-    ).bind(name, email, dept, hostel, category, isActive, accStatus, nowIso, id),
+      `UPDATE students SET name = ?, email = ?, department = ?, hostel_name = ?, food_category = ?, is_active = ?, account_status = ?, profile_photo_url = ?, updated_at = ? WHERE id = ?`
+    ).bind(name, email, dept, hostel, category, isActive, accStatus, nextPhotoUrl, nowIso, id),
     c.env.DB.prepare(
       `UPDATE users SET email = ?, is_active = ?, account_status = ?, updated_at = ? WHERE id = ?`
     ).bind(email, isActive, accStatus, nowIso, st.user_id),
@@ -483,6 +499,7 @@ adminRouter.put('/students/:studentDbId', async (c) => {
       hostel_name: hostel,
       food_category: category,
       is_active: isActive === 1,
+      profile_photo_url: nextPhotoUrl,
     },
     message: `Student ${st.student_id} updated.`,
   });

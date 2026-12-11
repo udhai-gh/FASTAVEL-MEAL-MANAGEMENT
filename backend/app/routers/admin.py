@@ -277,6 +277,7 @@ def create_student(
             "first_login_completed": student.first_login_completed,
             "account_status": student.account_status,
             "is_active": student.is_active,
+            "profile_photo_url": student.profile_photo_url,
         },
         message="Student created successfully.",
     )
@@ -331,6 +332,22 @@ def update_student(
         pw_hash = hash_password(req.password)
         student.password_hash = pw_hash
         student.user.password_hash = pw_hash
+    if req.remove_photo:
+        student.profile_photo_url = None
+    elif req.profile_photo_url is not None:
+        clean_photo = req.profile_photo_url.strip()
+        if clean_photo == "":
+            student.profile_photo_url = None
+        else:
+            if not _is_valid_photo_data_url(clean_photo):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail={
+                        "code": "INVALID_PHOTO",
+                        "message": "Invalid photo format or size (max 512 KB JPEG/PNG/WebP).",
+                    },
+                )
+            student.profile_photo_url = clean_photo
 
     try:
         db.commit()
@@ -366,6 +383,7 @@ def update_student(
             "first_login_completed": student.first_login_completed,
             "account_status": student.account_status,
             "is_active": student.is_active,
+            "profile_photo_url": student.profile_photo_url,
         },
         message="Student updated successfully.",
     )
