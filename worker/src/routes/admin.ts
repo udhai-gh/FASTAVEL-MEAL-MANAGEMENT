@@ -2538,7 +2538,7 @@ function serializeRegistration(r: PendingRegRow) {
     year: r.year,
     food_category: r.food_category,
     hostel_name: r.hostel_name,
-    photo_data_url: r.photo_data_url,
+    photo_data_url: r.photo_data_url || null,
     original_filename: r.original_filename,
     status: r.status,
     rejection_reason: r.rejection_reason,
@@ -2754,7 +2754,7 @@ async function approveSingleRegistrationD1(
         reg.year,
         reg.hostel_name,
         reg.food_category,
-        reg.photo_data_url,
+        reg.photo_data_url || null,
         nowIso,
         nowIso
       ),

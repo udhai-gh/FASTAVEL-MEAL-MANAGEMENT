@@ -390,8 +390,8 @@ export interface PendingStudentRegistrationItem {
   year: string;
   food_category: FoodCategory;
   hostel_name: string;
-  photo_data_url: string;
-  original_filename: string;
+  photo_data_url: string | null;
+  original_filename: string | null;
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
   rejection_reason: string | null;
   reviewed_at: string | null;

@@ -233,23 +233,32 @@ publicPhotoRouter.post('/:token/register', async (c) => {
   if (!yearRow) throw new ApiError(422, 'INVALID_YEAR', 'Please select an active Academic Year.');
   if (!hostelRow) throw new ApiError(422, 'INVALID_HOSTEL', 'Please select an active Hostel Name.');
 
-  if (!rawPhoto || typeof rawPhoto === 'string' || typeof rawPhoto.arrayBuffer !== 'function') {
-    throw new ApiError(422, 'VALIDATION_ERROR', 'Student Photo upload is required.');
-  }
-  const safeName = (rawPhoto.name || 'photo.jpg').trim();
-  const dotIdx = safeName.lastIndexOf('.');
-  const ext = dotIdx > 0 ? safeName.slice(dotIdx + 1).toLowerCase() : '';
-  if (!['jpg', 'jpeg', 'png'].includes(ext)) {
-    throw new ApiError(422, 'INVALID_FILE_TYPE', 'Only JPG, JPEG, and PNG images are allowed.');
-  }
-  const bytes = new Uint8Array(await rawPhoto.arrayBuffer());
-  if (bytes.length === 0 || bytes.length > MAX_PENDING_PHOTO_BYTES) {
-    throw new ApiError(413, 'FILE_TOO_LARGE', 'Photo must be non-empty and at most 512 KB.');
-  }
-  const mime = detectJpgOrPng(bytes);
-  const expectedMime = ext === 'png' ? 'image/png' : 'image/jpeg';
-  if (mime !== expectedMime) {
-    throw new ApiError(422, 'INVALID_IMAGE_CONTENT', 'Uploaded file is not a valid JPG/JPEG/PNG image.');
+  let dataUrl = '';
+  let safeName = '';
+  let mime = '';
+  let fileSize = 0;
+
+  if (rawPhoto && typeof rawPhoto !== 'string' && typeof rawPhoto.arrayBuffer === 'function') {
+    const bytes = new Uint8Array(await rawPhoto.arrayBuffer());
+    if (bytes.length > 0) {
+      safeName = (rawPhoto.name || 'photo.jpg').trim().slice(0, 255);
+      const dotIdx = safeName.lastIndexOf('.');
+      const ext = dotIdx > 0 ? safeName.slice(dotIdx + 1).toLowerCase() : '';
+      if (!['jpg', 'jpeg', 'png'].includes(ext)) {
+        throw new ApiError(422, 'INVALID_FILE_TYPE', 'Only JPG, JPEG, and PNG images are allowed.');
+      }
+      if (bytes.length > MAX_PENDING_PHOTO_BYTES) {
+        throw new ApiError(413, 'FILE_TOO_LARGE', 'Photo must be at most 512 KB.');
+      }
+      const detected = detectJpgOrPng(bytes);
+      const expectedMime = ext === 'png' ? 'image/png' : 'image/jpeg';
+      if (detected !== expectedMime) {
+        throw new ApiError(422, 'INVALID_IMAGE_CONTENT', 'Uploaded file is not a valid JPG/JPEG/PNG image.');
+      }
+      mime = detected;
+      dataUrl = `data:${mime};base64,${bytesToBase64(bytes)}`;
+      fileSize = bytes.length;
+    }
   }
 
   const existingSid = await c.env.DB.prepare(
@@ -285,7 +294,6 @@ publicPhotoRouter.post('/:token/register', async (c) => {
     );
   }
 
-  const dataUrl = `data:${mime};base64,${bytesToBase64(bytes)}`;
   const nowIso = nowUtcIso();
   const ins = await c.env.DB.prepare(
     `INSERT INTO pending_student_registrations
@@ -302,9 +310,9 @@ publicPhotoRouter.post('/:token/register', async (c) => {
       foodCategory,
       hostelRow.name,
       dataUrl,
-      safeName.slice(0, 255),
+      safeName,
       mime,
-      bytes.length,
+      fileSize,
       nowIso
     )
     .run();
