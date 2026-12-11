@@ -2500,4 +2500,363 @@ adminRouter.post('/photo-collection/import/commit', async (c) => {
   });
 });
 
+// ---------------------------------------------------------------------------
+// Student Self-Registration Management & Dropdown Options
+// ---------------------------------------------------------------------------
+function optionTable(kind: string): 'departments' | 'academic_years' | 'hostels' {
+  if (kind === 'departments') return 'departments';
+  if (kind === 'years') return 'academic_years';
+  if (kind === 'hostels') return 'hostels';
+  throw new ApiError(404, 'INVALID_OPTION_KIND', 'Unknown option category.');
+}
+
+interface PendingRegRow {
+  id: number;
+  collection_link_id: number;
+  student_id: string;
+  name: string;
+  email: string;
+  department: string;
+  year: string;
+  food_category: string;
+  hostel_name: string;
+  photo_data_url: string;
+  original_filename: string;
+  status: string;
+  rejection_reason: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+}
+
+function serializeRegistration(r: PendingRegRow) {
+  return {
+    id: r.id,
+    student_id: r.student_id,
+    name: r.name,
+    email: r.email,
+    department: r.department,
+    year: r.year,
+    food_category: r.food_category,
+    hostel_name: r.hostel_name,
+    photo_data_url: r.photo_data_url,
+    original_filename: r.original_filename,
+    status: r.status,
+    rejection_reason: r.rejection_reason,
+    reviewed_at: r.reviewed_at,
+    created_at: r.created_at,
+  };
+}
+
+adminRouter.get('/registrations/options', async (c) => {
+  const [depts, years, hostels] = await Promise.all([
+    c.env.DB.prepare('SELECT id, name, is_active FROM departments ORDER BY name ASC').all<{
+      id: number;
+      name: string;
+      is_active: number;
+    }>(),
+    c.env.DB.prepare('SELECT id, name, sort_order, is_active FROM academic_years ORDER BY sort_order ASC, name ASC').all<{
+      id: number;
+      name: string;
+      sort_order: number;
+      is_active: number;
+    }>(),
+    c.env.DB.prepare('SELECT id, name, is_active FROM hostels ORDER BY name ASC').all<{
+      id: number;
+      name: string;
+      is_active: number;
+    }>(),
+  ]);
+  return c.json({
+    success: true,
+    data: {
+      departments: depts.results.map((d) => ({ id: d.id, name: d.name, is_active: d.is_active === 1 })),
+      years: years.results.map((y) => ({
+        id: y.id,
+        name: y.name,
+        sort_order: y.sort_order,
+        is_active: y.is_active === 1,
+      })),
+      hostels: hostels.results.map((h) => ({ id: h.id, name: h.name, is_active: h.is_active === 1 })),
+    },
+    message: 'Registration options loaded.',
+  });
+});
+
+adminRouter.post('/registrations/options/:kind', async (c) => {
+  const kind = c.req.param('kind');
+  const table = optionTable(kind);
+  const body = await c.req.json<{ name?: string; sort_order?: number }>();
+  const cleanName = (body.name || '').trim().replace(/\s+/g, ' ');
+  if (!cleanName || cleanName.length > 100) {
+    throw new ApiError(422, 'VALIDATION_ERROR', 'Option name is required (max 100 chars).');
+  }
+  const dup = await c.env.DB.prepare(`SELECT id FROM ${table} WHERE LOWER(name) = LOWER(?)`)
+    .bind(cleanName)
+    .first<{ id: number }>();
+  if (dup) throw new ApiError(409, 'DUPLICATE_OPTION', `'${cleanName}' already exists.`);
+
+  const nowIso = nowUtcIso();
+  const ins =
+    table === 'academic_years'
+      ? await c.env.DB.prepare(`INSERT INTO academic_years (name, sort_order, is_active, created_at) VALUES (?, ?, 1, ?)`)
+          .bind(cleanName, Number(body.sort_order ?? 0), nowIso)
+          .run()
+      : await c.env.DB.prepare(`INSERT INTO ${table} (name, is_active, created_at) VALUES (?, 1, ?)`)
+          .bind(cleanName, nowIso)
+          .run();
+
+  return c.json({
+    success: true,
+    data: { id: Number(ins.meta.last_row_id), name: cleanName, is_active: true },
+    message: `Added '${cleanName}'.`,
+  });
+});
+
+adminRouter.put('/registrations/options/:kind/:optionId', async (c) => {
+  const kind = c.req.param('kind');
+  const table = optionTable(kind);
+  const optionId = Number(c.req.param('optionId'));
+  const existing = await c.env.DB.prepare(`SELECT * FROM ${table} WHERE id = ?`)
+    .bind(optionId)
+    .first<{ id: number; name: string; is_active: number; sort_order?: number }>();
+  if (!existing) throw new ApiError(404, 'NOT_FOUND', 'Option not found.');
+
+  const body = await c.req.json<{ name?: string; is_active?: boolean; sort_order?: number }>();
+  const nextName = body.name !== undefined ? body.name.trim().replace(/\s+/g, ' ') : existing.name;
+  if (!nextName || nextName.length > 100) {
+    throw new ApiError(422, 'VALIDATION_ERROR', 'Option name must be 1–100 chars.');
+  }
+  if (body.name !== undefined) {
+    const dup = await c.env.DB.prepare(`SELECT id FROM ${table} WHERE LOWER(name) = LOWER(?) AND id != ?`)
+      .bind(nextName, optionId)
+      .first<{ id: number }>();
+    if (dup) throw new ApiError(409, 'DUPLICATE_OPTION', `'${nextName}' already exists.`);
+  }
+  const nextActive = body.is_active !== undefined ? (body.is_active ? 1 : 0) : existing.is_active;
+
+  if (table === 'academic_years') {
+    const nextOrder = body.sort_order !== undefined ? Number(body.sort_order) : existing.sort_order ?? 0;
+    await c.env.DB.prepare('UPDATE academic_years SET name = ?, is_active = ?, sort_order = ? WHERE id = ?')
+      .bind(nextName, nextActive, nextOrder, optionId)
+      .run();
+  } else {
+    await c.env.DB.prepare(`UPDATE ${table} SET name = ?, is_active = ? WHERE id = ?`)
+      .bind(nextName, nextActive, optionId)
+      .run();
+  }
+
+  return c.json({
+    success: true,
+    data: { id: optionId, name: nextName, is_active: nextActive === 1 },
+    message: 'Option updated.',
+  });
+});
+
+adminRouter.delete('/registrations/options/:kind/:optionId', async (c) => {
+  const table = optionTable(c.req.param('kind'));
+  const optionId = Number(c.req.param('optionId'));
+  const res = await c.env.DB.prepare(`DELETE FROM ${table} WHERE id = ?`).bind(optionId).run();
+  if ((res.meta.changes ?? 0) === 0) throw new ApiError(404, 'NOT_FOUND', 'Option not found.');
+  return c.json({ success: true, data: { id: optionId }, message: 'Option deleted.' });
+});
+
+adminRouter.get('/registrations', async (c) => {
+  const search = (c.req.query('search') || '').trim().toLowerCase();
+  const department = (c.req.query('department') || '').trim();
+  const year = (c.req.query('year') || '').trim();
+  const statusFilter = (c.req.query('status') || 'ALL').trim().toUpperCase();
+
+  const clauses: string[] = [];
+  const binds: string[] = [];
+  if (statusFilter && statusFilter !== 'ALL') {
+    clauses.push('status = ?');
+    binds.push(statusFilter);
+  }
+  if (department) {
+    clauses.push('LOWER(department) = LOWER(?)');
+    binds.push(department);
+  }
+  if (year) {
+    clauses.push('LOWER(year) = LOWER(?)');
+    binds.push(year);
+  }
+  if (search) {
+    clauses.push('(LOWER(student_id) LIKE ? OR LOWER(name) LIKE ? OR LOWER(email) LIKE ?)');
+    const term = `%${search}%`;
+    binds.push(term, term, term);
+  }
+  const whereSql = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+  const rows = await c.env.DB.prepare(
+    `SELECT * FROM pending_student_registrations ${whereSql} ORDER BY created_at DESC, id DESC`
+  )
+    .bind(...binds)
+    .all<PendingRegRow>();
+
+  return c.json({
+    success: true,
+    data: rows.results.map(serializeRegistration),
+    message: 'Student registrations loaded.',
+  });
+});
+
+async function approveSingleRegistrationD1(
+  db: D1Database,
+  reg: PendingRegRow,
+  adminId: number
+): Promise<{ ok: boolean; reason?: string }> {
+  if (reg.status !== 'PENDING') {
+    return { ok: false, reason: `Registration ${reg.student_id} is already ${reg.status}.` };
+  }
+  const existingSid = await db
+    .prepare('SELECT id FROM students WHERE UPPER(student_id) = ? UNION SELECT id FROM users WHERE LOWER(username) = ? LIMIT 1')
+    .bind(reg.student_id.toUpperCase(), reg.student_id.toLowerCase())
+    .first<{ id: number }>();
+  if (existingSid) {
+    return {
+      ok: false,
+      reason: `Student ID '${reg.student_id}' already exists in students database. Existing account preserved; please review.`,
+    };
+  }
+  const existingEmail = await db
+    .prepare('SELECT id FROM users WHERE LOWER(email) = ? UNION SELECT id FROM students WHERE LOWER(email) = ? LIMIT 1')
+    .bind(reg.email.toLowerCase(), reg.email.toLowerCase())
+    .first<{ id: number }>();
+  if (existingEmail) {
+    return {
+      ok: false,
+      reason: `College Email '${reg.email}' already exists in students database. Existing account preserved; please review.`,
+    };
+  }
+
+  const pwHash = await hashPassword(defaultStudentPassword(reg.student_id));
+  const nowIso = nowUtcIso();
+  const uRes = await db
+    .prepare(
+      `INSERT INTO users (username, email, password_hash, role, account_status, first_login_completed, is_active, created_at, updated_at)
+       VALUES (?, ?, ?, 'STUDENT', 'ACTIVE', 0, 1, ?, ?)`
+    )
+    .bind(reg.student_id, reg.email.toLowerCase(), pwHash, nowIso, nowIso)
+    .run();
+
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO students (user_id, student_id, email, password_hash, name, department, year, hostel_name, food_category, profile_photo_url, first_login_completed, account_status, is_active, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'ACTIVE', 1, ?, ?)`
+      )
+      .bind(
+        Number(uRes.meta.last_row_id),
+        reg.student_id,
+        reg.email.toLowerCase(),
+        pwHash,
+        reg.name,
+        reg.department,
+        reg.year,
+        reg.hostel_name,
+        reg.food_category,
+        reg.photo_data_url,
+        nowIso,
+        nowIso
+      ),
+    db
+      .prepare(
+        "UPDATE pending_student_registrations SET status = 'APPROVED', rejection_reason = NULL, reviewed_by_user_id = ?, reviewed_at = ? WHERE id = ?"
+      )
+      .bind(adminId, nowIso, reg.id),
+  ]);
+  return { ok: true };
+}
+
+adminRouter.post('/registrations/bulk-approve', async (c) => {
+  const admin = c.get('user');
+  const body = await c.req.json<{ registration_ids?: number[] }>();
+  const ids = Array.isArray(body.registration_ids)
+    ? body.registration_ids.map((n) => Number(n)).filter((n) => Number.isFinite(n))
+    : [];
+  if (ids.length === 0) throw new ApiError(422, 'VALIDATION_ERROR', 'At least one registration ID is required.');
+
+  const placeholders = ids.map(() => '?').join(',');
+  const regs = await c.env.DB.prepare(
+    `SELECT * FROM pending_student_registrations WHERE id IN (${placeholders}) ORDER BY id ASC`
+  )
+    .bind(...ids)
+    .all<PendingRegRow>();
+
+  const approvedIds: number[] = [];
+  const conflicts: Array<{ id: number; student_id: string; reason: string }> = [];
+
+  for (const reg of regs.results) {
+    const res = await approveSingleRegistrationD1(c.env.DB, reg, admin.id);
+    if (res.ok) approvedIds.push(reg.id);
+    else conflicts.push({ id: reg.id, student_id: reg.student_id, reason: res.reason || 'Conflict' });
+  }
+
+  return c.json({
+    success: true,
+    data: {
+      approved_count: approvedIds.length,
+      conflict_count: conflicts.length,
+      approved_ids: approvedIds,
+      conflicts,
+    },
+    message: `Approved ${approvedIds.length} registration(s); ${conflicts.length} conflict(s).`,
+  });
+});
+
+adminRouter.post('/registrations/:regId/approve', async (c) => {
+  const admin = c.get('user');
+  const regId = Number(c.req.param('regId'));
+  const reg = await c.env.DB.prepare('SELECT * FROM pending_student_registrations WHERE id = ?')
+    .bind(regId)
+    .first<PendingRegRow>();
+  if (!reg) throw new ApiError(404, 'NOT_FOUND', 'Registration not found.');
+
+  const res = await approveSingleRegistrationD1(c.env.DB, reg, admin.id);
+  if (!res.ok) throw new ApiError(409, 'REGISTRATION_CONFLICT', res.reason || 'Unable to approve registration.');
+
+  const updated = await c.env.DB.prepare('SELECT * FROM pending_student_registrations WHERE id = ?')
+    .bind(regId)
+    .first<PendingRegRow>();
+  return c.json({
+    success: true,
+    data: updated ? serializeRegistration(updated) : serializeRegistration({ ...reg, status: 'APPROVED' }),
+    message: `Approved registration for ${reg.student_id}.`,
+  });
+});
+
+adminRouter.post('/registrations/:regId/reject', async (c) => {
+  const admin = c.get('user');
+  const regId = Number(c.req.param('regId'));
+  const reg = await c.env.DB.prepare('SELECT * FROM pending_student_registrations WHERE id = ?')
+    .bind(regId)
+    .first<PendingRegRow>();
+  if (!reg) throw new ApiError(404, 'NOT_FOUND', 'Registration not found.');
+  if (reg.status !== 'PENDING') throw new ApiError(409, 'INVALID_STATE', `Registration is already ${reg.status}.`);
+
+  const body = await c.req.json<{ reason?: string }>().catch(() => ({} as { reason?: string }));
+  const reason = (body.reason || '').trim() || 'Rejected by Admin';
+  const nowIso = nowUtcIso();
+  await c.env.DB.prepare(
+    "UPDATE pending_student_registrations SET status = 'REJECTED', rejection_reason = ?, reviewed_by_user_id = ?, reviewed_at = ? WHERE id = ?"
+  )
+    .bind(reason, admin.id, nowIso, regId)
+    .run();
+
+  const updated = await c.env.DB.prepare('SELECT * FROM pending_student_registrations WHERE id = ?')
+    .bind(regId)
+    .first<PendingRegRow>();
+  return c.json({
+    success: true,
+    data: updated ? serializeRegistration(updated) : serializeRegistration({ ...reg, status: 'REJECTED', rejection_reason: reason }),
+    message: `Rejected registration for ${reg.student_id}.`,
+  });
+});
+
+adminRouter.delete('/registrations/:regId', async (c) => {
+  const regId = Number(c.req.param('regId'));
+  const res = await c.env.DB.prepare('DELETE FROM pending_student_registrations WHERE id = ?').bind(regId).run();
+  if ((res.meta.changes ?? 0) === 0) throw new ApiError(404, 'NOT_FOUND', 'Registration not found.');
+  return c.json({ success: true, data: { id: regId }, message: 'Registration deleted.' });
+});
+
 export default adminRouter;

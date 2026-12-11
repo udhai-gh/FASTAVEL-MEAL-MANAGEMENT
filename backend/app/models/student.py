@@ -28,6 +28,7 @@ class Student(Base):
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     department: Mapped[str] = mapped_column(String(100), nullable=False)
+    year: Mapped[str | None] = mapped_column(String(40), nullable=True)
     hostel_name: Mapped[str] = mapped_column(String(100), nullable=False)
     food_category: Mapped[str] = mapped_column(String(16), default=FoodCategory.VEG.value, nullable=False)
     profile_photo_url: Mapped[str | None] = mapped_column(Text, nullable=True)

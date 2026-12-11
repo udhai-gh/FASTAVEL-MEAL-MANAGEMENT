@@ -2741,6 +2741,180 @@ def test_two_stage_student_photo_collection_and_bulk_import(client: TestClient, 
     assert del_res.status_code == 200
 
 
+def test_student_self_registration_and_admin_approval(client: TestClient, db_session: Session):
+    _seed_entities(db_session)
+
+    adm_tok = client.post(
+        "/api/v1/auth/login",
+        json={"username": "admin@fastavel.edu", "password": "Admin@1234"},
+    ).json()["data"]["access_token"]
+    admin_headers = {"Authorization": f"Bearer {adm_tok}"}
+
+    # 1. Admin generates common link and manages dropdown options
+    link_res = client.post("/api/v1/admin/photo-collection/links", json={}, headers=admin_headers)
+    assert link_res.status_code == 200
+    token = link_res.json()["data"]["token"]
+
+    add_dept = client.post(
+        "/api/v1/admin/registrations/options/departments",
+        json={"name": "Artificial Intelligence"},
+        headers=admin_headers,
+    )
+    assert add_dept.status_code == 200
+    dept_id = add_dept.json()["data"]["id"]
+
+    upd_dept = client.put(
+        f"/api/v1/admin/registrations/options/departments/{dept_id}",
+        json={"name": "AI and Data Science"},
+        headers=admin_headers,
+    )
+    assert upd_dept.status_code == 200
+
+    # Public options include newly added active department, years, and hostels
+    pub_opts = client.get(f"/api/v1/public/photo-collection/{token}/registration-options")
+    assert pub_opts.status_code == 200
+    opts_data = pub_opts.json()["data"]
+    assert any(d["name"] == "AI and Data Science" for d in opts_data["departments"])
+    assert len(opts_data["years"]) >= 4
+    assert len(opts_data["hostels"]) >= 4
+
+    jpg_bytes = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xff\xd9"
+
+    # 2. Reject non-@kce.ac.in email
+    bad_email = client.post(
+        f"/api/v1/public/photo-collection/{token}/register",
+        data={
+            "student_id": "717825F301",
+            "name": "Karthik M",
+            "email": "karthik@gmail.com",
+            "department": "AI and Data Science",
+            "year": "1st Year",
+            "food_category": "VEG",
+            "hostel_name": "Emerald Hostel",
+        },
+        files={"photo": ("717825F301.jpg", jpg_bytes, "image/jpeg")},
+    )
+    assert bad_email.status_code == 422
+
+    # 3. Reject existing Student ID (23IT101)
+    dup_existing = client.post(
+        f"/api/v1/public/photo-collection/{token}/register",
+        data={
+            "student_id": "23IT101",
+            "name": "Duplicate Student",
+            "email": "23it101@kce.ac.in",
+            "department": "AI and Data Science",
+            "year": "1st Year",
+            "food_category": "VEG",
+            "hostel_name": "Emerald Hostel",
+        },
+        files={"photo": ("23IT101.jpg", jpg_bytes, "image/jpeg")},
+    )
+    assert dup_existing.status_code == 409
+
+    # 4. Valid registration submission -> stored as PENDING, account NOT active yet
+    reg_res = client.post(
+        f"/api/v1/public/photo-collection/{token}/register",
+        data={
+            "student_id": "717825F301",
+            "name": "Karthik M",
+            "email": "karthik.m@kce.ac.in",
+            "department": "AI and Data Science",
+            "year": "2nd Year",
+            "food_category": "NON_VEG",
+            "hostel_name": "Emerald Hostel",
+        },
+        files={"photo": ("717825F301.jpg", jpg_bytes, "image/jpeg")},
+    )
+    assert reg_res.status_code == 200
+    reg_id = reg_res.json()["data"]["id"]
+    assert reg_res.json()["data"]["status"] == "PENDING"
+
+    # Cannot login before approval
+    assert (
+        client.post(
+            "/api/v1/auth/login",
+            json={"username": "717825F301", "password": "25F301"},
+        ).status_code
+        == 401
+    )
+
+    # Duplicate pending registration rejected
+    dup_pending = client.post(
+        f"/api/v1/public/photo-collection/{token}/register",
+        data={
+            "student_id": "717825F301",
+            "name": "Karthik M",
+            "email": "karthik.m@kce.ac.in",
+            "department": "AI and Data Science",
+            "year": "2nd Year",
+            "food_category": "NON_VEG",
+            "hostel_name": "Emerald Hostel",
+        },
+        files={"photo": ("717825F301.jpg", jpg_bytes, "image/jpeg")},
+    )
+    assert dup_pending.status_code == 409
+
+    # 5. Admin filters & approves registration
+    list_res = client.get(
+        "/api/v1/admin/registrations?search=717825F301&status=PENDING",
+        headers=admin_headers,
+    )
+    assert list_res.status_code == 200
+    assert len(list_res.json()["data"]) == 1
+
+    app_res = client.post(f"/api/v1/admin/registrations/{reg_id}/approve", headers=admin_headers)
+    assert app_res.status_code == 200
+    assert app_res.json()["data"]["status"] == "APPROVED"
+
+    # 6. Approved student can log in, see photo in profile and QR
+    stu_tok = client.post(
+        "/api/v1/auth/login",
+        json={"username": "717825F301", "password": "25F301"},
+    ).json()["data"]["access_token"]
+    stu_headers = {"Authorization": f"Bearer {stu_tok}"}
+    prof = client.get("/api/v1/student/profile", headers=stu_headers).json()["data"]
+    assert prof["email"] == "karthik.m@kce.ac.in"
+    assert prof["profile_photo_url"].startswith("data:image/jpeg;base64,")
+
+    dt_8am = _ist_dt(8, 0)
+    with patch("app.services.meal_service.now_kolkata", return_value=dt_8am), \
+         patch("app.services.meal_service.today_kolkata", return_value=dt_8am.date()), \
+         patch("app.repositories.meal_repo.now_kolkata", return_value=dt_8am), \
+         patch("app.repositories.meal_repo.today_kolkata", return_value=dt_8am.date()):
+        qr = client.post("/api/v1/student/meals/BREAKFAST/qr", headers=stu_headers).json()["data"]
+        assert qr["profile_photo_url"] == prof["profile_photo_url"]
+
+    # 7. Reject and delete another registration
+    reg2 = client.post(
+        f"/api/v1/public/photo-collection/{token}/register",
+        data={
+            "student_id": "717825F302",
+            "name": "Meera N",
+            "email": "717825f302@kce.ac.in",
+            "department": "AI and Data Science",
+            "year": "1st Year",
+            "food_category": "VEG",
+            "hostel_name": "Pearl Hostel",
+        },
+        files={"photo": ("717825F302.jpg", jpg_bytes, "image/jpeg")},
+    )
+    assert reg2.status_code == 200
+    reg2_id = reg2.json()["data"]["id"]
+
+    rej_res = client.post(
+        f"/api/v1/admin/registrations/{reg2_id}/reject",
+        json={"reason": "Blurry photo"},
+        headers=admin_headers,
+    )
+    assert rej_res.status_code == 200
+    assert rej_res.json()["data"]["status"] == "REJECTED"
+
+    del_res = client.delete(f"/api/v1/admin/registrations/{reg2_id}", headers=admin_headers)
+    assert del_res.status_code == 200
+
+
+
 
 
 

@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.schemas.common import APIResponse
 from app.services.photo_collection_service import PhotoCollectionService
+from app.services.registration_service import RegistrationService
 
 router = APIRouter(prefix="/public/photo-collection", tags=["Public Photo Collection"])
 
@@ -44,4 +45,46 @@ async def submit_student_photo(
     return APIResponse(
         data=data,
         message="Photo submitted successfully and saved for Admin review.",
+    )
+
+
+@router.get("/{token}/registration-options", response_model=APIResponse[dict])
+def get_public_registration_options(
+    token: str,
+    db: Session = Depends(get_db),
+):
+    data = RegistrationService.get_public_options(db, token)
+    return APIResponse(data=data, message="Registration options loaded.")
+
+
+@router.post("/{token}/register", response_model=APIResponse[dict])
+async def submit_student_registration(
+    token: str,
+    student_id: str = Form(...),
+    name: str = Form(...),
+    email: str = Form(...),
+    department: str = Form(...),
+    year: str = Form(...),
+    food_category: str = Form(...),
+    hostel_name: str = Form(...),
+    photo: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
+    raw_bytes = await photo.read()
+    data = RegistrationService.submit_registration(
+        db=db,
+        token=token,
+        student_id=student_id,
+        name=name,
+        email=email,
+        department=department,
+        year=year,
+        food_category=food_category,
+        hostel_name=hostel_name,
+        photo_bytes=raw_bytes,
+        filename=photo.filename or "photo.jpg",
+    )
+    return APIResponse(
+        data=data,
+        message="Registration submitted successfully and is awaiting Admin approval.",
     )
