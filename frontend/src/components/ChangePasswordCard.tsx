@@ -75,27 +75,27 @@ export const ChangePasswordCard: React.FC<ChangePasswordCardProps> = ({
 
   return (
     <div className="fv-card overflow-hidden">
-      <div className="px-6 py-4 border-b border-[#E6E3DA] flex items-center gap-3">
-        <div className="w-9 h-9 rounded-lg bg-[#E6EFE8] text-[#142D25] flex items-center justify-center flex-shrink-0">
+      <div className="px-6 py-4 border-b border-[#2B3B32] flex items-center gap-3">
+        <div className="w-9 h-9 rounded-[10px] bg-[#173D30] text-[#75E0B0] border border-[#75E0B0]/25 flex items-center justify-center flex-shrink-0">
           <KeyRound className="w-4 h-4" />
         </div>
         <div>
-          <h3 className="text-sm font-semibold text-[#252B29]">Change Password</h3>
-          <p className="text-xs text-[#5C6461] mt-0.5">{subtitle}</p>
+          <h3 className="text-sm font-semibold text-[#F2F6F3]">Change Password</h3>
+          <p className="text-xs text-[#A1B0A7] mt-0.5">{subtitle}</p>
         </div>
       </div>
 
       <form onSubmit={handleSubmit} className="p-6 space-y-4">
         {error && (
-          <div className="flex items-start gap-2.5 rounded-lg bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-700">
-            <AlertCircle className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />
+          <div className="flex items-start gap-2.5 rounded-[10px] bg-red-500/10 border border-red-500/30 px-3.5 py-2.5 text-xs text-red-300">
+            <AlertCircle className="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5" />
             <span>{error}</span>
           </div>
         )}
 
         {success && (
-          <div className="flex items-start gap-2.5 rounded-lg bg-[#E6EFE8]/60 border border-[#A9BDAA] px-3.5 py-2.5 text-xs text-[#142D25]">
-            <CheckCircle2 className="w-4 h-4 text-[#142D25] flex-shrink-0 mt-0.5" />
+          <div className="flex items-start gap-2.5 rounded-[10px] bg-[#173D30] border border-[#75E0B0]/35 px-3.5 py-2.5 text-xs text-[#75E0B0]">
+            <CheckCircle2 className="w-4 h-4 text-[#75E0B0] flex-shrink-0 mt-0.5" />
             <span>{success}</span>
           </div>
         )}
@@ -189,7 +189,7 @@ const PasswordInput: React.FC<PasswordInputProps> = ({
         type="button"
         onClick={onToggleVisible}
         aria-label={visible ? `Hide ${label}` : `Show ${label}`}
-        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#828A86] hover:text-[#252B29] transition-colors"
+        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#A1B0A7] hover:text-[#F2F6F3] transition-colors"
       >
         {visible ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
       </button>

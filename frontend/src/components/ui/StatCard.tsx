@@ -17,22 +17,22 @@ export const StatCard: React.FC<StatCardProps> = ({
 }) => {
   const iconBox =
     tone === 'terracotta'
-      ? 'bg-[#D18B58]/15 text-[#9B5929]'
+      ? 'bg-[#E6AD62]/15 text-[#E6AD62] border border-[#E6AD62]/30'
       : tone === 'neutral'
-        ? 'bg-[#F7F5EF] text-[#5C6461]'
-        : 'bg-[#A9BDAA]/30 text-[#142D25]';
+        ? 'bg-[#1D2D25] text-[#A9C7B8] border border-[#2B3B32]'
+        : 'bg-[#173D30] text-[#75E0B0] border border-[#75E0B0]/25';
 
   return (
-    <div className="fv-card p-5 flex items-start justify-between gap-3 hover:border-[#D4CFC3]">
+    <div className="fv-card p-5 flex items-start justify-between gap-3 hover:border-[#75E0B0]/35">
       <div className="min-w-0">
-        <p className="text-xs font-medium text-[#5C6461] truncate">{label}</p>
-        <p className="text-2xl font-semibold text-[#252B29] mt-1.5 tabular-nums tracking-tight">
+        <p className="text-xs font-medium text-[#A1B0A7] truncate">{label}</p>
+        <p className="text-2xl font-semibold text-[#F2F6F3] mt-1.5 tabular-nums tracking-tight">
           {value}
         </p>
-        {subtext && <p className="text-xs text-[#828A86] mt-1 truncate">{subtext}</p>}
+        {subtext && <p className="text-xs text-[#A1B0A7]/80 mt-1 truncate">{subtext}</p>}
       </div>
       {icon && (
-        <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${iconBox}`}>
+        <div className={`w-9 h-9 rounded-[10px] flex items-center justify-center shrink-0 ${iconBox}`}>
           {icon}
         </div>
       )}

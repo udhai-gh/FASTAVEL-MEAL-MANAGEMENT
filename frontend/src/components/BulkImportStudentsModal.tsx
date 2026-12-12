@@ -321,29 +321,29 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#142D25]/40 backdrop-blur-[1px] flex items-center justify-center p-3 sm:p-4"
+      className="fixed inset-0 z-50 bg-[#0B120F]/80 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4"
       onClick={handleClose}
     >
       <div
-        className="w-full max-w-4xl max-h-[90vh] bg-white border border-[#E6E3DA] rounded-xl shadow-2xl flex flex-col overflow-hidden "
+        className="w-full max-w-4xl max-h-[90vh] bg-[#17231E] border border-[#2B3B32] rounded-xl shadow-2xl flex flex-col overflow-hidden "
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-6 py-4 border-b border-[#E6E3DA] bg-[#FBF9F5] flex flex-col gap-3">
+        <div className="px-6 py-4 border-b border-[#2B3B32] bg-[#1D2D25]/60 flex flex-col gap-3">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <div
                 className={`w-10 h-10 rounded-lg border flex items-center justify-center ${
                   mode === 'delete'
-                    ? 'bg-red-50 border-red-200 text-red-700'
-                    : 'bg-[#E6EFE8] border-[#A9BDAA] text-[#142D25]'
+                    ? 'bg-red-500/10 border-red-500/30 text-red-300'
+                    : 'bg-[#E6EFE8] border-[#75E0B0]/35 text-[#75E0B0]'
                 }`}
               >
                 {mode === 'delete' ? <Trash2 className="w-5 h-5" /> : <FileSpreadsheet className="w-5 h-5" />}
               </div>
               <div>
-                <h2 className="text-lg font-extrabold text-[#252B29]">Students — Excel Management</h2>
-                <p className="text-xs text-[#5C6461]">
+                <h2 className="text-lg font-extrabold text-[#F2F6F3]">Students — Excel Management</h2>
+                <p className="text-xs text-[#A1B0A7]">
                   Import new students, export the current student list, or delete students using an Excel file
                 </p>
               </div>
@@ -352,7 +352,7 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
               type="button"
               onClick={handleClose}
               disabled={previewLoading || commitLoading || exportLoading}
-              className="p-2 rounded-xl bg-[#F7F5EF] border border-[#E6E3DA] text-[#5C6461] hover:text-[#252B29] disabled:opacity-50"
+              className="p-2 rounded-xl bg-[#1D2D25] border border-[#2B3B32] text-[#A1B0A7] hover:text-[#F2F6F3] disabled:opacity-50"
             >
               <X className="w-4 h-4" />
             </button>
@@ -378,9 +378,9 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
                   className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors ${
                     active
                       ? tab.id === 'delete'
-                        ? 'bg-red-50 text-red-700 border-red-200'
-                        : 'bg-[#E6EFE8] text-[#142D25] border-[#A9BDAA]'
-                      : 'bg-[#F7F5EF] text-[#5C6461] border-[#E6E3DA] hover:text-[#252B29]'
+                        ? 'bg-red-500/10 text-red-300 border-red-500/30'
+                        : 'bg-[#E6EFE8] text-[#75E0B0] border-[#75E0B0]/35'
+                      : 'bg-[#1D2D25] text-[#A1B0A7] border-[#2B3B32] hover:text-[#F2F6F3]'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" />
@@ -394,7 +394,7 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
         {/* Body */}
         <div className="p-5 sm:p-6 overflow-y-auto space-y-5 flex-1">
           {errorMsg && (
-            <div className="flex items-start gap-2.5 p-3.5 rounded-lg bg-red-500/10 border border-red-500/35 text-red-700 text-xs font-medium ">
+            <div className="flex items-start gap-2.5 p-3.5 rounded-lg bg-red-500/100/10 border border-red-500/35 text-red-300 text-xs font-medium ">
               <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
               <span>{errorMsg}</span>
             </div>
@@ -403,15 +403,15 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
           {mode === 'export' && (
             <div className="space-y-4">
               {exportSuccess && (
-                <div className="flex items-start gap-2.5 p-3.5 rounded-lg bg-emerald-500/10 border border-emerald-500/35 text-[#142D25] text-xs font-medium">
+                <div className="flex items-start gap-2.5 p-3.5 rounded-lg bg-emerald-500/10 border border-emerald-500/35 text-[#75E0B0] text-xs font-medium">
                   <CheckCircle2 className="w-4 h-4 flex-shrink-0 mt-0.5" />
                   <span>{exportSuccess}</span>
                 </div>
               )}
-              <div className="p-6 rounded-xl bg-[#FBF9F5] border border-[#E6E3DA] space-y-4">
+              <div className="p-6 rounded-xl bg-[#1D2D25]/60 border border-[#2B3B32] space-y-4">
                 <div className="space-y-1.5">
-                  <h3 className="text-sm font-bold text-[#252B29]">Export Current Student List (.xlsx)</h3>
-                  <p className="text-xs text-[#5C6461]">
+                  <h3 className="text-sm font-bold text-[#F2F6F3]">Export Current Student List (.xlsx)</h3>
+                  <p className="text-xs text-[#A1B0A7]">
                     Downloads a read-only Excel workbook containing Student ID, Name, Email, Department, Hostel, Food
                     Category, Account Status, and Active state. Exporting never adds or deletes any student records.
                   </p>
@@ -420,7 +420,7 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
                   type="button"
                   onClick={handleExportStudents}
                   disabled={exportLoading}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#142D25] hover:bg-[#0E211B] text-white text-xs font-extrabold disabled:opacity-60"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#75E0B0] hover:bg-[#8CE6BD] text-[#0B120F] text-xs font-extrabold disabled:opacity-60"
                 >
                   <Download className="w-4 h-4" />
                   {exportLoading ? 'Generating Excel...' : 'Download Students Excel (.xlsx)'}
@@ -432,12 +432,12 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
           {mode !== 'export' && stage === 'upload' && (
             <div className="space-y-5">
               {/* Template Download Box */}
-              <div className="p-4 rounded-lg bg-[#F7F5EF] border border-[#E6E3DA] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="p-4 rounded-lg bg-[#1D2D25] border border-[#2B3B32] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="space-y-1">
-                  <p className="text-sm font-bold text-[#252B29]">1. Download Excel Template</p>
-                  <p className="text-xs text-[#5C6461]">
+                  <p className="text-sm font-bold text-[#F2F6F3]">1. Download Excel Template</p>
+                  <p className="text-xs text-[#A1B0A7]">
                     Required columns:{' '}
-                    <span className="font-mono text-[#142D25]">
+                    <span className="font-mono text-[#75E0B0]">
                       {mode === 'delete'
                         ? 'Student ID'
                         : 'Student ID, Full Name, Email, Department, Hostel Name, Food Category'}
@@ -448,7 +448,7 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
                   type="button"
                   onClick={handleDownloadTemplate}
                   disabled={downloadingTemplate}
-                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-[#F7F5EF] border border-[#E6E3DA] text-[#142D25] text-xs font-bold transition-colors flex-shrink-0"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#17231E] hover:bg-[#1D2D25] border border-[#2B3B32] text-[#75E0B0] text-xs font-bold transition-colors flex-shrink-0"
                 >
                   <Download className="w-4 h-4" />
                   {downloadingTemplate ? 'Downloading...' : 'Download Template (.xlsx)'}
@@ -471,9 +471,9 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
                 className={`cursor-pointer rounded-xl border-2 border-dashed p-6 sm:p-8 text-center transition-all ${
                   dragOver
                     ? mode === 'delete'
-                      ? 'border-red-400 bg-red-500/10'
-                      : 'border-[#142D25] bg-emerald-500/10'
-                    : 'border-[#E6E3DA] bg-[#FBF9F5] hover:border-[#142D25] hover:bg-[#FBF9F5]'
+                      ? 'border-red-400 bg-red-500/100/10'
+                      : 'border-[#75E0B0]/50 bg-emerald-500/10'
+                    : 'border-[#2B3B32] bg-[#1D2D25]/60 hover:border-[#75E0B0]/50 hover:bg-[#1D2D25]/60'
                 }`}
               >
                 <input
@@ -486,13 +486,13 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
                 <div
                   className={`w-11 h-11 rounded-lg border flex items-center justify-center mx-auto mb-2.5 ${
                     mode === 'delete'
-                      ? 'bg-red-50 border-red-200 text-red-700'
-                      : 'bg-[#E6EFE8] border-[#A9BDAA] text-[#142D25]'
+                      ? 'bg-red-500/10 border-red-500/30 text-red-300'
+                      : 'bg-[#E6EFE8] border-[#75E0B0]/35 text-[#75E0B0]'
                   }`}
                 >
                   <Upload className="w-5 h-5" />
                 </div>
-                <p className="text-sm font-bold text-[#252B29]">
+                <p className="text-sm font-bold text-[#F2F6F3]">
                   {previewLoading
                     ? 'Validating spreadsheet rows...'
                     : selectedFile
@@ -501,7 +501,7 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
                     ? '2. Drop .xlsx or .csv file with Student IDs to delete'
                     : '2. Drop completed .xlsx or .csv file here, or click to browse'}
                 </p>
-                <p className="text-xs text-[#5C6461] mt-1">
+                <p className="text-xs text-[#A1B0A7] mt-1">
                   {mode === 'delete'
                     ? 'Only students explicitly listed in the uploaded file are matched. Admin & Server accounts are protected.'
                     : 'Existing student records are preserved unless explicitly confirmed. Blank emails auto-generate as StudentID@kce.ac.in.'}
@@ -514,31 +514,31 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
           {mode === 'import' && stage === 'preview' && previewData && (
             <div className="space-y-4">
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-                <div className="p-3 rounded-lg bg-[#FBF9F5] border border-[#E6E3DA]">
-                  <p className="text-[10px] font-bold text-[#5C6461] uppercase">Total Rows</p>
-                  <p className="text-lg font-extrabold text-[#252B29] mt-0.5">{previewData.total_rows}</p>
+                <div className="p-3 rounded-lg bg-[#1D2D25]/60 border border-[#2B3B32]">
+                  <p className="text-[10px] font-bold text-[#A1B0A7] uppercase">Total Rows</p>
+                  <p className="text-lg font-extrabold text-[#F2F6F3] mt-0.5">{previewData.total_rows}</p>
                 </div>
                 <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
-                  <p className="text-[10px] font-bold text-[#142D25] uppercase">Valid</p>
-                  <p className="text-lg font-extrabold text-[#142D25] mt-0.5">{previewData.valid_count}</p>
+                  <p className="text-[10px] font-bold text-[#75E0B0] uppercase">Valid</p>
+                  <p className="text-lg font-extrabold text-[#75E0B0] mt-0.5">{previewData.valid_count}</p>
                 </div>
-                <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30">
-                  <p className="text-[10px] font-bold text-red-700 uppercase">Invalid</p>
-                  <p className="text-lg font-extrabold text-red-700 mt-0.5">{previewData.invalid_count}</p>
+                <div className="p-3 rounded-lg bg-red-500/100/10 border border-red-500/30">
+                  <p className="text-[10px] font-bold text-red-300 uppercase">Invalid</p>
+                  <p className="text-lg font-extrabold text-red-300 mt-0.5">{previewData.invalid_count}</p>
                 </div>
                 <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30">
-                  <p className="text-[10px] font-bold text-[#9B5929] uppercase">Duplicates</p>
-                  <p className="text-lg font-extrabold text-[#9B5929] mt-0.5">{previewData.duplicate_count}</p>
+                  <p className="text-[10px] font-bold text-[#E6AD62] uppercase">Duplicates</p>
+                  <p className="text-lg font-extrabold text-[#E6AD62] mt-0.5">{previewData.duplicate_count}</p>
                 </div>
                 <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
-                  <p className="text-[10px] font-bold text-[#142D25] uppercase">Matched Photos</p>
-                  <p className="text-lg font-extrabold text-[#142D25] mt-0.5">
+                  <p className="text-[10px] font-bold text-[#75E0B0] uppercase">Matched Photos</p>
+                  <p className="text-lg font-extrabold text-[#75E0B0] mt-0.5">
                     {previewData.matched_photo_count ?? 0}
                   </p>
                 </div>
-                <div className="p-3 rounded-lg bg-[#F7F5EF] border border-[#E6E3DA]">
-                  <p className="text-[10px] font-bold text-[#5C6461] uppercase">Missing Photos</p>
-                  <p className="text-lg font-extrabold text-[#5C6461] mt-0.5">
+                <div className="p-3 rounded-lg bg-[#1D2D25] border border-[#2B3B32]">
+                  <p className="text-[10px] font-bold text-[#A1B0A7] uppercase">Missing Photos</p>
+                  <p className="text-lg font-extrabold text-[#A1B0A7] mt-0.5">
                     {previewData.missing_photo_count ?? 0}
                   </p>
                 </div>
@@ -549,7 +549,7 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
                 <div className="p-3.5 rounded-lg bg-amber-500/10 border border-amber-500/35 text-xs space-y-1">
                   {previewData.unmatched_photos && previewData.unmatched_photos.length > 0 && (
                     <p className="text-amber-200">
-                      <strong className="text-[#9B5929]">
+                      <strong className="text-[#E6AD62]">
                         Unmatched ZIP Photos ({previewData.unmatched_photos.length}):
                       </strong>{' '}
                       <span className="font-mono">{previewData.unmatched_photos.join(', ')}</span>
@@ -557,7 +557,7 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
                   )}
                   {previewData.invalid_photo_files && previewData.invalid_photo_files.length > 0 && (
                     <p className="text-red-300">
-                      <strong className="text-red-700">
+                      <strong className="text-red-300">
                         Ignored / Invalid ZIP Files ({previewData.invalid_photo_files.length}):
                       </strong>{' '}
                       <span className="font-mono">{previewData.invalid_photo_files.join(', ')}</span>
@@ -567,7 +567,7 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
               )}
 
               {(previewData.duplicate_count > 0 || overwriteExisting) && (
-                <div className="p-3.5 rounded-lg bg-[#FBF9F5] border border-[#E6E3DA] space-y-2 text-xs">
+                <div className="p-3.5 rounded-lg bg-[#1D2D25]/60 border border-[#2B3B32] space-y-2 text-xs">
                   <label className="flex items-center gap-2.5 cursor-pointer select-none">
                     <input
                       type="checkbox"
@@ -583,7 +583,7 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
                       }}
                       className="w-4 h-4 rounded accent-[#F59E0B]"
                     />
-                    <span className="font-bold text-[#252B29]">
+                    <span className="font-bold text-[#F2F6F3]">
                       Overwrite existing students instead of skipping duplicates
                     </span>
                   </label>
@@ -615,8 +615,8 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
                       }}
                       className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
                         previewFilter === tab
-                          ? 'bg-[#E6EFE8] text-[#142D25] border-[#A9BDAA]'
-                          : 'bg-[#F7F5EF] text-[#5C6461] border-[#E6E3DA] hover:text-[#252B29]'
+                          ? 'bg-[#E6EFE8] text-[#75E0B0] border-[#75E0B0]/35'
+                          : 'bg-[#1D2D25] text-[#A1B0A7] border-[#2B3B32] hover:text-[#F2F6F3]'
                       }`}
                     >
                       {tab === 'all' && `All (${previewData.preview_rows.length})`}
@@ -630,7 +630,7 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
                   <button
                     type="button"
                     onClick={() => downloadImportErrorReportCsv(previewData.rejected_rows, previewData.filename)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F7F5EF] hover:bg-[#EAE8E1] border border-[#E6E3DA] text-xs font-semibold text-amber-300"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1D2D25] hover:bg-[#101916] border border-[#2B3B32] text-xs font-semibold text-amber-300"
                   >
                     <Download className="w-3.5 h-3.5" />
                     Download Error Report (.csv)
@@ -654,37 +654,37 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
           {mode === 'delete' && stage === 'preview' && deletePreviewData && (
             <div className="space-y-4">
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                <div className="p-3.5 rounded-lg bg-[#FBF9F5] border border-[#E6E3DA]">
-                  <p className="text-[11px] font-bold text-[#5C6461] uppercase">Total Rows</p>
-                  <p className="text-xl font-extrabold text-[#252B29] mt-1">{deletePreviewData.total_rows}</p>
+                <div className="p-3.5 rounded-lg bg-[#1D2D25]/60 border border-[#2B3B32]">
+                  <p className="text-[11px] font-bold text-[#A1B0A7] uppercase">Total Rows</p>
+                  <p className="text-xl font-extrabold text-[#F2F6F3] mt-1">{deletePreviewData.total_rows}</p>
                 </div>
-                <div className="p-3.5 rounded-lg bg-red-500/10 border border-red-500/30">
-                  <p className="text-[11px] font-bold text-red-700 uppercase">Matched</p>
-                  <p className="text-xl font-extrabold text-red-700 mt-1">{deletePreviewData.matched_count}</p>
+                <div className="p-3.5 rounded-lg bg-red-500/100/10 border border-red-500/30">
+                  <p className="text-[11px] font-bold text-red-300 uppercase">Matched</p>
+                  <p className="text-xl font-extrabold text-red-300 mt-1">{deletePreviewData.matched_count}</p>
                 </div>
                 <div className="p-3.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
-                  <p className="text-[11px] font-bold text-[#142D25] uppercase">Permanent Delete</p>
-                  <p className="text-xl font-extrabold text-[#142D25] mt-1">{deletePreviewData.permanent_delete_count}</p>
+                  <p className="text-[11px] font-bold text-[#75E0B0] uppercase">Permanent Delete</p>
+                  <p className="text-xl font-extrabold text-[#75E0B0] mt-1">{deletePreviewData.permanent_delete_count}</p>
                 </div>
                 <div className="p-3.5 rounded-lg bg-amber-500/10 border border-amber-500/30">
-                  <p className="text-[11px] font-bold text-[#9B5929] uppercase">Deactivate (History)</p>
-                  <p className="text-xl font-extrabold text-[#9B5929] mt-1">{deletePreviewData.deactivate_count}</p>
+                  <p className="text-[11px] font-bold text-[#E6AD62] uppercase">Deactivate (History)</p>
+                  <p className="text-xl font-extrabold text-[#E6AD62] mt-1">{deletePreviewData.deactivate_count}</p>
                 </div>
-                <div className="p-3.5 rounded-lg bg-[#F7F5EF] border border-[#E6E3DA]">
-                  <p className="text-[11px] font-bold text-[#5C6461] uppercase">Skipped</p>
-                  <p className="text-xl font-extrabold text-[#5C6461] mt-1">{deletePreviewData.skipped_count}</p>
+                <div className="p-3.5 rounded-lg bg-[#1D2D25] border border-[#2B3B32]">
+                  <p className="text-[11px] font-bold text-[#A1B0A7] uppercase">Skipped</p>
+                  <p className="text-xl font-extrabold text-[#A1B0A7] mt-1">{deletePreviewData.skipped_count}</p>
                 </div>
               </div>
 
               {confirmDeleteOpen && (
-                <div className="p-4 rounded-lg bg-red-500/10 border border-red-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ">
+                <div className="p-4 rounded-lg bg-red-500/100/10 border border-red-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ">
                   <div className="flex items-start gap-2.5 text-xs text-red-200">
-                    <AlertTriangle className="w-4 h-4 text-red-700 flex-shrink-0 mt-0.5" />
+                    <AlertTriangle className="w-4 h-4 text-red-300 flex-shrink-0 mt-0.5" />
                     <div>
                       <p className="font-bold text-red-300">
                         Confirm deletion of {deletePreviewData.matched_count} matched student(s)?
                       </p>
-                      <p className="text-[#5C6461] mt-0.5">
+                      <p className="text-[#A1B0A7] mt-0.5">
                         {deletePreviewData.permanent_delete_count} will be permanently deleted and{' '}
                         {deletePreviewData.deactivate_count} with meal collection history will be deactivated to preserve
                         records.
@@ -696,7 +696,7 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
                       type="button"
                       onClick={() => setConfirmDeleteOpen(false)}
                       disabled={commitLoading}
-                      className="px-3 py-2 rounded-xl border border-[#E6E3DA] bg-[#F7F5EF] text-xs font-bold text-[#5C6461] hover:text-[#252B29]"
+                      className="px-3 py-2 rounded-xl border border-[#2B3B32] bg-[#1D2D25] text-xs font-bold text-[#A1B0A7] hover:text-[#F2F6F3]"
                     >
                       Back
                     </button>
@@ -704,7 +704,7 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
                       type="button"
                       onClick={handleConfirmDelete}
                       disabled={commitLoading}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#EF4444] hover:bg-red-500 text-white text-xs font-extrabold disabled:opacity-60"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#EF4444] hover:bg-red-500/100 text-white text-xs font-extrabold disabled:opacity-60"
                     >
                       {commitLoading ? 'Processing...' : `Yes, Delete ${deletePreviewData.matched_count} Student(s)`}
                     </button>
@@ -724,8 +724,8 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
                       }}
                       className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
                         previewFilter === tab
-                          ? 'bg-red-50 text-red-700 border-red-200'
-                          : 'bg-[#F7F5EF] text-[#5C6461] border-[#E6E3DA] hover:text-[#252B29]'
+                          ? 'bg-red-500/10 text-red-300 border-red-500/30'
+                          : 'bg-[#1D2D25] text-[#A1B0A7] border-[#2B3B32] hover:text-[#F2F6F3]'
                       }`}
                     >
                       {tab === 'all' && `All (${deletePreviewData.preview_rows.length})`}
@@ -740,7 +740,7 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
                     onClick={() =>
                       downloadDeleteErrorReportCsv(deletePreviewData.rejected_rows, deletePreviewData.filename)
                     }
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F7F5EF] hover:bg-[#EAE8E1] border border-[#E6E3DA] text-xs font-semibold text-amber-300"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1D2D25] hover:bg-[#101916] border border-[#2B3B32] text-xs font-semibold text-amber-300"
                   >
                     <Download className="w-3.5 h-3.5" />
                     Download Error Report (.csv)
@@ -764,43 +764,43 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
           {mode === 'import' && stage === 'complete' && commitData && (
             <div className="space-y-4">
               <div className="p-4 rounded-lg bg-emerald-500/10 border border-emerald-500/35 flex items-start gap-3">
-                <CheckCircle2 className="w-5 h-5 text-[#142D25] flex-shrink-0 mt-0.5" />
+                <CheckCircle2 className="w-5 h-5 text-[#75E0B0] flex-shrink-0 mt-0.5" />
                 <div className="space-y-1 text-xs">
-                  <p className="text-sm font-bold text-[#252B29]">Bulk Import Completed</p>
-                  <p className="text-[#5C6461]">
-                    Created <strong className="text-[#142D25]">{commitData.imported_count}</strong> student(s)
+                  <p className="text-sm font-bold text-[#F2F6F3]">Bulk Import Completed</p>
+                  <p className="text-[#A1B0A7]">
+                    Created <strong className="text-[#75E0B0]">{commitData.imported_count}</strong> student(s)
                     {commitData.updated_count ? (
                       <>
-                        , updated <strong className="text-[#142D25]">{commitData.updated_count}</strong> existing student(s)
+                        , updated <strong className="text-[#75E0B0]">{commitData.updated_count}</strong> existing student(s)
                       </>
                     ) : null}
-                    , skipped <strong className="text-[#9B5929]">{commitData.skipped_count}</strong> row(s). Initial
+                    , skipped <strong className="text-[#E6AD62]">{commitData.skipped_count}</strong> row(s). Initial
                     default password:{' '}
-                    <span className="font-mono text-[#142D25]">{commitData.default_password}</span>
+                    <span className="font-mono text-[#75E0B0]">{commitData.default_password}</span>
                   </p>
                 </div>
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
-                  <p className="text-[10px] font-bold text-[#142D25] uppercase">Successful Imports</p>
-                  <p className="text-lg font-extrabold text-[#142D25] mt-0.5">
+                  <p className="text-[10px] font-bold text-[#75E0B0] uppercase">Successful Imports</p>
+                  <p className="text-lg font-extrabold text-[#75E0B0] mt-0.5">
                     {commitData.imported_count + (commitData.updated_count ?? 0)}
                   </p>
                 </div>
                 <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30">
-                  <p className="text-[10px] font-bold text-[#9B5929] uppercase">Skipped Records</p>
-                  <p className="text-lg font-extrabold text-[#9B5929] mt-0.5">{commitData.skipped_count}</p>
+                  <p className="text-[10px] font-bold text-[#E6AD62] uppercase">Skipped Records</p>
+                  <p className="text-lg font-extrabold text-[#E6AD62] mt-0.5">{commitData.skipped_count}</p>
                 </div>
-                <div className="p-3 rounded-lg bg-[#F7F5EF] border border-[#E6E3DA]">
-                  <p className="text-[10px] font-bold text-[#5C6461] uppercase">Missing Photos</p>
-                  <p className="text-lg font-extrabold text-[#5C6461] mt-0.5">
+                <div className="p-3 rounded-lg bg-[#1D2D25] border border-[#2B3B32]">
+                  <p className="text-[10px] font-bold text-[#A1B0A7] uppercase">Missing Photos</p>
+                  <p className="text-lg font-extrabold text-[#A1B0A7] mt-0.5">
                     {commitData.missing_photo_count ?? 0}
                   </p>
                 </div>
-                <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30">
-                  <p className="text-[10px] font-bold text-red-700 uppercase">Errors / Unmatched</p>
-                  <p className="text-lg font-extrabold text-red-700 mt-0.5">
+                <div className="p-3 rounded-lg bg-red-500/100/10 border border-red-500/30">
+                  <p className="text-[10px] font-bold text-red-300 uppercase">Errors / Unmatched</p>
+                  <p className="text-lg font-extrabold text-red-300 mt-0.5">
                     {commitData.invalid_count + (commitData.unmatched_photos?.length ?? 0)}
                   </p>
                 </div>
@@ -808,7 +808,7 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
 
               {commitData.unmatched_photos && commitData.unmatched_photos.length > 0 && (
                 <div className="p-3.5 rounded-lg bg-amber-500/10 border border-amber-500/35 text-xs text-amber-200">
-                  <strong className="text-[#9B5929]">
+                  <strong className="text-[#E6AD62]">
                     Unmatched ZIP Photos ({commitData.unmatched_photos.length}):
                   </strong>{' '}
                   <span className="font-mono">{commitData.unmatched_photos.join(', ')}</span>
@@ -818,13 +818,13 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
               {commitData.skipped_rows.length > 0 && (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-bold text-[#252B29]">
+                    <p className="text-xs font-bold text-[#F2F6F3]">
                       Skipped Rows ({commitData.skipped_rows.length})
                     </p>
                     <button
                       type="button"
                       onClick={() => downloadImportErrorReportCsv(commitData.skipped_rows, commitData.filename)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F7F5EF] hover:bg-[#EAE8E1] border border-[#E6E3DA] text-xs font-semibold text-amber-300"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1D2D25] hover:bg-[#101916] border border-[#2B3B32] text-xs font-semibold text-amber-300"
                     >
                       <Download className="w-3.5 h-3.5" />
                       Download Error Report (.csv)
@@ -848,15 +848,15 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
           {mode === 'delete' && stage === 'complete' && deleteCommitData && (
             <div className="space-y-4">
               <div className="p-4 rounded-lg bg-emerald-500/10 border border-emerald-500/35 flex items-start gap-3">
-                <CheckCircle2 className="w-5 h-5 text-[#142D25] flex-shrink-0 mt-0.5" />
+                <CheckCircle2 className="w-5 h-5 text-[#75E0B0] flex-shrink-0 mt-0.5" />
                 <div className="space-y-1 text-xs">
-                  <p className="text-sm font-bold text-[#252B29]">Excel Student Deletion Completed</p>
-                  <p className="text-[#5C6461]">
+                  <p className="text-sm font-bold text-[#F2F6F3]">Excel Student Deletion Completed</p>
+                  <p className="text-[#A1B0A7]">
                     Permanently deleted{' '}
-                    <strong className="text-[#142D25]">{deleteCommitData.deleted_count}</strong> student(s), deactivated{' '}
-                    <strong className="text-[#9B5929]">{deleteCommitData.deactivated_count}</strong> student(s) with meal
+                    <strong className="text-[#75E0B0]">{deleteCommitData.deleted_count}</strong> student(s), deactivated{' '}
+                    <strong className="text-[#E6AD62]">{deleteCommitData.deactivated_count}</strong> student(s) with meal
                     collection history, and skipped{' '}
-                    <strong className="text-[#5C6461]">{deleteCommitData.skipped_count}</strong> row(s).
+                    <strong className="text-[#A1B0A7]">{deleteCommitData.skipped_count}</strong> row(s).
                   </p>
                 </div>
               </div>
@@ -864,7 +864,7 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
               {deleteCommitData.skipped_rows.length > 0 && (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-bold text-[#252B29]">
+                    <p className="text-xs font-bold text-[#F2F6F3]">
                       Skipped Rows ({deleteCommitData.skipped_rows.length})
                     </p>
                     <button
@@ -872,7 +872,7 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
                       onClick={() =>
                         downloadDeleteErrorReportCsv(deleteCommitData.skipped_rows, deleteCommitData.filename)
                       }
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F7F5EF] hover:bg-[#EAE8E1] border border-[#E6E3DA] text-xs font-semibold text-amber-300"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1D2D25] hover:bg-[#101916] border border-[#2B3B32] text-xs font-semibold text-amber-300"
                     >
                       <Download className="w-3.5 h-3.5" />
                       Download Error Report (.csv)
@@ -894,14 +894,14 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 border-t border-[#E6E3DA] bg-[#FBF9F5] flex flex-wrap items-center justify-between gap-3">
+        <div className="px-6 py-4 border-t border-[#2B3B32] bg-[#1D2D25]/60 flex flex-wrap items-center justify-between gap-3">
           {mode === 'export' && (
             <>
-              <span className="text-xs text-[#5C6461]">Read-only export of existing students</span>
+              <span className="text-xs text-[#A1B0A7]">Read-only export of existing students</span>
               <button
                 type="button"
                 onClick={handleClose}
-                className="px-5 py-2.5 rounded-xl bg-[#F7F5EF] border border-[#E6E3DA] text-xs font-bold text-[#252B29]"
+                className="px-5 py-2.5 rounded-xl bg-[#1D2D25] border border-[#2B3B32] text-xs font-bold text-[#F2F6F3]"
               >
                 Close
               </button>
@@ -910,13 +910,13 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
 
           {mode !== 'export' && stage === 'upload' && (
             <>
-              <span className="text-xs text-[#5C6461]">Supports .xlsx and .csv spreadsheets</span>
+              <span className="text-xs text-[#A1B0A7]">Supports .xlsx and .csv spreadsheets</span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={handleClose}
                   disabled={previewLoading}
-                  className="px-4 py-2.5 rounded-xl border border-[#E6E3DA] bg-[#F7F5EF] text-xs font-bold text-[#5C6461] hover:text-[#252B29]"
+                  className="px-4 py-2.5 rounded-xl border border-[#2B3B32] bg-[#1D2D25] text-xs font-bold text-[#A1B0A7] hover:text-[#F2F6F3]"
                 >
                   Cancel
                 </button>
@@ -925,7 +925,7 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
                     type="button"
                     disabled={!selectedFile || previewLoading}
                     onClick={() => selectedFile && void runImportPreview(selectedFile, selectedZipFile, false)}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#142D25] hover:bg-[#0E211B] text-white text-xs font-extrabold disabled:opacity-50"
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#75E0B0] hover:bg-[#8CE6BD] text-[#0B120F] text-xs font-extrabold disabled:opacity-50"
                   >
                     {previewLoading ? 'Validating...' : 'Preview & Validate'}
                   </button>
@@ -940,7 +940,7 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
                 type="button"
                 onClick={resetAll}
                 disabled={commitLoading}
-                className="px-4 py-2.5 rounded-xl border border-[#E6E3DA] bg-[#F7F5EF] text-xs font-bold text-[#5C6461] hover:text-[#252B29] disabled:opacity-50"
+                className="px-4 py-2.5 rounded-xl border border-[#2B3B32] bg-[#1D2D25] text-xs font-bold text-[#A1B0A7] hover:text-[#F2F6F3] disabled:opacity-50"
               >
                 Choose Another File
               </button>
@@ -949,7 +949,7 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
                   type="button"
                   onClick={handleClose}
                   disabled={commitLoading}
-                  className="px-4 py-2.5 rounded-xl border border-[#E6E3DA] bg-[#F7F5EF] text-xs font-bold text-[#5C6461] hover:text-[#252B29] disabled:opacity-50"
+                  className="px-4 py-2.5 rounded-xl border border-[#2B3B32] bg-[#1D2D25] text-xs font-bold text-[#A1B0A7] hover:text-[#F2F6F3] disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -957,7 +957,7 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
                   type="button"
                   onClick={handleConfirmImport}
                   disabled={commitLoading || previewData.valid_count === 0 || (overwriteExisting && !confirmOverwrite)}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#142D25] hover:bg-[#0E211B] text-white text-xs font-extrabold disabled:opacity-50"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#75E0B0] hover:bg-[#8CE6BD] text-[#0B120F] text-xs font-extrabold disabled:opacity-50"
                 >
                   {commitLoading ? (
                     <>
@@ -978,7 +978,7 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
                 type="button"
                 onClick={resetAll}
                 disabled={commitLoading}
-                className="px-4 py-2.5 rounded-xl border border-[#E6E3DA] bg-[#F7F5EF] text-xs font-bold text-[#5C6461] hover:text-[#252B29] disabled:opacity-50"
+                className="px-4 py-2.5 rounded-xl border border-[#2B3B32] bg-[#1D2D25] text-xs font-bold text-[#A1B0A7] hover:text-[#F2F6F3] disabled:opacity-50"
               >
                 Choose Another File
               </button>
@@ -987,7 +987,7 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
                   type="button"
                   onClick={handleClose}
                   disabled={commitLoading}
-                  className="px-4 py-2.5 rounded-xl border border-[#E6E3DA] bg-[#F7F5EF] text-xs font-bold text-[#5C6461] hover:text-[#252B29] disabled:opacity-50"
+                  className="px-4 py-2.5 rounded-xl border border-[#2B3B32] bg-[#1D2D25] text-xs font-bold text-[#A1B0A7] hover:text-[#F2F6F3] disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -996,7 +996,7 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
                     type="button"
                     onClick={() => setConfirmDeleteOpen(true)}
                     disabled={commitLoading || deletePreviewData.matched_count === 0}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#EF4444] hover:bg-red-500 text-white text-xs font-extrabold disabled:opacity-50"
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#EF4444] hover:bg-red-500/100 text-white text-xs font-extrabold disabled:opacity-50"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     Delete Matched ({deletePreviewData.matched_count})
@@ -1011,14 +1011,14 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
               <button
                 type="button"
                 onClick={resetAll}
-                className="px-4 py-2.5 rounded-xl border border-[#E6E3DA] bg-[#F7F5EF] text-xs font-bold text-[#5C6461] hover:text-[#252B29]"
+                className="px-4 py-2.5 rounded-xl border border-[#2B3B32] bg-[#1D2D25] text-xs font-bold text-[#A1B0A7] hover:text-[#F2F6F3]"
               >
                 {mode === 'delete' ? 'Upload Another File' : 'Import Another File'}
               </button>
               <button
                 type="button"
                 onClick={handleClose}
-                className="px-5 py-2.5 rounded-xl bg-[#142D25] hover:bg-[#0E211B] text-white text-xs font-extrabold"
+                className="px-5 py-2.5 rounded-xl bg-[#75E0B0] hover:bg-[#8CE6BD] text-[#0B120F] text-xs font-extrabold"
               >
                 Done
               </button>
@@ -1033,23 +1033,23 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
 const ImportPreviewTable: React.FC<{ rows: BulkImportRow[] }> = ({ rows }) => {
   if (rows.length === 0) {
     return (
-      <div className="p-8 rounded-lg bg-[#FBF9F5] border border-[#E6E3DA] text-center text-xs text-[#5C6461]">
+      <div className="p-8 rounded-lg bg-[#1D2D25]/60 border border-[#2B3B32] text-center text-xs text-[#A1B0A7]">
         No rows to display for this filter.
       </div>
     );
   }
 
   return (
-    <div className="rounded-lg border border-[#E6E3DA] bg-[#FBF9F5] overflow-hidden">
+    <div className="rounded-lg border border-[#2B3B32] bg-[#1D2D25]/60 overflow-hidden">
       <div className="overflow-x-auto max-h-72 overflow-y-auto">
         <table className="w-full text-xs">
-          <thead className="sticky top-0 bg-[#F7F5EF] border-b border-[#E6E3DA]">
+          <thead className="sticky top-0 bg-[#1D2D25] border-b border-[#2B3B32]">
             <tr>
               {['Row', 'Photo', 'Student ID', 'Name', 'Email', 'Dept / Hostel', 'Category', 'Status', 'Reason'].map(
                 (h) => (
                   <th
                     key={h}
-                    className="text-left px-3.5 py-2.5 text-[10px] font-bold text-[#5C6461] uppercase tracking-wider whitespace-nowrap"
+                    className="text-left px-3.5 py-2.5 text-[10px] font-bold text-[#A1B0A7] uppercase tracking-wider whitespace-nowrap"
                   >
                     {h}
                   </th>
@@ -1057,12 +1057,12 @@ const ImportPreviewTable: React.FC<{ rows: BulkImportRow[] }> = ({ rows }) => {
               )}
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#E6E3DA]">
+          <tbody className="divide-y divide-[#2B3B32]">
             {rows.map((r) => (
-              <tr key={`${r.row_number}-${r.student_id}`} className="hover:bg-[#FBF9F5]">
-                <td className="px-3.5 py-2.5 font-mono text-[#5C6461]">#{r.row_number}</td>
+              <tr key={`${r.row_number}-${r.student_id}`} className="hover:bg-[#1D2D25]/60">
+                <td className="px-3.5 py-2.5 font-mono text-[#A1B0A7]">#{r.row_number}</td>
                 <td className="px-3.5 py-2.5">
-                  <div className="w-8 h-8 rounded-full bg-[#F7F5EF] border border-[#E6E3DA] flex items-center justify-center overflow-hidden">
+                  <div className="w-8 h-8 rounded-full bg-[#1D2D25] border border-[#2B3B32] flex items-center justify-center overflow-hidden">
                     {r.profile_photo_url ? (
                       <img src={r.profile_photo_url} alt={r.name} className="w-full h-full object-cover" />
                     ) : (
@@ -1070,29 +1070,29 @@ const ImportPreviewTable: React.FC<{ rows: BulkImportRow[] }> = ({ rows }) => {
                     )}
                   </div>
                 </td>
-                <td className="px-3.5 py-2.5 font-mono font-bold text-[#142D25] whitespace-nowrap">
+                <td className="px-3.5 py-2.5 font-mono font-bold text-[#75E0B0] whitespace-nowrap">
                   {r.student_id || '—'}
                 </td>
-                <td className="px-3.5 py-2.5 font-semibold text-[#252B29] whitespace-nowrap">
+                <td className="px-3.5 py-2.5 font-semibold text-[#F2F6F3] whitespace-nowrap">
                   {r.name || '—'}
                 </td>
-                <td className="px-3.5 py-2.5 font-mono text-[#5C6461] whitespace-nowrap">
+                <td className="px-3.5 py-2.5 font-mono text-[#A1B0A7] whitespace-nowrap">
                   {r.email || '—'}
                 </td>
-                <td className="px-3.5 py-2.5 text-[#252B29] whitespace-nowrap">
+                <td className="px-3.5 py-2.5 text-[#F2F6F3] whitespace-nowrap">
                   {r.department || '—'} / {r.hostel_name || '—'}
                 </td>
-                <td className="px-3.5 py-2.5 font-mono text-[#252B29] whitespace-nowrap">
+                <td className="px-3.5 py-2.5 font-mono text-[#F2F6F3] whitespace-nowrap">
                   {r.food_category || '—'}
                 </td>
                 <td className="px-3.5 py-2.5 whitespace-nowrap">
                   <span
                     className={`inline-block px-2 py-0.5 rounded-full font-bold text-[10px] uppercase border ${
                       r.status === 'valid'
-                        ? 'bg-[#22C55E]/15 text-[#142D25] border-[#22C55E]/35'
+                        ? 'bg-[#22C55E]/15 text-[#75E0B0] border-[#22C55E]/35'
                         : r.status === 'duplicate'
-                        ? 'bg-amber-500/15 text-[#9B5929] border-amber-500/35'
-                        : 'bg-red-500/15 text-red-700 border-red-500/35'
+                        ? 'bg-amber-500/15 text-[#E6AD62] border-amber-500/35'
+                        : 'bg-red-500/100/15 text-red-300 border-red-500/35'
                     }`}
                   >
                     {r.status}
@@ -1111,49 +1111,49 @@ const ImportPreviewTable: React.FC<{ rows: BulkImportRow[] }> = ({ rows }) => {
 const DeletePreviewTable: React.FC<{ rows: StudentDeletePreviewRow[] }> = ({ rows }) => {
   if (rows.length === 0) {
     return (
-      <div className="p-8 rounded-lg bg-[#FBF9F5] border border-[#E6E3DA] text-center text-xs text-[#5C6461]">
+      <div className="p-8 rounded-lg bg-[#1D2D25]/60 border border-[#2B3B32] text-center text-xs text-[#A1B0A7]">
         No rows to display for this filter.
       </div>
     );
   }
 
   return (
-    <div className="rounded-lg border border-[#E6E3DA] bg-[#FBF9F5] overflow-hidden">
+    <div className="rounded-lg border border-[#2B3B32] bg-[#1D2D25]/60 overflow-hidden">
       <div className="overflow-x-auto max-h-72 overflow-y-auto">
         <table className="w-full text-xs">
-          <thead className="sticky top-0 bg-[#F7F5EF] border-b border-[#E6E3DA]">
+          <thead className="sticky top-0 bg-[#1D2D25] border-b border-[#2B3B32]">
             <tr>
               {['Row', 'Student ID', 'Name', 'Email', 'Action', 'Status', 'Reason'].map((h) => (
                 <th
                   key={h}
-                  className="text-left px-3.5 py-2.5 text-[10px] font-bold text-[#5C6461] uppercase tracking-wider whitespace-nowrap"
+                  className="text-left px-3.5 py-2.5 text-[10px] font-bold text-[#A1B0A7] uppercase tracking-wider whitespace-nowrap"
                 >
                   {h}
                 </th>
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#E6E3DA]">
+          <tbody className="divide-y divide-[#2B3B32]">
             {rows.map((r) => (
-              <tr key={`${r.row_number}-${r.student_id}`} className="hover:bg-[#FBF9F5]">
-                <td className="px-3.5 py-2.5 font-mono text-[#5C6461]">#{r.row_number}</td>
-                <td className="px-3.5 py-2.5 font-mono font-bold text-[#142D25] whitespace-nowrap">
+              <tr key={`${r.row_number}-${r.student_id}`} className="hover:bg-[#1D2D25]/60">
+                <td className="px-3.5 py-2.5 font-mono text-[#A1B0A7]">#{r.row_number}</td>
+                <td className="px-3.5 py-2.5 font-mono font-bold text-[#75E0B0] whitespace-nowrap">
                   {r.student_id || '—'}
                 </td>
-                <td className="px-3.5 py-2.5 font-semibold text-[#252B29] whitespace-nowrap">
+                <td className="px-3.5 py-2.5 font-semibold text-[#F2F6F3] whitespace-nowrap">
                   {r.name || '—'}
                 </td>
-                <td className="px-3.5 py-2.5 font-mono text-[#5C6461] whitespace-nowrap">
+                <td className="px-3.5 py-2.5 font-mono text-[#A1B0A7] whitespace-nowrap">
                   {r.email || '—'}
                 </td>
                 <td className="px-3.5 py-2.5 whitespace-nowrap">
                   <span
                     className={`inline-block px-2 py-0.5 rounded-full font-bold text-[10px] uppercase border ${
                       r.action === 'delete'
-                        ? 'bg-red-500/15 text-red-700 border-red-500/35'
+                        ? 'bg-red-500/100/15 text-red-300 border-red-500/35'
                         : r.action === 'deactivate'
-                        ? 'bg-amber-500/15 text-[#9B5929] border-amber-500/35'
-                        : 'bg-[#F7F5EF] text-[#5C6461] border-[#E6E3DA]'
+                        ? 'bg-amber-500/15 text-[#E6AD62] border-amber-500/35'
+                        : 'bg-[#1D2D25] text-[#A1B0A7] border-[#2B3B32]'
                     }`}
                   >
                     {r.action === 'delete'
@@ -1167,10 +1167,10 @@ const DeletePreviewTable: React.FC<{ rows: StudentDeletePreviewRow[] }> = ({ row
                   <span
                     className={`inline-block px-2 py-0.5 rounded-full font-bold text-[10px] uppercase border ${
                       r.status === 'matched'
-                        ? 'bg-[#22C55E]/15 text-[#142D25] border-[#22C55E]/35'
+                        ? 'bg-[#22C55E]/15 text-[#75E0B0] border-[#22C55E]/35'
                         : r.status === 'duplicate'
-                        ? 'bg-amber-500/15 text-[#9B5929] border-amber-500/35'
-                        : 'bg-red-500/15 text-red-700 border-red-500/35'
+                        ? 'bg-amber-500/15 text-[#E6AD62] border-amber-500/35'
+                        : 'bg-red-500/100/15 text-red-300 border-red-500/35'
                     }`}
                   >
                     {r.status}
@@ -1192,17 +1192,17 @@ const PaginationBar: React.FC<{
   totalItems: number;
   onPageChange: (next: number) => void;
 }> = ({ page, totalPages, totalItems, onPageChange }) => (
-  <div className="flex items-center justify-between text-xs text-[#5C6461]">
+  <div className="flex items-center justify-between text-xs text-[#A1B0A7]">
     <span>
-      Page <strong className="text-[#252B29]">{page}</strong> of{' '}
-      <strong className="text-[#252B29]">{totalPages}</strong> ({totalItems} rows)
+      Page <strong className="text-[#F2F6F3]">{page}</strong> of{' '}
+      <strong className="text-[#F2F6F3]">{totalPages}</strong> ({totalItems} rows)
     </span>
     <div className="flex items-center gap-1.5">
       <button
         type="button"
         onClick={() => onPageChange(Math.max(1, page - 1))}
         disabled={page <= 1}
-        className="p-1.5 rounded-lg bg-[#F7F5EF] border border-[#E6E3DA] text-[#252B29] disabled:opacity-40"
+        className="p-1.5 rounded-lg bg-[#1D2D25] border border-[#2B3B32] text-[#F2F6F3] disabled:opacity-40"
       >
         <ChevronLeft className="w-4 h-4" />
       </button>
@@ -1210,7 +1210,7 @@ const PaginationBar: React.FC<{
         type="button"
         onClick={() => onPageChange(Math.min(totalPages, page + 1))}
         disabled={page >= totalPages}
-        className="p-1.5 rounded-lg bg-[#F7F5EF] border border-[#E6E3DA] text-[#252B29] disabled:opacity-40"
+        className="p-1.5 rounded-lg bg-[#1D2D25] border border-[#2B3B32] text-[#F2F6F3] disabled:opacity-40"
       >
         <ChevronRight className="w-4 h-4" />
       </button>

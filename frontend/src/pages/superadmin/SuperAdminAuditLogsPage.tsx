@@ -60,7 +60,7 @@ const SuperAdminAuditLogsPage: React.FC = () => {
         description="Inspect activity and security logs separately for each catering company or platform-wide."
         actions={
           <div className="relative w-full sm:w-72">
-            <Search className="w-4 h-4 text-[#828A86] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-[#A1B0A7]/70 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               value={search}
               onChange={(e) => {
@@ -84,8 +84,8 @@ const SuperAdminAuditLogsPage: React.FC = () => {
           }}
           className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
             selectedScope === 'all'
-              ? 'bg-[#142D25] text-white border-[#142D25]'
-              : 'bg-white text-[#5C6461] border-[#D4CFC3] hover:bg-[#FBF9F5]'
+              ? 'bg-[#75E0B0] text-[#0B120F] border-[#75E0B0]/50'
+              : 'bg-[#17231E] text-[#A1B0A7] border-[#2B3B32] hover:bg-[#1D2D25]/60'
           }`}
         >
           All Caterings
@@ -98,8 +98,8 @@ const SuperAdminAuditLogsPage: React.FC = () => {
           }}
           className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
             selectedScope === 'platform'
-              ? 'bg-[#142D25] text-white border-[#142D25]'
-              : 'bg-white text-[#5C6461] border-[#D4CFC3] hover:bg-[#FBF9F5]'
+              ? 'bg-[#75E0B0] text-[#0B120F] border-[#75E0B0]/50'
+              : 'bg-[#17231E] text-[#A1B0A7] border-[#2B3B32] hover:bg-[#1D2D25]/60'
           }`}
         >
           Platform (Super Admin)
@@ -114,8 +114,8 @@ const SuperAdminAuditLogsPage: React.FC = () => {
             }}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
               selectedScope === c.id
-                ? 'bg-[#142D25] text-white border-[#142D25]'
-                : 'bg-white text-[#5C6461] border-[#D4CFC3] hover:bg-[#FBF9F5]'
+                ? 'bg-[#75E0B0] text-[#0B120F] border-[#75E0B0]/50'
+                : 'bg-[#17231E] text-[#A1B0A7] border-[#2B3B32] hover:bg-[#1D2D25]/60'
             }`}
           >
             <Building2 className="w-3.5 h-3.5" />
@@ -129,10 +129,10 @@ const SuperAdminAuditLogsPage: React.FC = () => {
         <TableSkeleton rows={6} cols={5} />
       ) : (
         <div className="fv-card overflow-hidden">
-          <div className="px-5 py-4 border-b border-[#E6E3DA] flex items-center justify-between">
+          <div className="px-5 py-4 border-b border-[#2B3B32] flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <ShieldAlert className="w-4 h-4 text-[#142D25]" />
-              <h2 className="text-sm font-semibold text-[#252B29]">
+              <ShieldAlert className="w-4 h-4 text-[#75E0B0]" />
+              <h2 className="text-sm font-semibold text-[#F2F6F3]">
                 {selectedScope === 'all'
                   ? 'All Catering & Platform Logs'
                   : selectedScope === 'platform'
@@ -140,7 +140,7 @@ const SuperAdminAuditLogsPage: React.FC = () => {
                     : `${caterings.find((c) => c.id === selectedScope)?.name || 'Catering'} Logs`}
               </h2>
             </div>
-            <span className="text-xs text-[#5C6461] tabular-nums">{filteredLogs.length} entries</span>
+            <span className="text-xs text-[#A1B0A7] tabular-nums">{filteredLogs.length} entries</span>
           </div>
 
           {filteredLogs.length === 0 ? (
@@ -162,22 +162,22 @@ const SuperAdminAuditLogsPage: React.FC = () => {
                       <th className="px-5 py-3">Entity</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E6E3DA]">
+                  <tbody className="divide-y divide-[#2B3B32]">
                     {pagedLogs.map((log) => (
-                      <tr key={log.id} className="hover:bg-[#FBF9F5] transition-colors">
-                        <td className="px-5 py-3 text-xs text-[#5C6461] font-mono whitespace-nowrap">
+                      <tr key={log.id} className="hover:bg-[#1D2D25]/60 transition-colors">
+                        <td className="px-5 py-3 text-xs text-[#A1B0A7] font-mono whitespace-nowrap">
                           {log.created_at ? new Date(log.created_at).toLocaleString() : '—'}
                         </td>
-                        <td className="px-5 py-3 text-xs text-[#252B29]">
+                        <td className="px-5 py-3 text-xs text-[#F2F6F3]">
                           {log.catering_name || 'Platform'}
                         </td>
-                        <td className="px-5 py-3 text-xs font-mono text-[#142D25] font-medium">
+                        <td className="px-5 py-3 text-xs font-mono text-[#75E0B0] font-medium">
                           {log.username || (log.user_id ? `User #${log.user_id}` : 'System')}
                         </td>
-                        <td className="px-5 py-3 text-xs font-semibold text-[#252B29]">
+                        <td className="px-5 py-3 text-xs font-semibold text-[#F2F6F3]">
                           {log.action}
                         </td>
-                        <td className="px-5 py-3 text-xs text-[#5C6461]">
+                        <td className="px-5 py-3 text-xs text-[#A1B0A7]">
                           {log.entity_type} {log.entity_id ? `#${log.entity_id}` : ''}
                         </td>
                       </tr>

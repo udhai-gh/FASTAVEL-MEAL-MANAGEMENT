@@ -2,12 +2,12 @@ import React from 'react';
 
 export const TableSkeleton: React.FC<{ rows?: number; cols?: number }> = ({ rows = 5, cols = 5 }) => (
   <div className="fv-card overflow-hidden">
-    <div className="px-5 py-3.5 border-b border-[#E6E3DA] bg-[#FBF9F5] flex items-center gap-4">
+    <div className="px-5 py-3.5 border-b border-[#2B3B32] bg-[#1D2D25]/60 flex items-center gap-4">
       {Array.from({ length: cols }).map((_, idx) => (
         <div key={idx} className="fv-skeleton h-3 flex-1" />
       ))}
     </div>
-    <div className="divide-y divide-[#E6E3DA]">
+    <div className="divide-y divide-[#2B3B32]">
       {Array.from({ length: rows }).map((_, rIdx) => (
         <div key={rIdx} className="px-5 py-4 flex items-center gap-4">
           {Array.from({ length: cols }).map((_, cIdx) => (

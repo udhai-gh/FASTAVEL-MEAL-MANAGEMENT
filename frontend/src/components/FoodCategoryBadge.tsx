@@ -16,17 +16,17 @@ export const FoodCategoryBadge: React.FC<{
     <span
       className={`inline-flex items-center rounded-md font-medium border ${sizeClasses} ${
         isVeg
-          ? 'bg-[#A9BDAA]/25 text-[#142D25] border-[#A9BDAA]'
-          : 'bg-[#D18B58]/15 text-[#9B5929] border-[#D18B58]/45'
+          ? 'bg-[#173D30] text-[#75E0B0] border-[#75E0B0]/35'
+          : 'bg-[#E6AD62]/15 text-[#E6AD62] border-[#E6AD62]/40'
       }`}
     >
       <span
         className={`w-3 h-3 rounded-[2px] border flex items-center justify-center ${
-          isVeg ? 'border-[#142D25]' : 'border-[#9B5929]'
+          isVeg ? 'border-[#75E0B0]' : 'border-[#E6AD62]'
         }`}
       >
         <span
-          className={`w-1.5 h-1.5 rounded-full ${isVeg ? 'bg-[#142D25]' : 'bg-[#9B5929]'}`}
+          className={`w-1.5 h-1.5 rounded-full ${isVeg ? 'bg-[#75E0B0]' : 'bg-[#E6AD62]'}`}
         />
       </span>
       {isVeg ? 'Veg' : 'Non-Veg'}

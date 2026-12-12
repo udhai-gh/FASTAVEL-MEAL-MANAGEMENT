@@ -266,29 +266,29 @@ const ServerExcelModal: React.FC<ServerExcelModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#142D25]/40 backdrop-blur-[1px] flex items-center justify-center p-3 sm:p-4"
+      className="fixed inset-0 z-50 bg-[#0B120F]/80 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4"
       onClick={handleClose}
     >
       <div
-        className="w-full max-w-4xl max-h-[90vh] bg-white border border-[#E6E3DA] rounded-xl shadow-2xl flex flex-col overflow-hidden "
+        className="w-full max-w-4xl max-h-[90vh] bg-[#17231E] border border-[#2B3B32] rounded-xl shadow-2xl flex flex-col overflow-hidden "
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-6 py-4 border-b border-[#E6E3DA] bg-[#FBF9F5] flex flex-col gap-3">
+        <div className="px-6 py-4 border-b border-[#2B3B32] bg-[#1D2D25]/60 flex flex-col gap-3">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <div
                 className={`w-10 h-10 rounded-lg border flex items-center justify-center ${
                   mode === 'delete'
-                    ? 'bg-red-50 border-red-200 text-red-700'
-                    : 'bg-[#E6EFE8] border-[#A9BDAA] text-[#142D25]'
+                    ? 'bg-red-500/10 border-red-500/30 text-red-300'
+                    : 'bg-[#E6EFE8] border-[#75E0B0]/35 text-[#75E0B0]'
                 }`}
               >
                 {mode === 'delete' ? <Trash2 className="w-5 h-5" /> : <FileSpreadsheet className="w-5 h-5" />}
               </div>
               <div>
-                <h2 className="text-lg font-extrabold text-[#252B29]">Servers — Excel Management</h2>
-                <p className="text-xs text-[#5C6461]">
+                <h2 className="text-lg font-extrabold text-[#F2F6F3]">Servers — Excel Management</h2>
+                <p className="text-xs text-[#A1B0A7]">
                   Import food servers, export the current server list, or delete servers using an Excel file
                 </p>
               </div>
@@ -297,7 +297,7 @@ const ServerExcelModal: React.FC<ServerExcelModalProps> = ({
               type="button"
               onClick={handleClose}
               disabled={previewLoading || commitLoading || exportLoading}
-              className="p-2 rounded-xl bg-[#F7F5EF] border border-[#E6E3DA] text-[#5C6461] hover:text-[#252B29] disabled:opacity-50"
+              className="p-2 rounded-xl bg-[#1D2D25] border border-[#2B3B32] text-[#A1B0A7] hover:text-[#F2F6F3] disabled:opacity-50"
             >
               <X className="w-4 h-4" />
             </button>
@@ -322,9 +322,9 @@ const ServerExcelModal: React.FC<ServerExcelModalProps> = ({
                   className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors ${
                     active
                       ? tab.id === 'delete'
-                        ? 'bg-red-50 text-red-700 border-red-200'
-                        : 'bg-[#E6EFE8] text-[#142D25] border-[#A9BDAA]'
-                      : 'bg-[#F7F5EF] text-[#5C6461] border-[#E6E3DA] hover:text-[#252B29]'
+                        ? 'bg-red-500/10 text-red-300 border-red-500/30'
+                        : 'bg-[#E6EFE8] text-[#75E0B0] border-[#75E0B0]/35'
+                      : 'bg-[#1D2D25] text-[#A1B0A7] border-[#2B3B32] hover:text-[#F2F6F3]'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" />
@@ -338,7 +338,7 @@ const ServerExcelModal: React.FC<ServerExcelModalProps> = ({
         {/* Body */}
         <div className="p-5 sm:p-6 overflow-y-auto space-y-5 flex-1">
           {errorMsg && (
-            <div className="flex items-start gap-2.5 p-3.5 rounded-lg bg-red-500/10 border border-red-500/35 text-red-700 text-xs font-medium ">
+            <div className="flex items-start gap-2.5 p-3.5 rounded-lg bg-red-500/100/10 border border-red-500/35 text-red-300 text-xs font-medium ">
               <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
               <span>{errorMsg}</span>
             </div>
@@ -347,15 +347,15 @@ const ServerExcelModal: React.FC<ServerExcelModalProps> = ({
           {mode === 'export' && (
             <div className="space-y-4">
               {exportSuccess && (
-                <div className="flex items-start gap-2.5 p-3.5 rounded-lg bg-emerald-500/10 border border-emerald-500/35 text-[#142D25] text-xs font-medium">
+                <div className="flex items-start gap-2.5 p-3.5 rounded-lg bg-emerald-500/10 border border-emerald-500/35 text-[#75E0B0] text-xs font-medium">
                   <CheckCircle2 className="w-4 h-4 flex-shrink-0 mt-0.5" />
                   <span>{exportSuccess}</span>
                 </div>
               )}
-              <div className="p-6 rounded-xl bg-[#FBF9F5] border border-[#E6E3DA] space-y-4">
+              <div className="p-6 rounded-xl bg-[#1D2D25]/60 border border-[#2B3B32] space-y-4">
                 <div className="space-y-1.5">
-                  <h3 className="text-sm font-bold text-[#252B29]">Export Current Server List (.xlsx)</h3>
-                  <p className="text-xs text-[#5C6461]">
+                  <h3 className="text-sm font-bold text-[#F2F6F3]">Export Current Server List (.xlsx)</h3>
+                  <p className="text-xs text-[#A1B0A7]">
                     Downloads a read-only Excel workbook containing Server ID, Name, Email, Counter, and Active state.
                     Exporting never adds or deletes any server records.
                   </p>
@@ -364,7 +364,7 @@ const ServerExcelModal: React.FC<ServerExcelModalProps> = ({
                   type="button"
                   onClick={handleExportServers}
                   disabled={exportLoading}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#142D25] hover:bg-[#0E211B] text-white text-xs font-extrabold disabled:opacity-60"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#75E0B0] hover:bg-[#8CE6BD] text-[#0B120F] text-xs font-extrabold disabled:opacity-60"
                 >
                   <Download className="w-4 h-4" />
                   {exportLoading ? 'Generating Excel...' : 'Download Servers Excel (.xlsx)'}
@@ -375,12 +375,12 @@ const ServerExcelModal: React.FC<ServerExcelModalProps> = ({
 
           {mode !== 'export' && stage === 'upload' && (
             <div className="space-y-5">
-              <div className="p-4 rounded-lg bg-[#F7F5EF] border border-[#E6E3DA] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="p-4 rounded-lg bg-[#1D2D25] border border-[#2B3B32] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="space-y-1">
-                  <p className="text-sm font-bold text-[#252B29]">1. Download Excel Template</p>
-                  <p className="text-xs text-[#5C6461]">
+                  <p className="text-sm font-bold text-[#F2F6F3]">1. Download Excel Template</p>
+                  <p className="text-xs text-[#A1B0A7]">
                     Required columns:{' '}
-                    <span className="font-mono text-[#142D25]">
+                    <span className="font-mono text-[#75E0B0]">
                       {mode === 'delete' ? 'Server ID' : 'Server ID, Name, Email, Counter'}
                     </span>
                   </p>
@@ -389,7 +389,7 @@ const ServerExcelModal: React.FC<ServerExcelModalProps> = ({
                   type="button"
                   onClick={handleDownloadTemplate}
                   disabled={downloadingTemplate}
-                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-[#F7F5EF] border border-[#E6E3DA] text-[#142D25] text-xs font-bold transition-colors flex-shrink-0"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#17231E] hover:bg-[#1D2D25] border border-[#2B3B32] text-[#75E0B0] text-xs font-bold transition-colors flex-shrink-0"
                 >
                   <Download className="w-4 h-4" />
                   {downloadingTemplate ? 'Downloading...' : 'Download Template (.xlsx)'}
@@ -411,9 +411,9 @@ const ServerExcelModal: React.FC<ServerExcelModalProps> = ({
                 className={`cursor-pointer rounded-xl border-2 border-dashed p-8 sm:p-10 text-center transition-all ${
                   dragOver
                     ? mode === 'delete'
-                      ? 'border-red-400 bg-red-500/10'
-                      : 'border-[#142D25] bg-emerald-500/10'
-                    : 'border-[#E6E3DA] bg-[#FBF9F5] hover:border-[#142D25] hover:bg-[#FBF9F5]'
+                      ? 'border-red-400 bg-red-500/100/10'
+                      : 'border-[#75E0B0]/50 bg-emerald-500/10'
+                    : 'border-[#2B3B32] bg-[#1D2D25]/60 hover:border-[#75E0B0]/50 hover:bg-[#1D2D25]/60'
                 }`}
               >
                 <input
@@ -426,20 +426,20 @@ const ServerExcelModal: React.FC<ServerExcelModalProps> = ({
                 <div
                   className={`w-12 h-12 rounded-lg border flex items-center justify-center mx-auto mb-3 ${
                     mode === 'delete'
-                      ? 'bg-red-50 border-red-200 text-red-700'
-                      : 'bg-[#E6EFE8] border-[#A9BDAA] text-[#142D25]'
+                      ? 'bg-red-500/10 border-red-500/30 text-red-300'
+                      : 'bg-[#E6EFE8] border-[#75E0B0]/35 text-[#75E0B0]'
                   }`}
                 >
                   <Upload className="w-6 h-6" />
                 </div>
-                <p className="text-sm font-bold text-[#252B29]">
+                <p className="text-sm font-bold text-[#F2F6F3]">
                   {previewLoading
                     ? 'Validating spreadsheet rows...'
                     : mode === 'delete'
                     ? '2. Drop .xlsx or .csv file with Server IDs to delete'
                     : '2. Drop your .xlsx or .csv file here, or click to browse'}
                 </p>
-                <p className="text-xs text-[#5C6461] mt-1.5">
+                <p className="text-xs text-[#A1B0A7] mt-1.5">
                   {mode === 'delete'
                     ? 'Only servers explicitly listed in the uploaded file are matched. Admin & Student accounts are protected.'
                     : 'Imported servers are assigned the Food Server role only. Existing servers are never deleted.'}
@@ -452,21 +452,21 @@ const ServerExcelModal: React.FC<ServerExcelModalProps> = ({
           {mode === 'import' && stage === 'preview' && importPreview && (
             <div className="space-y-4">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="p-3.5 rounded-lg bg-[#FBF9F5] border border-[#E6E3DA]">
-                  <p className="text-[11px] font-bold text-[#5C6461] uppercase">Total Rows</p>
-                  <p className="text-xl font-extrabold text-[#252B29] mt-1">{importPreview.total_rows}</p>
+                <div className="p-3.5 rounded-lg bg-[#1D2D25]/60 border border-[#2B3B32]">
+                  <p className="text-[11px] font-bold text-[#A1B0A7] uppercase">Total Rows</p>
+                  <p className="text-xl font-extrabold text-[#F2F6F3] mt-1">{importPreview.total_rows}</p>
                 </div>
                 <div className="p-3.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
-                  <p className="text-[11px] font-bold text-[#142D25] uppercase">Valid Rows</p>
-                  <p className="text-xl font-extrabold text-[#142D25] mt-1">{importPreview.valid_count}</p>
+                  <p className="text-[11px] font-bold text-[#75E0B0] uppercase">Valid Rows</p>
+                  <p className="text-xl font-extrabold text-[#75E0B0] mt-1">{importPreview.valid_count}</p>
                 </div>
-                <div className="p-3.5 rounded-lg bg-red-500/10 border border-red-500/30">
-                  <p className="text-[11px] font-bold text-red-700 uppercase">Invalid Rows</p>
-                  <p className="text-xl font-extrabold text-red-700 mt-1">{importPreview.invalid_count}</p>
+                <div className="p-3.5 rounded-lg bg-red-500/100/10 border border-red-500/30">
+                  <p className="text-[11px] font-bold text-red-300 uppercase">Invalid Rows</p>
+                  <p className="text-xl font-extrabold text-red-300 mt-1">{importPreview.invalid_count}</p>
                 </div>
                 <div className="p-3.5 rounded-lg bg-amber-500/10 border border-amber-500/30">
-                  <p className="text-[11px] font-bold text-[#9B5929] uppercase">Duplicates</p>
-                  <p className="text-xl font-extrabold text-[#9B5929] mt-1">{importPreview.duplicate_count}</p>
+                  <p className="text-[11px] font-bold text-[#E6AD62] uppercase">Duplicates</p>
+                  <p className="text-xl font-extrabold text-[#E6AD62] mt-1">{importPreview.duplicate_count}</p>
                 </div>
               </div>
 
@@ -482,8 +482,8 @@ const ServerExcelModal: React.FC<ServerExcelModalProps> = ({
                       }}
                       className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
                         previewFilter === tab
-                          ? 'bg-[#E6EFE8] text-[#142D25] border-[#A9BDAA]'
-                          : 'bg-[#F7F5EF] text-[#5C6461] border-[#E6E3DA] hover:text-[#252B29]'
+                          ? 'bg-[#E6EFE8] text-[#75E0B0] border-[#75E0B0]/35'
+                          : 'bg-[#1D2D25] text-[#A1B0A7] border-[#2B3B32] hover:text-[#F2F6F3]'
                       }`}
                     >
                       {tab === 'all' && `All (${importPreview.preview_rows.length})`}
@@ -496,7 +496,7 @@ const ServerExcelModal: React.FC<ServerExcelModalProps> = ({
                   <button
                     type="button"
                     onClick={() => downloadServerImportErrorCsv(importPreview.rejected_rows, importPreview.filename)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F7F5EF] hover:bg-[#EAE8E1] border border-[#E6E3DA] text-xs font-semibold text-amber-300"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1D2D25] hover:bg-[#101916] border border-[#2B3B32] text-xs font-semibold text-amber-300"
                   >
                     <Download className="w-3.5 h-3.5" />
                     Download Error Report (.csv)
@@ -520,37 +520,37 @@ const ServerExcelModal: React.FC<ServerExcelModalProps> = ({
           {mode === 'delete' && stage === 'preview' && deletePreview && (
             <div className="space-y-4">
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                <div className="p-3.5 rounded-lg bg-[#FBF9F5] border border-[#E6E3DA]">
-                  <p className="text-[11px] font-bold text-[#5C6461] uppercase">Total Rows</p>
-                  <p className="text-xl font-extrabold text-[#252B29] mt-1">{deletePreview.total_rows}</p>
+                <div className="p-3.5 rounded-lg bg-[#1D2D25]/60 border border-[#2B3B32]">
+                  <p className="text-[11px] font-bold text-[#A1B0A7] uppercase">Total Rows</p>
+                  <p className="text-xl font-extrabold text-[#F2F6F3] mt-1">{deletePreview.total_rows}</p>
                 </div>
-                <div className="p-3.5 rounded-lg bg-red-500/10 border border-red-500/30">
-                  <p className="text-[11px] font-bold text-red-700 uppercase">Matched</p>
-                  <p className="text-xl font-extrabold text-red-700 mt-1">{deletePreview.matched_count}</p>
+                <div className="p-3.5 rounded-lg bg-red-500/100/10 border border-red-500/30">
+                  <p className="text-[11px] font-bold text-red-300 uppercase">Matched</p>
+                  <p className="text-xl font-extrabold text-red-300 mt-1">{deletePreview.matched_count}</p>
                 </div>
                 <div className="p-3.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
-                  <p className="text-[11px] font-bold text-[#142D25] uppercase">Permanent Delete</p>
-                  <p className="text-xl font-extrabold text-[#142D25] mt-1">{deletePreview.permanent_delete_count}</p>
+                  <p className="text-[11px] font-bold text-[#75E0B0] uppercase">Permanent Delete</p>
+                  <p className="text-xl font-extrabold text-[#75E0B0] mt-1">{deletePreview.permanent_delete_count}</p>
                 </div>
                 <div className="p-3.5 rounded-lg bg-amber-500/10 border border-amber-500/30">
-                  <p className="text-[11px] font-bold text-[#9B5929] uppercase">Deactivate (History)</p>
-                  <p className="text-xl font-extrabold text-[#9B5929] mt-1">{deletePreview.deactivate_count}</p>
+                  <p className="text-[11px] font-bold text-[#E6AD62] uppercase">Deactivate (History)</p>
+                  <p className="text-xl font-extrabold text-[#E6AD62] mt-1">{deletePreview.deactivate_count}</p>
                 </div>
-                <div className="p-3.5 rounded-lg bg-[#F7F5EF] border border-[#E6E3DA]">
-                  <p className="text-[11px] font-bold text-[#5C6461] uppercase">Skipped</p>
-                  <p className="text-xl font-extrabold text-[#5C6461] mt-1">{deletePreview.skipped_count}</p>
+                <div className="p-3.5 rounded-lg bg-[#1D2D25] border border-[#2B3B32]">
+                  <p className="text-[11px] font-bold text-[#A1B0A7] uppercase">Skipped</p>
+                  <p className="text-xl font-extrabold text-[#A1B0A7] mt-1">{deletePreview.skipped_count}</p>
                 </div>
               </div>
 
               {confirmDeleteOpen && (
-                <div className="p-4 rounded-lg bg-red-500/10 border border-red-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ">
+                <div className="p-4 rounded-lg bg-red-500/100/10 border border-red-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ">
                   <div className="flex items-start gap-2.5 text-xs text-red-200">
-                    <AlertTriangle className="w-4 h-4 text-red-700 flex-shrink-0 mt-0.5" />
+                    <AlertTriangle className="w-4 h-4 text-red-300 flex-shrink-0 mt-0.5" />
                     <div>
                       <p className="font-bold text-red-300">
                         Confirm deletion of {deletePreview.matched_count} matched server(s)?
                       </p>
-                      <p className="text-[#5C6461] mt-0.5">
+                      <p className="text-[#A1B0A7] mt-0.5">
                         {deletePreview.permanent_delete_count} will be permanently deleted and{' '}
                         {deletePreview.deactivate_count} with meal serving history will be deactivated to preserve
                         records.
@@ -562,7 +562,7 @@ const ServerExcelModal: React.FC<ServerExcelModalProps> = ({
                       type="button"
                       onClick={() => setConfirmDeleteOpen(false)}
                       disabled={commitLoading}
-                      className="px-3 py-2 rounded-xl border border-[#E6E3DA] bg-[#F7F5EF] text-xs font-bold text-[#5C6461] hover:text-[#252B29]"
+                      className="px-3 py-2 rounded-xl border border-[#2B3B32] bg-[#1D2D25] text-xs font-bold text-[#A1B0A7] hover:text-[#F2F6F3]"
                     >
                       Back
                     </button>
@@ -570,7 +570,7 @@ const ServerExcelModal: React.FC<ServerExcelModalProps> = ({
                       type="button"
                       onClick={handleConfirmDelete}
                       disabled={commitLoading}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#EF4444] hover:bg-red-500 text-white text-xs font-extrabold disabled:opacity-60"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#EF4444] hover:bg-red-500/100 text-white text-xs font-extrabold disabled:opacity-60"
                     >
                       {commitLoading ? 'Processing...' : `Yes, Delete ${deletePreview.matched_count} Server(s)`}
                     </button>
@@ -590,8 +590,8 @@ const ServerExcelModal: React.FC<ServerExcelModalProps> = ({
                       }}
                       className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
                         previewFilter === tab
-                          ? 'bg-red-50 text-red-700 border-red-200'
-                          : 'bg-[#F7F5EF] text-[#5C6461] border-[#E6E3DA] hover:text-[#252B29]'
+                          ? 'bg-red-500/10 text-red-300 border-red-500/30'
+                          : 'bg-[#1D2D25] text-[#A1B0A7] border-[#2B3B32] hover:text-[#F2F6F3]'
                       }`}
                     >
                       {tab === 'all' && `All (${deletePreview.preview_rows.length})`}
@@ -604,7 +604,7 @@ const ServerExcelModal: React.FC<ServerExcelModalProps> = ({
                   <button
                     type="button"
                     onClick={() => downloadServerDeleteErrorCsv(deletePreview.rejected_rows, deletePreview.filename)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F7F5EF] hover:bg-[#EAE8E1] border border-[#E6E3DA] text-xs font-semibold text-amber-300"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1D2D25] hover:bg-[#101916] border border-[#2B3B32] text-xs font-semibold text-amber-300"
                   >
                     <Download className="w-3.5 h-3.5" />
                     Download Error Report (.csv)
@@ -628,14 +628,14 @@ const ServerExcelModal: React.FC<ServerExcelModalProps> = ({
           {mode === 'import' && stage === 'complete' && importCommit && (
             <div className="space-y-4">
               <div className="p-4 rounded-lg bg-emerald-500/10 border border-emerald-500/35 flex items-start gap-3">
-                <CheckCircle2 className="w-5 h-5 text-[#142D25] flex-shrink-0 mt-0.5" />
+                <CheckCircle2 className="w-5 h-5 text-[#75E0B0] flex-shrink-0 mt-0.5" />
                 <div className="space-y-1 text-xs">
-                  <p className="text-sm font-bold text-[#252B29]">Server Bulk Import Completed</p>
-                  <p className="text-[#5C6461]">
-                    Imported <strong className="text-[#142D25]">{importCommit.imported_count}</strong> server(s);
-                    skipped <strong className="text-[#9B5929]">{importCommit.skipped_count}</strong> row(s). Initial
+                  <p className="text-sm font-bold text-[#F2F6F3]">Server Bulk Import Completed</p>
+                  <p className="text-[#A1B0A7]">
+                    Imported <strong className="text-[#75E0B0]">{importCommit.imported_count}</strong> server(s);
+                    skipped <strong className="text-[#E6AD62]">{importCommit.skipped_count}</strong> row(s). Initial
                     default password:{' '}
-                    <span className="font-mono text-[#142D25]">{importCommit.default_password}</span>
+                    <span className="font-mono text-[#75E0B0]">{importCommit.default_password}</span>
                   </p>
                 </div>
               </div>
@@ -643,13 +643,13 @@ const ServerExcelModal: React.FC<ServerExcelModalProps> = ({
               {importCommit.skipped_rows.length > 0 && (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-bold text-[#252B29]">
+                    <p className="text-xs font-bold text-[#F2F6F3]">
                       Skipped Rows ({importCommit.skipped_rows.length})
                     </p>
                     <button
                       type="button"
                       onClick={() => downloadServerImportErrorCsv(importCommit.skipped_rows, importCommit.filename)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F7F5EF] hover:bg-[#EAE8E1] border border-[#E6E3DA] text-xs font-semibold text-amber-300"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1D2D25] hover:bg-[#101916] border border-[#2B3B32] text-xs font-semibold text-amber-300"
                     >
                       <Download className="w-3.5 h-3.5" />
                       Download Error Report (.csv)
@@ -673,14 +673,14 @@ const ServerExcelModal: React.FC<ServerExcelModalProps> = ({
           {mode === 'delete' && stage === 'complete' && deleteCommit && (
             <div className="space-y-4">
               <div className="p-4 rounded-lg bg-emerald-500/10 border border-emerald-500/35 flex items-start gap-3">
-                <CheckCircle2 className="w-5 h-5 text-[#142D25] flex-shrink-0 mt-0.5" />
+                <CheckCircle2 className="w-5 h-5 text-[#75E0B0] flex-shrink-0 mt-0.5" />
                 <div className="space-y-1 text-xs">
-                  <p className="text-sm font-bold text-[#252B29]">Excel Server Deletion Completed</p>
-                  <p className="text-[#5C6461]">
+                  <p className="text-sm font-bold text-[#F2F6F3]">Excel Server Deletion Completed</p>
+                  <p className="text-[#A1B0A7]">
                     Permanently deleted{' '}
-                    <strong className="text-[#142D25]">{deleteCommit.deleted_count}</strong> server(s), deactivated{' '}
-                    <strong className="text-[#9B5929]">{deleteCommit.deactivated_count}</strong> server(s) with serving
-                    history, and skipped <strong className="text-[#5C6461]">{deleteCommit.skipped_count}</strong> row(s).
+                    <strong className="text-[#75E0B0]">{deleteCommit.deleted_count}</strong> server(s), deactivated{' '}
+                    <strong className="text-[#E6AD62]">{deleteCommit.deactivated_count}</strong> server(s) with serving
+                    history, and skipped <strong className="text-[#A1B0A7]">{deleteCommit.skipped_count}</strong> row(s).
                   </p>
                 </div>
               </div>
@@ -688,13 +688,13 @@ const ServerExcelModal: React.FC<ServerExcelModalProps> = ({
               {deleteCommit.skipped_rows.length > 0 && (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-bold text-[#252B29]">
+                    <p className="text-xs font-bold text-[#F2F6F3]">
                       Skipped Rows ({deleteCommit.skipped_rows.length})
                     </p>
                     <button
                       type="button"
                       onClick={() => downloadServerDeleteErrorCsv(deleteCommit.skipped_rows, deleteCommit.filename)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F7F5EF] hover:bg-[#EAE8E1] border border-[#E6E3DA] text-xs font-semibold text-amber-300"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1D2D25] hover:bg-[#101916] border border-[#2B3B32] text-xs font-semibold text-amber-300"
                     >
                       <Download className="w-3.5 h-3.5" />
                       Download Error Report (.csv)
@@ -716,14 +716,14 @@ const ServerExcelModal: React.FC<ServerExcelModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 border-t border-[#E6E3DA] bg-[#FBF9F5] flex flex-wrap items-center justify-between gap-3">
+        <div className="px-6 py-4 border-t border-[#2B3B32] bg-[#1D2D25]/60 flex flex-wrap items-center justify-between gap-3">
           {mode === 'export' && (
             <>
-              <span className="text-xs text-[#5C6461]">Read-only export of existing food servers</span>
+              <span className="text-xs text-[#A1B0A7]">Read-only export of existing food servers</span>
               <button
                 type="button"
                 onClick={handleClose}
-                className="px-5 py-2.5 rounded-xl bg-[#F7F5EF] border border-[#E6E3DA] text-xs font-bold text-[#252B29]"
+                className="px-5 py-2.5 rounded-xl bg-[#1D2D25] border border-[#2B3B32] text-xs font-bold text-[#F2F6F3]"
               >
                 Close
               </button>
@@ -732,12 +732,12 @@ const ServerExcelModal: React.FC<ServerExcelModalProps> = ({
 
           {mode !== 'export' && stage === 'upload' && (
             <>
-              <span className="text-xs text-[#5C6461]">Supports .xlsx and .csv up to 10,000 rows</span>
+              <span className="text-xs text-[#A1B0A7]">Supports .xlsx and .csv up to 10,000 rows</span>
               <button
                 type="button"
                 onClick={handleClose}
                 disabled={previewLoading}
-                className="px-4 py-2.5 rounded-xl border border-[#E6E3DA] bg-[#F7F5EF] text-xs font-bold text-[#5C6461] hover:text-[#252B29]"
+                className="px-4 py-2.5 rounded-xl border border-[#2B3B32] bg-[#1D2D25] text-xs font-bold text-[#A1B0A7] hover:text-[#F2F6F3]"
               >
                 Cancel
               </button>
@@ -750,7 +750,7 @@ const ServerExcelModal: React.FC<ServerExcelModalProps> = ({
                 type="button"
                 onClick={resetAll}
                 disabled={commitLoading}
-                className="px-4 py-2.5 rounded-xl border border-[#E6E3DA] bg-[#F7F5EF] text-xs font-bold text-[#5C6461] hover:text-[#252B29] disabled:opacity-50"
+                className="px-4 py-2.5 rounded-xl border border-[#2B3B32] bg-[#1D2D25] text-xs font-bold text-[#A1B0A7] hover:text-[#F2F6F3] disabled:opacity-50"
               >
                 Choose Another File
               </button>
@@ -759,7 +759,7 @@ const ServerExcelModal: React.FC<ServerExcelModalProps> = ({
                   type="button"
                   onClick={handleClose}
                   disabled={commitLoading}
-                  className="px-4 py-2.5 rounded-xl border border-[#E6E3DA] bg-[#F7F5EF] text-xs font-bold text-[#5C6461] hover:text-[#252B29] disabled:opacity-50"
+                  className="px-4 py-2.5 rounded-xl border border-[#2B3B32] bg-[#1D2D25] text-xs font-bold text-[#A1B0A7] hover:text-[#F2F6F3] disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -767,7 +767,7 @@ const ServerExcelModal: React.FC<ServerExcelModalProps> = ({
                   type="button"
                   onClick={handleConfirmImport}
                   disabled={commitLoading || importPreview.valid_count === 0}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#142D25] hover:bg-[#0E211B] text-white text-xs font-extrabold disabled:opacity-50"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#75E0B0] hover:bg-[#8CE6BD] text-[#0B120F] text-xs font-extrabold disabled:opacity-50"
                 >
                   {commitLoading ? (
                     <>
@@ -788,7 +788,7 @@ const ServerExcelModal: React.FC<ServerExcelModalProps> = ({
                 type="button"
                 onClick={resetAll}
                 disabled={commitLoading}
-                className="px-4 py-2.5 rounded-xl border border-[#E6E3DA] bg-[#F7F5EF] text-xs font-bold text-[#5C6461] hover:text-[#252B29] disabled:opacity-50"
+                className="px-4 py-2.5 rounded-xl border border-[#2B3B32] bg-[#1D2D25] text-xs font-bold text-[#A1B0A7] hover:text-[#F2F6F3] disabled:opacity-50"
               >
                 Choose Another File
               </button>
@@ -797,7 +797,7 @@ const ServerExcelModal: React.FC<ServerExcelModalProps> = ({
                   type="button"
                   onClick={handleClose}
                   disabled={commitLoading}
-                  className="px-4 py-2.5 rounded-xl border border-[#E6E3DA] bg-[#F7F5EF] text-xs font-bold text-[#5C6461] hover:text-[#252B29] disabled:opacity-50"
+                  className="px-4 py-2.5 rounded-xl border border-[#2B3B32] bg-[#1D2D25] text-xs font-bold text-[#A1B0A7] hover:text-[#F2F6F3] disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -806,7 +806,7 @@ const ServerExcelModal: React.FC<ServerExcelModalProps> = ({
                     type="button"
                     onClick={() => setConfirmDeleteOpen(true)}
                     disabled={commitLoading || deletePreview.matched_count === 0}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#EF4444] hover:bg-red-500 text-white text-xs font-extrabold disabled:opacity-50"
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#EF4444] hover:bg-red-500/100 text-white text-xs font-extrabold disabled:opacity-50"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     Delete Matched ({deletePreview.matched_count})
@@ -821,14 +821,14 @@ const ServerExcelModal: React.FC<ServerExcelModalProps> = ({
               <button
                 type="button"
                 onClick={resetAll}
-                className="px-4 py-2.5 rounded-xl border border-[#E6E3DA] bg-[#F7F5EF] text-xs font-bold text-[#5C6461] hover:text-[#252B29]"
+                className="px-4 py-2.5 rounded-xl border border-[#2B3B32] bg-[#1D2D25] text-xs font-bold text-[#A1B0A7] hover:text-[#F2F6F3]"
               >
                 {mode === 'delete' ? 'Upload Another File' : 'Import Another File'}
               </button>
               <button
                 type="button"
                 onClick={handleClose}
-                className="px-5 py-2.5 rounded-xl bg-[#142D25] hover:bg-[#0E211B] text-white text-xs font-extrabold"
+                className="px-5 py-2.5 rounded-xl bg-[#75E0B0] hover:bg-[#8CE6BD] text-[#0B120F] text-xs font-extrabold"
               >
                 Done
               </button>
@@ -843,46 +843,46 @@ const ServerExcelModal: React.FC<ServerExcelModalProps> = ({
 const ServerImportTable: React.FC<{ rows: ServerBulkImportRow[] }> = ({ rows }) => {
   if (rows.length === 0) {
     return (
-      <div className="p-8 rounded-lg bg-[#FBF9F5] border border-[#E6E3DA] text-center text-xs text-[#5C6461]">
+      <div className="p-8 rounded-lg bg-[#1D2D25]/60 border border-[#2B3B32] text-center text-xs text-[#A1B0A7]">
         No rows to display for this filter.
       </div>
     );
   }
 
   return (
-    <div className="rounded-lg border border-[#E6E3DA] bg-[#FBF9F5] overflow-hidden">
+    <div className="rounded-lg border border-[#2B3B32] bg-[#1D2D25]/60 overflow-hidden">
       <div className="overflow-x-auto max-h-72 overflow-y-auto">
         <table className="w-full text-xs">
-          <thead className="sticky top-0 bg-[#F7F5EF] border-b border-[#E6E3DA]">
+          <thead className="sticky top-0 bg-[#1D2D25] border-b border-[#2B3B32]">
             <tr>
               {['Row', 'Server ID', 'Name', 'Email', 'Counter', 'Status', 'Reason'].map((h) => (
                 <th
                   key={h}
-                  className="text-left px-3.5 py-2.5 text-[10px] font-bold text-[#5C6461] uppercase tracking-wider whitespace-nowrap"
+                  className="text-left px-3.5 py-2.5 text-[10px] font-bold text-[#A1B0A7] uppercase tracking-wider whitespace-nowrap"
                 >
                   {h}
                 </th>
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#E6E3DA]">
+          <tbody className="divide-y divide-[#2B3B32]">
             {rows.map((r) => (
-              <tr key={`${r.row_number}-${r.server_code}`} className="hover:bg-[#FBF9F5]">
-                <td className="px-3.5 py-2.5 font-mono text-[#5C6461]">#{r.row_number}</td>
-                <td className="px-3.5 py-2.5 font-mono font-bold text-[#142D25] whitespace-nowrap">
+              <tr key={`${r.row_number}-${r.server_code}`} className="hover:bg-[#1D2D25]/60">
+                <td className="px-3.5 py-2.5 font-mono text-[#A1B0A7]">#{r.row_number}</td>
+                <td className="px-3.5 py-2.5 font-mono font-bold text-[#75E0B0] whitespace-nowrap">
                   {r.server_code || '—'}
                 </td>
-                <td className="px-3.5 py-2.5 font-semibold text-[#252B29] whitespace-nowrap">{r.name || '—'}</td>
-                <td className="px-3.5 py-2.5 font-mono text-[#5C6461] whitespace-nowrap">{r.email || '—'}</td>
-                <td className="px-3.5 py-2.5 text-[#252B29] whitespace-nowrap">{r.counter_name || '—'}</td>
+                <td className="px-3.5 py-2.5 font-semibold text-[#F2F6F3] whitespace-nowrap">{r.name || '—'}</td>
+                <td className="px-3.5 py-2.5 font-mono text-[#A1B0A7] whitespace-nowrap">{r.email || '—'}</td>
+                <td className="px-3.5 py-2.5 text-[#F2F6F3] whitespace-nowrap">{r.counter_name || '—'}</td>
                 <td className="px-3.5 py-2.5 whitespace-nowrap">
                   <span
                     className={`inline-block px-2 py-0.5 rounded-full font-bold text-[10px] uppercase border ${
                       r.status === 'valid'
-                        ? 'bg-[#22C55E]/15 text-[#142D25] border-[#22C55E]/35'
+                        ? 'bg-[#22C55E]/15 text-[#75E0B0] border-[#22C55E]/35'
                         : r.status === 'duplicate'
-                        ? 'bg-amber-500/15 text-[#9B5929] border-amber-500/35'
-                        : 'bg-red-500/15 text-red-700 border-red-500/35'
+                        ? 'bg-amber-500/15 text-[#E6AD62] border-amber-500/35'
+                        : 'bg-red-500/100/15 text-red-300 border-red-500/35'
                     }`}
                   >
                     {r.status}
@@ -901,45 +901,45 @@ const ServerImportTable: React.FC<{ rows: ServerBulkImportRow[] }> = ({ rows }) 
 const ServerDeleteTable: React.FC<{ rows: ServerDeletePreviewRow[] }> = ({ rows }) => {
   if (rows.length === 0) {
     return (
-      <div className="p-8 rounded-lg bg-[#FBF9F5] border border-[#E6E3DA] text-center text-xs text-[#5C6461]">
+      <div className="p-8 rounded-lg bg-[#1D2D25]/60 border border-[#2B3B32] text-center text-xs text-[#A1B0A7]">
         No rows to display for this filter.
       </div>
     );
   }
 
   return (
-    <div className="rounded-lg border border-[#E6E3DA] bg-[#FBF9F5] overflow-hidden">
+    <div className="rounded-lg border border-[#2B3B32] bg-[#1D2D25]/60 overflow-hidden">
       <div className="overflow-x-auto max-h-72 overflow-y-auto">
         <table className="w-full text-xs">
-          <thead className="sticky top-0 bg-[#F7F5EF] border-b border-[#E6E3DA]">
+          <thead className="sticky top-0 bg-[#1D2D25] border-b border-[#2B3B32]">
             <tr>
               {['Row', 'Server ID', 'Name', 'Email', 'Action', 'Status', 'Reason'].map((h) => (
                 <th
                   key={h}
-                  className="text-left px-3.5 py-2.5 text-[10px] font-bold text-[#5C6461] uppercase tracking-wider whitespace-nowrap"
+                  className="text-left px-3.5 py-2.5 text-[10px] font-bold text-[#A1B0A7] uppercase tracking-wider whitespace-nowrap"
                 >
                   {h}
                 </th>
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#E6E3DA]">
+          <tbody className="divide-y divide-[#2B3B32]">
             {rows.map((r) => (
-              <tr key={`${r.row_number}-${r.server_code}`} className="hover:bg-[#FBF9F5]">
-                <td className="px-3.5 py-2.5 font-mono text-[#5C6461]">#{r.row_number}</td>
-                <td className="px-3.5 py-2.5 font-mono font-bold text-[#142D25] whitespace-nowrap">
+              <tr key={`${r.row_number}-${r.server_code}`} className="hover:bg-[#1D2D25]/60">
+                <td className="px-3.5 py-2.5 font-mono text-[#A1B0A7]">#{r.row_number}</td>
+                <td className="px-3.5 py-2.5 font-mono font-bold text-[#75E0B0] whitespace-nowrap">
                   {r.server_code || '—'}
                 </td>
-                <td className="px-3.5 py-2.5 font-semibold text-[#252B29] whitespace-nowrap">{r.name || '—'}</td>
-                <td className="px-3.5 py-2.5 font-mono text-[#5C6461] whitespace-nowrap">{r.email || '—'}</td>
+                <td className="px-3.5 py-2.5 font-semibold text-[#F2F6F3] whitespace-nowrap">{r.name || '—'}</td>
+                <td className="px-3.5 py-2.5 font-mono text-[#A1B0A7] whitespace-nowrap">{r.email || '—'}</td>
                 <td className="px-3.5 py-2.5 whitespace-nowrap">
                   <span
                     className={`inline-block px-2 py-0.5 rounded-full font-bold text-[10px] uppercase border ${
                       r.action === 'delete'
-                        ? 'bg-red-500/15 text-red-700 border-red-500/35'
+                        ? 'bg-red-500/100/15 text-red-300 border-red-500/35'
                         : r.action === 'deactivate'
-                        ? 'bg-amber-500/15 text-[#9B5929] border-amber-500/35'
-                        : 'bg-[#F7F5EF] text-[#5C6461] border-[#E6E3DA]'
+                        ? 'bg-amber-500/15 text-[#E6AD62] border-amber-500/35'
+                        : 'bg-[#1D2D25] text-[#A1B0A7] border-[#2B3B32]'
                     }`}
                   >
                     {r.action === 'delete'
@@ -953,10 +953,10 @@ const ServerDeleteTable: React.FC<{ rows: ServerDeletePreviewRow[] }> = ({ rows 
                   <span
                     className={`inline-block px-2 py-0.5 rounded-full font-bold text-[10px] uppercase border ${
                       r.status === 'matched'
-                        ? 'bg-[#22C55E]/15 text-[#142D25] border-[#22C55E]/35'
+                        ? 'bg-[#22C55E]/15 text-[#75E0B0] border-[#22C55E]/35'
                         : r.status === 'duplicate'
-                        ? 'bg-amber-500/15 text-[#9B5929] border-amber-500/35'
-                        : 'bg-red-500/15 text-red-700 border-red-500/35'
+                        ? 'bg-amber-500/15 text-[#E6AD62] border-amber-500/35'
+                        : 'bg-red-500/100/15 text-red-300 border-red-500/35'
                     }`}
                   >
                     {r.status}
@@ -978,17 +978,17 @@ const PaginationBar: React.FC<{
   totalItems: number;
   onPageChange: (next: number) => void;
 }> = ({ page, totalPages, totalItems, onPageChange }) => (
-  <div className="flex items-center justify-between text-xs text-[#5C6461]">
+  <div className="flex items-center justify-between text-xs text-[#A1B0A7]">
     <span>
-      Page <strong className="text-[#252B29]">{page}</strong> of{' '}
-      <strong className="text-[#252B29]">{totalPages}</strong> ({totalItems} rows)
+      Page <strong className="text-[#F2F6F3]">{page}</strong> of{' '}
+      <strong className="text-[#F2F6F3]">{totalPages}</strong> ({totalItems} rows)
     </span>
     <div className="flex items-center gap-1.5">
       <button
         type="button"
         onClick={() => onPageChange(Math.max(1, page - 1))}
         disabled={page <= 1}
-        className="p-1.5 rounded-lg bg-[#F7F5EF] border border-[#E6E3DA] text-[#252B29] disabled:opacity-40"
+        className="p-1.5 rounded-lg bg-[#1D2D25] border border-[#2B3B32] text-[#F2F6F3] disabled:opacity-40"
       >
         <ChevronLeft className="w-4 h-4" />
       </button>
@@ -996,7 +996,7 @@ const PaginationBar: React.FC<{
         type="button"
         onClick={() => onPageChange(Math.min(totalPages, page + 1))}
         disabled={page >= totalPages}
-        className="p-1.5 rounded-lg bg-[#F7F5EF] border border-[#E6E3DA] text-[#252B29] disabled:opacity-40"
+        className="p-1.5 rounded-lg bg-[#1D2D25] border border-[#2B3B32] text-[#F2F6F3] disabled:opacity-40"
       >
         <ChevronRight className="w-4 h-4" />
       </button>

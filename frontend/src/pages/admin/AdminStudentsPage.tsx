@@ -375,10 +375,10 @@ const AdminStudentsPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E6E3DA]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#2B3B32]">
         <div>
-          <h1 className="text-xl font-semibold text-[#252B29] tracking-tight">Student Management</h1>
-          <p className="text-sm text-[#5C6461] mt-0.5">
+          <h1 className="text-xl font-semibold text-[#F2F6F3] tracking-tight">Student Management</h1>
+          <p className="text-sm text-[#A1B0A7] mt-0.5">
             Add/edit students, assign Veg or Non-Veg category, and manage credentials
           </p>
         </div>
@@ -389,7 +389,7 @@ const AdminStudentsPage: React.FC = () => {
               setBulkDeleteOpen(true);
             }}
             disabled={selectedIds.length === 0 || isBusy}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 text-xs font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-300 text-xs font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <Trash2 className="w-4 h-4" />
             Delete Selected {selectedIds.length > 0 ? `(${selectedIds.length})` : ''}
@@ -408,12 +408,12 @@ const AdminStudentsPage: React.FC = () => {
       {/* Excel Management */}
       <div className="fv-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-[#E6EFE8] text-[#142D25] flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-lg bg-[#E6EFE8] text-[#75E0B0] flex items-center justify-center shrink-0">
             <FileSpreadsheet className="w-4 h-4" />
           </div>
           <div>
-            <p className="text-xs font-semibold text-[#252B29]">Excel Management</p>
-            <p className="text-xs text-[#5C6461]">
+            <p className="text-xs font-semibold text-[#F2F6F3]">Excel Management</p>
+            <p className="text-xs text-[#A1B0A7]">
               Import students, export the current student list, or delete students using an Excel file
             </p>
           </div>
@@ -425,7 +425,7 @@ const AdminStudentsPage: React.FC = () => {
             disabled={isBusy}
             className="fv-btn-secondary py-1.5 px-3 text-xs"
           >
-            <Upload className="w-3.5 h-3.5 text-[#142D25]" />
+            <Upload className="w-3.5 h-3.5 text-[#75E0B0]" />
             Import Students (Excel)
           </button>
           <button
@@ -441,7 +441,7 @@ const AdminStudentsPage: React.FC = () => {
             type="button"
             onClick={() => openExcelModal('delete')}
             disabled={isBusy}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 text-xs font-medium transition-colors disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-300 text-xs font-medium transition-colors disabled:opacity-50"
           >
             <Trash2 className="w-3.5 h-3.5" />
             Delete Students (Excel)
@@ -454,8 +454,8 @@ const AdminStudentsPage: React.FC = () => {
         <div
           className={`flex items-center justify-between gap-3 p-3.5 rounded-lg border text-xs font-medium ${
             actionBanner.type === 'success'
-              ? 'bg-[#E6EFE8]/60 border-[#A9BDAA] text-[#142D25]'
-              : 'bg-red-50 border-red-200 text-red-700'
+              ? 'bg-[#E6EFE8]/60 border-[#75E0B0]/35 text-[#75E0B0]'
+              : 'bg-red-500/10 border-red-500/30 text-red-300'
           }`}
         >
           <div className="flex items-center gap-2.5">
@@ -474,12 +474,12 @@ const AdminStudentsPage: React.FC = () => {
 
       {/* Selection Bar */}
       {selectedIds.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-lg bg-[#E6EFE8]/60 border border-[#A9BDAA] text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-lg bg-[#E6EFE8]/60 border border-[#75E0B0]/35 text-xs">
           <div className="flex items-center gap-2.5">
-            <span className="px-2 py-0.5 rounded bg-[#142D25] text-white font-semibold">
+            <span className="px-2 py-0.5 rounded bg-[#75E0B0] text-[#0B120F] font-semibold">
               {selectedIds.length} selected
             </span>
-            <span className="text-[#142D25]">
+            <span className="text-[#75E0B0]">
               Students with meal collection history are deactivated safely instead of erasing records.
             </span>
           </div>
@@ -487,7 +487,7 @@ const AdminStudentsPage: React.FC = () => {
             type="button"
             onClick={() => setSelectedIds([])}
             disabled={isBusy}
-            className="font-semibold text-[#142D25] hover:underline disabled:opacity-50"
+            className="font-semibold text-[#75E0B0] hover:underline disabled:opacity-50"
           >
             Clear Selection
           </button>
@@ -497,7 +497,7 @@ const AdminStudentsPage: React.FC = () => {
       {/* Filters */}
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
-          <Search className="w-4 h-4 text-[#828A86] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-[#A1B0A7]/70 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={search}
@@ -526,9 +526,9 @@ const AdminStudentsPage: React.FC = () => {
       {/* Table */}
       <div className="fv-card overflow-hidden">
         {isLoading ? (
-          <div className="p-10 text-center text-sm text-[#5C6461]">Loading students...</div>
+          <div className="p-10 text-center text-sm text-[#A1B0A7]">Loading students...</div>
         ) : allStudents.length === 0 ? (
-          <div className="p-10 text-center text-sm text-[#5C6461]">No students match your filters.</div>
+          <div className="p-10 text-center text-sm text-[#A1B0A7]">No students match your filters.</div>
         ) : (
           <>
             <div className="overflow-x-auto">
@@ -543,7 +543,7 @@ const AdminStudentsPage: React.FC = () => {
                         onChange={toggleSelectAllPage}
                         disabled={isBusy}
                         aria-label="Select all students on current page"
-                        className="w-4 h-4 rounded accent-[#142D25] cursor-pointer disabled:opacity-50"
+                        className="w-4 h-4 rounded accent-[#75E0B0] cursor-pointer disabled:opacity-50"
                       />
                     </th>
                     {['Student ID', 'Name', 'Email', 'Department', 'Hostel', 'Food Category', 'Auth / Status', 'Actions'].map((h) => (
@@ -553,14 +553,14 @@ const AdminStudentsPage: React.FC = () => {
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E6E3DA]">
+                <tbody className="divide-y divide-[#2B3B32]">
                   {pagedStudents.map((s) => {
                     const checked = selectedSet.has(s.id);
                     return (
                       <tr
                         key={s.id}
                         className={`transition-colors ${
-                          checked ? 'bg-[#E6EFE8]/30' : 'hover:bg-[#FBF9F5]'
+                          checked ? 'bg-[#E6EFE8]/30' : 'hover:bg-[#1D2D25]/60'
                         }`}
                       >
                         <td className="px-4 py-3.5">
@@ -570,13 +570,13 @@ const AdminStudentsPage: React.FC = () => {
                             onChange={() => toggleSelectRow(s.id)}
                             disabled={isBusy}
                             aria-label={`Select student ${s.student_id}`}
-                            className="w-4 h-4 rounded accent-[#142D25] cursor-pointer disabled:opacity-50"
+                            className="w-4 h-4 rounded accent-[#75E0B0] cursor-pointer disabled:opacity-50"
                           />
                         </td>
-                        <td className="px-5 py-3.5 font-mono text-xs font-semibold text-[#142D25]">{s.student_id}</td>
+                        <td className="px-5 py-3.5 font-mono text-xs font-semibold text-[#75E0B0]">{s.student_id}</td>
                         <td className="px-5 py-3.5">
                           <div className="flex items-center gap-3">
-                            <div className="w-8 h-8 rounded-full bg-[#F7F5EF] border border-[#E6E3DA] flex items-center justify-center overflow-hidden flex-shrink-0">
+                            <div className="w-8 h-8 rounded-full bg-[#1D2D25] border border-[#2B3B32] flex items-center justify-center overflow-hidden flex-shrink-0">
                               {s.profile_photo_url ? (
                                 <img
                                   src={s.profile_photo_url}
@@ -584,15 +584,15 @@ const AdminStudentsPage: React.FC = () => {
                                   className="w-full h-full object-cover"
                                 />
                               ) : (
-                                <User className="w-4 h-4 text-[#828A86]" />
+                                <User className="w-4 h-4 text-[#A1B0A7]/70" />
                               )}
                             </div>
-                            <span className="font-medium text-[#252B29]">{s.name}</span>
+                            <span className="font-medium text-[#F2F6F3]">{s.name}</span>
                           </div>
                         </td>
-                        <td className="px-5 py-3.5 text-xs text-[#5C6461]">{s.email}</td>
-                        <td className="px-5 py-3.5 text-xs text-[#252B29]">{s.department}</td>
-                        <td className="px-5 py-3.5 text-xs text-[#252B29]">{s.hostel_name}</td>
+                        <td className="px-5 py-3.5 text-xs text-[#A1B0A7]">{s.email}</td>
+                        <td className="px-5 py-3.5 text-xs text-[#F2F6F3]">{s.department}</td>
+                        <td className="px-5 py-3.5 text-xs text-[#F2F6F3]">{s.hostel_name}</td>
                         <td className="px-5 py-3.5">
                           <FoodCategoryBadge category={s.food_category} size="sm" />
                         </td>
@@ -601,13 +601,13 @@ const AdminStudentsPage: React.FC = () => {
                             <span
                               className={`text-xs font-medium px-2 py-0.5 rounded-md ${
                                 s.is_active
-                                  ? 'bg-[#E6EFE8] text-[#142D25]'
-                                  : 'bg-red-50 text-red-700 border border-red-200'
+                                  ? 'bg-[#E6EFE8] text-[#75E0B0]'
+                                  : 'bg-red-500/10 text-red-300 border border-red-500/30'
                               }`}
                             >
                               {s.is_active ? 'Active' : 'Inactive'}
                             </span>
-                            <span className="text-[11px] text-[#5C6461]">
+                            <span className="text-[11px] text-[#A1B0A7]">
                               {s.first_login_completed ? 'Email OTP Active' : 'First Login Pending'}
                             </span>
                           </div>
@@ -616,7 +616,7 @@ const AdminStudentsPage: React.FC = () => {
                           <button
                             onClick={() => openEdit(s)}
                             disabled={isBusy}
-                            className="p-1.5 rounded-md bg-white hover:bg-[#F7F5EF] border border-[#D4CFC3] text-[#252B29] disabled:opacity-50"
+                            className="p-1.5 rounded-md bg-[#17231E] hover:bg-[#1D2D25] border border-[#2B3B32] text-[#F2F6F3] disabled:opacity-50"
                             title="Edit Student"
                           >
                             <Edit2 className="w-3.5 h-3.5" />
@@ -624,13 +624,13 @@ const AdminStudentsPage: React.FC = () => {
                           <button
                             onClick={() => toggleMutation.mutate(s.id)}
                             disabled={isBusy}
-                            className="text-[#5C6461] hover:text-[#252B29] disabled:opacity-50"
+                            className="text-[#A1B0A7] hover:text-[#F2F6F3] disabled:opacity-50"
                             title={s.is_active ? 'Deactivate' : 'Activate'}
                           >
                             {s.is_active ? (
-                              <ToggleRight className="w-6 h-6 text-[#142D25]" />
+                              <ToggleRight className="w-6 h-6 text-[#75E0B0]" />
                             ) : (
-                              <ToggleLeft className="w-6 h-6 text-[#828A86]" />
+                              <ToggleLeft className="w-6 h-6 text-[#A1B0A7]/70" />
                             )}
                           </button>
                           <button
@@ -639,7 +639,7 @@ const AdminStudentsPage: React.FC = () => {
                               setDeleteTarget(s);
                             }}
                             disabled={isBusy}
-                            className="p-1.5 rounded-md bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 transition-colors disabled:opacity-50"
+                            className="p-1.5 rounded-md bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-300 transition-colors disabled:opacity-50"
                             title="Delete Student"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -653,17 +653,17 @@ const AdminStudentsPage: React.FC = () => {
             </div>
 
             {totalPages > 1 && (
-              <div className="px-5 py-3 border-t border-[#E6E3DA] bg-[#FBF9F5] flex items-center justify-between text-xs text-[#5C6461]">
+              <div className="px-5 py-3 border-t border-[#2B3B32] bg-[#1D2D25]/60 flex items-center justify-between text-xs text-[#A1B0A7]">
                 <span className="tabular-nums">
-                  Page <strong className="text-[#252B29]">{safePage}</strong> of{' '}
-                  <strong className="text-[#252B29]">{totalPages}</strong> ({allStudents.length} students)
+                  Page <strong className="text-[#F2F6F3]">{safePage}</strong> of{' '}
+                  <strong className="text-[#F2F6F3]">{totalPages}</strong> ({allStudents.length} students)
                 </span>
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
                     disabled={safePage <= 1}
-                    className="p-1.5 rounded-md bg-white border border-[#D4CFC3] text-[#252B29] hover:bg-[#F7F5EF] disabled:opacity-40"
+                    className="p-1.5 rounded-md bg-[#1D2D25] border border-[#2B3B32] text-[#F2F6F3] hover:bg-[#1D2D25] disabled:opacity-40"
                     aria-label="Previous page"
                   >
                     <ChevronLeft className="w-4 h-4" />
@@ -672,7 +672,7 @@ const AdminStudentsPage: React.FC = () => {
                     type="button"
                     onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                     disabled={safePage >= totalPages}
-                    className="p-1.5 rounded-md bg-white border border-[#D4CFC3] text-[#252B29] hover:bg-[#F7F5EF] disabled:opacity-40"
+                    className="p-1.5 rounded-md bg-[#1D2D25] border border-[#2B3B32] text-[#F2F6F3] hover:bg-[#1D2D25] disabled:opacity-40"
                     aria-label="Next page"
                   >
                     <ChevronRight className="w-4 h-4" />
@@ -686,15 +686,15 @@ const AdminStudentsPage: React.FC = () => {
 
       {/* Add / Edit Modal */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-[#142D25]/40 backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto">
-          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-white border border-[#E6E3DA] rounded-xl shadow-xl p-6 space-y-4">
+        <div className="fixed inset-0 z-50 bg-[#0B120F]/80 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto">
+          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-[#17231E] border border-[#2B3B32] rounded-xl shadow-xl p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold text-[#252B29]">
+              <h2 className="text-base font-semibold text-[#F2F6F3]">
                 {editing ? `Edit ${editing.student_id}` : 'Add New Student'}
               </h2>
               <button
                 onClick={() => setModalOpen(false)}
-                className="p-1.5 rounded-md text-[#828A86] hover:text-[#252B29]"
+                className="p-1.5 rounded-md text-[#A1B0A7]/70 hover:text-[#F2F6F3]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -708,16 +708,16 @@ const AdminStudentsPage: React.FC = () => {
               className="space-y-3.5"
             >
               {editing && (
-                <div className="rounded-lg bg-[#FBF9F5] border border-[#E6E3DA] p-3.5 flex items-center gap-4">
-                  <div className="w-16 h-16 rounded-full bg-white border border-[#D4CFC3] flex items-center justify-center overflow-hidden flex-shrink-0">
+                <div className="rounded-lg bg-[#1D2D25]/60 border border-[#2B3B32] p-3.5 flex items-center gap-4">
+                  <div className="w-16 h-16 rounded-full bg-[#1D2D25] border border-[#2B3B32] flex items-center justify-center overflow-hidden flex-shrink-0">
                     {editPhotoUrl ? (
                       <img src={editPhotoUrl} alt={editing.name} className="w-full h-full object-cover" />
                     ) : (
-                      <User className="w-7 h-7 text-[#828A86]" />
+                      <User className="w-7 h-7 text-[#A1B0A7]/70" />
                     )}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-xs font-semibold text-[#252B29] mb-2">Student Photo</p>
+                    <p className="text-xs font-semibold text-[#F2F6F3] mb-2">Student Photo</p>
                     <input
                       ref={editPhotoInputRef}
                       type="file"
@@ -743,7 +743,7 @@ const AdminStudentsPage: React.FC = () => {
                         onClick={() => editPhotoInputRef.current?.click()}
                         className="fv-btn-secondary py-1 px-2.5 text-xs"
                       >
-                        <Camera className="w-3.5 h-3.5 text-[#142D25]" />
+                        <Camera className="w-3.5 h-3.5 text-[#75E0B0]" />
                         {editPhotoUrl ? 'Edit Photo' : 'Add Photo'}
                       </button>
                       {editPhotoUrl && (
@@ -754,7 +754,7 @@ const AdminStudentsPage: React.FC = () => {
                             setEditPhotoDirty(true);
                             setFormError('');
                           }}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 border border-red-200 text-xs font-medium text-red-700"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-xs font-medium text-red-300"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                           Delete Photo
@@ -838,9 +838,9 @@ const AdminStudentsPage: React.FC = () => {
                       className={`py-2 rounded-lg border text-xs font-semibold transition-colors ${
                         form.food_category === cat
                           ? cat === 'VEG'
-                            ? 'border-[#142D25] bg-[#E6EFE8] text-[#142D25]'
-                            : 'border-[#D18B58] bg-[#F7EAE3] text-[#9B5929]'
-                          : 'border-[#D4CFC3] bg-white text-[#5C6461]'
+                            ? 'border-[#75E0B0]/50 bg-[#E6EFE8] text-[#75E0B0]'
+                            : 'border-[#E6AD62] bg-[#E6AD62]/15 text-[#E6AD62]'
+                          : 'border-[#2B3B32] bg-[#17231E] text-[#A1B0A7]'
                       }`}
                     >
                       {cat === 'VEG' ? 'VEG' : 'NON-VEG'}
@@ -861,9 +861,9 @@ const AdminStudentsPage: React.FC = () => {
                   />
                 </div>
               ) : (
-                <div className="rounded-lg bg-[#FBF9F5] border border-[#E6E3DA] px-3.5 py-2.5 flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-[#5C6461]">Auto Password (Last 6 digits of Roll No)</span>
-                  <span className="font-mono text-xs font-semibold text-[#142D25]">
+                <div className="rounded-lg bg-[#1D2D25]/60 border border-[#2B3B32] px-3.5 py-2.5 flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-[#A1B0A7]">Auto Password (Last 6 digits of Roll No)</span>
+                  <span className="font-mono text-xs font-semibold text-[#75E0B0]">
                     {form.student_id.trim()
                       ? form.student_id.trim().toUpperCase().slice(-6)
                       : ''}
@@ -871,9 +871,9 @@ const AdminStudentsPage: React.FC = () => {
                 </div>
               )}
 
-              {formError && <p className="text-xs font-medium text-red-600">{formError}</p>}
+              {formError && <p className="text-xs font-medium text-red-400">{formError}</p>}
 
-              <div className="flex justify-end gap-2 pt-2 border-t border-[#E6E3DA]">
+              <div className="flex justify-end gap-2 pt-2 border-t border-[#2B3B32]">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
@@ -896,26 +896,26 @@ const AdminStudentsPage: React.FC = () => {
 
       {/* Single Delete Confirmation Modal */}
       {deleteTarget && (
-        <div className="fixed inset-0 z-50 bg-[#142D25]/40 backdrop-blur-[1px] flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white border border-[#E6E3DA] rounded-xl shadow-xl p-6 space-y-4">
+        <div className="fixed inset-0 z-50 bg-[#0B120F]/80 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-[#17231E] border border-[#2B3B32] rounded-xl shadow-xl p-6 space-y-4">
             <div className="flex items-start gap-3">
-              <div className="w-9 h-9 rounded-lg bg-red-50 text-red-700 flex items-center justify-center flex-shrink-0">
+              <div className="w-9 h-9 rounded-lg bg-red-500/10 text-red-300 flex items-center justify-center flex-shrink-0">
                 <AlertTriangle className="w-4 h-4" />
               </div>
               <div className="flex-1">
-                <h2 className="text-base font-semibold text-[#252B29]">Delete Student Permanently?</h2>
-                <p className="text-xs text-[#5C6461] mt-1 leading-relaxed">
+                <h2 className="text-base font-semibold text-[#F2F6F3]">Delete Student Permanently?</h2>
+                <p className="text-xs text-[#A1B0A7] mt-1 leading-relaxed">
                   Are you sure you want to delete{' '}
-                  <span className="font-semibold text-[#252B29]">{deleteTarget.name}</span> (
-                  <span className="font-mono font-semibold text-[#142D25]">{deleteTarget.student_id}</span>)?
+                  <span className="font-semibold text-[#F2F6F3]">{deleteTarget.name}</span> (
+                  <span className="font-mono font-semibold text-[#75E0B0]">{deleteTarget.student_id}</span>)?
                   This will permanently remove their account, QR tokens, and meal records.
                 </p>
               </div>
             </div>
 
-            {deleteError && <p className="text-xs font-medium text-red-600">{deleteError}</p>}
+            {deleteError && <p className="text-xs font-medium text-red-400">{deleteError}</p>}
 
-            <div className="flex justify-end gap-2 pt-2 border-t border-[#E6E3DA]">
+            <div className="flex justify-end gap-2 pt-2 border-t border-[#2B3B32]">
               <button
                 type="button"
                 onClick={() => setDeleteTarget(null)}
@@ -939,18 +939,18 @@ const AdminStudentsPage: React.FC = () => {
 
       {/* Bulk Select & Delete Confirmation Modal */}
       {bulkDeleteOpen && (
-        <div className="fixed inset-0 z-50 bg-[#142D25]/40 backdrop-blur-[1px] flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white border border-[#E6E3DA] rounded-xl shadow-xl p-6 space-y-4">
+        <div className="fixed inset-0 z-50 bg-[#0B120F]/80 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-[#17231E] border border-[#2B3B32] rounded-xl shadow-xl p-6 space-y-4">
             <div className="flex items-start gap-3">
-              <div className="w-9 h-9 rounded-lg bg-red-50 text-red-700 flex items-center justify-center flex-shrink-0">
+              <div className="w-9 h-9 rounded-lg bg-red-500/10 text-red-300 flex items-center justify-center flex-shrink-0">
                 <AlertTriangle className="w-4 h-4" />
               </div>
               <div className="flex-1">
-                <h2 className="text-base font-semibold text-[#252B29]">
+                <h2 className="text-base font-semibold text-[#F2F6F3]">
                   Delete {selectedIds.length} Selected Student{selectedIds.length === 1 ? '' : 's'}?
                 </h2>
-                <p className="text-xs text-[#5C6461] mt-1.5 leading-relaxed">
-                  You are about to remove <span className="font-semibold text-[#252B29]">{selectedIds.length}</span>{' '}
+                <p className="text-xs text-[#A1B0A7] mt-1.5 leading-relaxed">
+                  You are about to remove <span className="font-semibold text-[#F2F6F3]">{selectedIds.length}</span>{' '}
                   selected student account{selectedIds.length === 1 ? '' : 's'}. Students with existing meal
                   collection history will be deactivated to preserve historical records, while students with no
                   collection history will be permanently deleted.
@@ -958,9 +958,9 @@ const AdminStudentsPage: React.FC = () => {
               </div>
             </div>
 
-            {bulkDeleteError && <p className="text-xs font-medium text-red-600">{bulkDeleteError}</p>}
+            {bulkDeleteError && <p className="text-xs font-medium text-red-400">{bulkDeleteError}</p>}
 
-            <div className="flex justify-end gap-2 pt-2 border-t border-[#E6E3DA]">
+            <div className="flex justify-end gap-2 pt-2 border-t border-[#2B3B32]">
               <button
                 type="button"
                 onClick={() => setBulkDeleteOpen(false)}
@@ -1024,7 +1024,7 @@ const AdminStudentsPage: React.FC = () => {
             </div>
 
             {photoError && (
-              <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/35 text-xs text-red-400 font-semibold">
+              <div className="p-3 rounded-xl bg-red-500/100/10 border border-red-500/35 text-xs text-red-400 font-semibold">
                 {photoError}
               </div>
             )}

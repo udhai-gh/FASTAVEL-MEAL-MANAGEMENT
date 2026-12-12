@@ -102,10 +102,10 @@ const AdminServersPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E6E3DA]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#2B3B32]">
         <div>
-          <h1 className="text-xl font-semibold text-[#252B29] tracking-tight">Food Servers</h1>
-          <p className="text-sm text-[#5C6461] mt-0.5">Manage dining counter staff credentials &amp; status</p>
+          <h1 className="text-xl font-semibold text-[#F2F6F3] tracking-tight">Food Servers</h1>
+          <p className="text-sm text-[#A1B0A7] mt-0.5">Manage dining counter staff credentials &amp; status</p>
         </div>
         <button
           onClick={() => setModalOpen(true)}
@@ -120,12 +120,12 @@ const AdminServersPage: React.FC = () => {
       {/* Servers — Excel Management */}
       <div className="fv-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-[#E6EFE8] text-[#142D25] flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-lg bg-[#E6EFE8] text-[#75E0B0] flex items-center justify-center shrink-0">
             <FileSpreadsheet className="w-4 h-4" />
           </div>
           <div>
-            <p className="text-xs font-semibold text-[#252B29]">Excel Management</p>
-            <p className="text-xs text-[#5C6461]">
+            <p className="text-xs font-semibold text-[#F2F6F3]">Excel Management</p>
+            <p className="text-xs text-[#A1B0A7]">
               Import food servers, export the current server list, or delete servers using an Excel file
             </p>
           </div>
@@ -137,7 +137,7 @@ const AdminServersPage: React.FC = () => {
             disabled={isBusy}
             className="fv-btn-secondary py-1.5 px-3 text-xs"
           >
-            <Upload className="w-3.5 h-3.5 text-[#142D25]" />
+            <Upload className="w-3.5 h-3.5 text-[#75E0B0]" />
             Import Servers (Excel)
           </button>
           <button
@@ -153,7 +153,7 @@ const AdminServersPage: React.FC = () => {
             type="button"
             onClick={() => openExcelModal('delete')}
             disabled={isBusy}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 text-xs font-medium transition-colors disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-300 text-xs font-medium transition-colors disabled:opacity-50"
           >
             <Trash2 className="w-3.5 h-3.5" />
             Delete Servers (Excel)
@@ -165,8 +165,8 @@ const AdminServersPage: React.FC = () => {
         <div
           className={`flex items-center justify-between gap-3 p-3.5 rounded-lg border text-xs font-medium ${
             actionBanner.type === 'success'
-              ? 'bg-[#E6EFE8]/60 border-[#A9BDAA] text-[#142D25]'
-              : 'bg-red-50 border-red-200 text-red-700'
+              ? 'bg-[#E6EFE8]/60 border-[#75E0B0]/35 text-[#75E0B0]'
+              : 'bg-red-500/10 border-red-500/30 text-red-300'
           }`}
         >
           <div className="flex items-center gap-2.5">
@@ -180,7 +180,7 @@ const AdminServersPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setActionBanner(null)}
-            className="text-[#5C6461] hover:text-[#252B29]"
+            className="text-[#A1B0A7] hover:text-[#F2F6F3]"
           >
             <X className="w-4 h-4" />
           </button>
@@ -189,7 +189,7 @@ const AdminServersPage: React.FC = () => {
 
       <div className="fv-card overflow-hidden">
         {isLoading ? (
-          <div className="p-8 text-center text-sm text-[#5C6461]">Loading servers...</div>
+          <div className="p-8 text-center text-sm text-[#A1B0A7]">Loading servers...</div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -202,19 +202,19 @@ const AdminServersPage: React.FC = () => {
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E6E3DA]">
+              <tbody className="divide-y divide-[#2B3B32]">
                 {data?.map((srv) => (
-                  <tr key={srv.id} className="hover:bg-[#FBF9F5] transition-colors">
-                    <td className="px-5 py-3.5 font-mono text-xs font-semibold text-[#142D25]">{srv.server_code}</td>
-                    <td className="px-5 py-3.5 font-medium text-[#252B29]">{srv.name}</td>
-                    <td className="px-5 py-3.5 text-xs text-[#5C6461]">{srv.email}</td>
-                    <td className="px-5 py-3.5 text-xs text-[#252B29]">{srv.counter_name}</td>
+                  <tr key={srv.id} className="hover:bg-[#1D2D25]/60 transition-colors">
+                    <td className="px-5 py-3.5 font-mono text-xs font-semibold text-[#75E0B0]">{srv.server_code}</td>
+                    <td className="px-5 py-3.5 font-medium text-[#F2F6F3]">{srv.name}</td>
+                    <td className="px-5 py-3.5 text-xs text-[#A1B0A7]">{srv.email}</td>
+                    <td className="px-5 py-3.5 text-xs text-[#F2F6F3]">{srv.counter_name}</td>
                     <td className="px-5 py-3.5">
                       <span
                         className={`text-xs font-medium px-2 py-0.5 rounded-md ${
                           srv.is_active
-                            ? 'bg-[#E6EFE8] text-[#142D25]'
-                            : 'bg-red-50 text-red-700 border border-red-200'
+                            ? 'bg-[#E6EFE8] text-[#75E0B0]'
+                            : 'bg-red-500/10 text-red-300 border border-red-500/30'
                         }`}
                       >
                         {srv.is_active ? 'Active' : 'Inactive'}
@@ -226,9 +226,9 @@ const AdminServersPage: React.FC = () => {
                         title={srv.is_active ? 'Deactivate' : 'Activate'}
                       >
                         {srv.is_active ? (
-                          <ToggleRight className="w-6 h-6 text-[#142D25]" />
+                          <ToggleRight className="w-6 h-6 text-[#75E0B0]" />
                         ) : (
-                          <ToggleLeft className="w-6 h-6 text-[#828A86]" />
+                          <ToggleLeft className="w-6 h-6 text-[#A1B0A7]/70" />
                         )}
                       </button>
                       <button
@@ -236,7 +236,7 @@ const AdminServersPage: React.FC = () => {
                           setDeleteErr('');
                           setDeleteTarget(srv);
                         }}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 text-xs font-medium transition-colors"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-300 text-xs font-medium transition-colors"
                         title="Delete Server"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -252,13 +252,13 @@ const AdminServersPage: React.FC = () => {
       </div>
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-[#142D25]/40 backdrop-blur-[1px] flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white border border-[#E6E3DA] rounded-xl shadow-xl p-6 space-y-4">
+        <div className="fixed inset-0 z-50 bg-[#0B120F]/80 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-[#17231E] border border-[#2B3B32] rounded-xl shadow-xl p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold text-[#252B29]">New Food Server</h2>
+              <h2 className="text-base font-semibold text-[#F2F6F3]">New Food Server</h2>
               <button
                 onClick={() => setModalOpen(false)}
-                className="p-1.5 rounded-md text-[#828A86] hover:text-[#252B29]"
+                className="p-1.5 rounded-md text-[#A1B0A7]/70 hover:text-[#F2F6F3]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -322,8 +322,8 @@ const AdminServersPage: React.FC = () => {
                   className="fv-input"
                 />
               </div>
-              {errMsg && <p className="text-xs font-medium text-red-600">{errMsg}</p>}
-              <div className="flex justify-end gap-2 pt-2 border-t border-[#E6E3DA]">
+              {errMsg && <p className="text-xs font-medium text-red-400">{errMsg}</p>}
+              <div className="flex justify-end gap-2 pt-2 border-t border-[#2B3B32]">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
@@ -345,24 +345,24 @@ const AdminServersPage: React.FC = () => {
       )}
 
       {deleteTarget && (
-        <div className="fixed inset-0 z-50 bg-[#142D25]/40 backdrop-blur-[1px] flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white border border-[#E6E3DA] rounded-xl shadow-xl p-6 space-y-4">
+        <div className="fixed inset-0 z-50 bg-[#0B120F]/80 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-[#17231E] border border-[#2B3B32] rounded-xl shadow-xl p-6 space-y-4">
             <div className="flex items-start gap-3">
-              <div className="w-9 h-9 rounded-lg bg-red-50 text-red-700 flex items-center justify-center flex-shrink-0">
+              <div className="w-9 h-9 rounded-lg bg-red-500/10 text-red-300 flex items-center justify-center flex-shrink-0">
                 <AlertTriangle className="w-4 h-4" />
               </div>
               <div className="flex-1">
-                <h2 className="text-base font-semibold text-[#252B29]">Delete Food Server Permanently?</h2>
-                <p className="text-xs text-[#5C6461] mt-1 leading-relaxed">
+                <h2 className="text-base font-semibold text-[#F2F6F3]">Delete Food Server Permanently?</h2>
+                <p className="text-xs text-[#A1B0A7] mt-1 leading-relaxed">
                   Are you sure you want to delete{' '}
-                  <span className="font-semibold text-[#252B29]">{deleteTarget.name}</span> (
-                  <span className="font-mono font-semibold text-[#142D25]">{deleteTarget.server_code}</span>)?
+                  <span className="font-semibold text-[#F2F6F3]">{deleteTarget.name}</span> (
+                  <span className="font-mono font-semibold text-[#75E0B0]">{deleteTarget.server_code}</span>)?
                   Their server account will be removed permanently while student meal history stays intact.
                 </p>
               </div>
             </div>
-            {deleteErr && <p className="text-xs font-medium text-red-600">{deleteErr}</p>}
-            <div className="flex justify-end gap-2 pt-2 border-t border-[#E6E3DA]">
+            {deleteErr && <p className="text-xs font-medium text-red-400">{deleteErr}</p>}
+            <div className="flex justify-end gap-2 pt-2 border-t border-[#2B3B32]">
               <button
                 type="button"
                 onClick={() => setDeleteTarget(null)}

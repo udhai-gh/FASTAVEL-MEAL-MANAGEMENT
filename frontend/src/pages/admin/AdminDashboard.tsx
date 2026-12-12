@@ -27,10 +27,10 @@ import {
 import type { AdminDashboardData } from '../../types';
 
 const CHART_TOOLTIP_STYLE = {
-  backgroundColor: '#FFFFFF',
-  borderColor: '#E6E3DA',
+  backgroundColor: '#17231E',
+  borderColor: '#2B3B32',
   borderRadius: '8px',
-  color: '#252B29',
+  color: '#F2F6F3',
   boxShadow: '0 4px 16px rgba(20, 45, 37, 0.08)',
 };
 
@@ -62,8 +62,8 @@ const AdminDashboard: React.FC = () => {
   }));
 
   const pieData = [
-    { name: 'Veg Students', value: data.veg_students, color: '#142D25' },
-    { name: 'Non-Veg Students', value: data.non_veg_students, color: '#D18B58' },
+    { name: 'Veg Students', value: data.veg_students, color: '#75E0B0' },
+    { name: 'Non-Veg Students', value: data.non_veg_students, color: '#E6AD62' },
   ];
 
   const kpis = [
@@ -72,28 +72,28 @@ const AdminDashboard: React.FC = () => {
       value: data.active_students,
       sub: `${data.veg_students} Veg • ${data.non_veg_students} Non-Veg`,
       icon: Users,
-      tone: 'bg-[#A9BDAA]/30 text-[#142D25]',
+      tone: 'bg-[#173D30] text-[#75E0B0]',
     },
     {
       label: 'Meals Distributed Today',
       value: data.total_distributed_today,
       sub: 'Across all 4 meal slots',
       icon: CheckCircle2,
-      tone: 'bg-[#A9BDAA]/30 text-[#142D25]',
+      tone: 'bg-[#173D30] text-[#75E0B0]',
     },
     {
       label: 'Active Slot Now',
       value: data.active_meal_type || 'Standby',
       sub: 'Auto-controlled by IST',
       icon: UtensilsCrossed,
-      tone: 'bg-[#F7F5EF] text-[#252B29]',
+      tone: 'bg-[#1D2D25] text-[#F2F6F3]',
     },
     {
       label: 'Rejected Scans Today',
       value: data.rejected_today,
       sub: 'Blocked duplicates / expired',
       icon: ShieldAlert,
-      tone: 'bg-[#D18B58]/15 text-[#9B5929]',
+      tone: 'bg-[#E6AD62]/15 text-[#E6AD62]',
     },
   ];
 
@@ -105,7 +105,7 @@ const AdminDashboard: React.FC = () => {
         actions={
           <>
             <Link to="/admin/meals" className="fv-btn-secondary">
-              <CalendarClock className="w-4 h-4 text-[#142D25]" />
+              <CalendarClock className="w-4 h-4 text-[#75E0B0]" />
               Meal Timings
             </Link>
             <Link to="/admin/weekly-menu" className="fv-btn-primary">
@@ -117,17 +117,17 @@ const AdminDashboard: React.FC = () => {
       />
 
       {/* Unified KPI Strip */}
-      <section className="fv-card grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#E6E3DA]">
+      <section className="fv-card grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#2B3B32]">
         {kpis.map((k) => {
           const Icon = k.icon;
           return (
             <div key={k.label} className="p-5 flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-xs font-medium text-[#5C6461]">{k.label}</p>
-                <p className="text-2xl font-semibold text-[#252B29] mt-1.5 tabular-nums tracking-tight">
+                <p className="text-xs font-medium text-[#A1B0A7]">{k.label}</p>
+                <p className="text-2xl font-semibold text-[#F2F6F3] mt-1.5 tabular-nums tracking-tight">
                   {k.value}
                 </p>
-                <p className="text-xs text-[#828A86] mt-1 truncate">{k.sub}</p>
+                <p className="text-xs text-[#A1B0A7]/70 mt-1 truncate">{k.sub}</p>
               </div>
               <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${k.tone}`}>
                 <Icon className="w-4 h-4" />
@@ -141,43 +141,43 @@ const AdminDashboard: React.FC = () => {
       <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 fv-card p-5 sm:p-6">
           <div className="mb-4">
-            <h2 className="text-sm font-semibold text-[#252B29]">
+            <h2 className="text-sm font-semibold text-[#F2F6F3]">
               Meal Distribution by Slot
             </h2>
-            <p className="text-xs text-[#5C6461]">Veg, Non-Veg, and remaining capacity</p>
+            <p className="text-xs text-[#A1B0A7]">Veg, Non-Veg, and remaining capacity</p>
           </div>
           <ResponsiveContainer width="100%" height={260}>
             <BarChart data={barData} barSize={28}>
-              <CartesianGrid stroke="#E6E3DA" strokeDasharray="3 3" vertical={false} />
+              <CartesianGrid stroke="#2B3B32" strokeDasharray="3 3" vertical={false} />
               <XAxis
                 dataKey="name"
-                tick={{ fill: '#5C6461', fontSize: 12 }}
+                tick={{ fill: '#A1B0A7', fontSize: 12 }}
                 axisLine={false}
                 tickLine={false}
               />
               <YAxis
-                tick={{ fill: '#5C6461', fontSize: 12 }}
+                tick={{ fill: '#A1B0A7', fontSize: 12 }}
                 axisLine={false}
                 tickLine={false}
               />
               <Tooltip
                 cursor={{ fill: 'rgba(169, 189, 170, 0.2)' }}
                 contentStyle={CHART_TOOLTIP_STYLE}
-                itemStyle={{ color: '#252B29', fontSize: '12px' }}
-                labelStyle={{ color: '#142D25', fontWeight: 600, marginBottom: '4px' }}
+                itemStyle={{ color: '#F2F6F3', fontSize: '12px' }}
+                labelStyle={{ color: '#75E0B0', fontWeight: 600, marginBottom: '4px' }}
               />
-              <Legend wrapperStyle={{ color: '#5C6461', fontSize: '12px' }} />
-              <Bar dataKey="Veg" stackId="a" fill="#142D25" radius={[0, 0, 0, 0]} />
-              <Bar dataKey="Non-Veg" stackId="a" fill="#D18B58" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="Remaining" fill="#A9BDAA" radius={[4, 4, 0, 0]} />
+              <Legend wrapperStyle={{ color: '#A1B0A7', fontSize: '12px' }} />
+              <Bar dataKey="Veg" stackId="a" fill="#75E0B0" radius={[0, 0, 0, 0]} />
+              <Bar dataKey="Non-Veg" stackId="a" fill="#E6AD62" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="Remaining" fill="#2B3B32" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>
 
         <div className="fv-card p-5 sm:p-6">
           <div className="mb-4">
-            <h2 className="text-sm font-semibold text-[#252B29]">Student Diet Split</h2>
-            <p className="text-xs text-[#5C6461]">Enrolled preference ratio</p>
+            <h2 className="text-sm font-semibold text-[#F2F6F3]">Student Diet Split</h2>
+            <p className="text-xs text-[#A1B0A7]">Enrolled preference ratio</p>
           </div>
           <ResponsiveContainer width="100%" height={260}>
             <PieChart>
@@ -189,7 +189,7 @@ const AdminDashboard: React.FC = () => {
                 cy="46%"
                 innerRadius={56}
                 outerRadius={86}
-                stroke="#FFFFFF"
+                stroke="#17231E"
                 strokeWidth={3}
               >
                 {pieData.map((entry, idx) => (
@@ -198,9 +198,9 @@ const AdminDashboard: React.FC = () => {
               </Pie>
               <Tooltip
                 contentStyle={CHART_TOOLTIP_STYLE}
-                itemStyle={{ color: '#252B29', fontSize: '12px' }}
+                itemStyle={{ color: '#F2F6F3', fontSize: '12px' }}
               />
-              <Legend wrapperStyle={{ color: '#5C6461', fontSize: '12px' }} />
+              <Legend wrapperStyle={{ color: '#A1B0A7', fontSize: '12px' }} />
             </PieChart>
           </ResponsiveContainer>
         </div>
@@ -209,8 +209,8 @@ const AdminDashboard: React.FC = () => {
       {/* Per-Meal Live Status Section */}
       <section className="space-y-3">
         <div>
-          <h2 className="text-sm font-semibold text-[#252B29]">Today’s Meal Slots</h2>
-          <p className="text-xs text-[#5C6461]">Live serving progress across each scheduled meal window</p>
+          <h2 className="text-sm font-semibold text-[#F2F6F3]">Today’s Meal Slots</h2>
+          <p className="text-xs text-[#A1B0A7]">Live serving progress across each scheduled meal window</p>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {data.meal_stats.map((m) => {
@@ -219,7 +219,7 @@ const AdminDashboard: React.FC = () => {
               <div
                 key={m.meal_type}
                 className={`fv-card p-4 space-y-3 ${
-                  m.is_live ? 'border-[#142D25] ring-1 ring-[#142D25]/15' : ''
+                  m.is_live ? 'border-[#75E0B0]/50 ring-1 ring-[#75E0B0]/20' : ''
                 }`}
               >
                 <div className="flex items-center justify-between">
@@ -230,33 +230,33 @@ const AdminDashboard: React.FC = () => {
                       <MealIcon mealType={m.meal_type} className="w-4 h-4" />
                     </div>
                     <div>
-                      <p className="font-semibold text-[#252B29] text-sm">{m.meal_label}</p>
-                      <p className="text-[11px] text-[#5C6461]">{m.timing_display}</p>
+                      <p className="font-semibold text-[#F2F6F3] text-sm">{m.meal_label}</p>
+                      <p className="text-[11px] text-[#A1B0A7]">{m.timing_display}</p>
                     </div>
                   </div>
                   {m.is_live && (
-                    <span className="px-2 py-0.5 rounded bg-[#A9BDAA]/30 text-[#142D25] text-[10px] font-semibold">
+                    <span className="px-2 py-0.5 rounded bg-[#173D30] text-[#75E0B0] text-[10px] font-semibold">
                       LIVE
                     </span>
                   )}
                 </div>
 
-                <div className="grid grid-cols-3 gap-2 pt-2.5 border-t border-[#E6E3DA] text-center">
+                <div className="grid grid-cols-3 gap-2 pt-2.5 border-t border-[#2B3B32] text-center">
                   <div>
-                    <p className="text-base font-semibold text-[#252B29] tabular-nums">{m.collected}</p>
-                    <p className="text-[11px] text-[#5C6461]">Served</p>
+                    <p className="text-base font-semibold text-[#F2F6F3] tabular-nums">{m.collected}</p>
+                    <p className="text-[11px] text-[#A1B0A7]">Served</p>
                   </div>
                   <div>
-                    <p className="text-base font-semibold text-[#142D25] tabular-nums">
+                    <p className="text-base font-semibold text-[#75E0B0] tabular-nums">
                       {m.veg_collected}
                     </p>
-                    <p className="text-[11px] text-[#5C6461]">Veg</p>
+                    <p className="text-[11px] text-[#A1B0A7]">Veg</p>
                   </div>
                   <div>
-                    <p className="text-base font-semibold text-[#9B5929] tabular-nums">
+                    <p className="text-base font-semibold text-[#E6AD62] tabular-nums">
                       {m.non_veg_collected}
                     </p>
-                    <p className="text-[11px] text-[#5C6461]">Non-Veg</p>
+                    <p className="text-[11px] text-[#A1B0A7]">Non-Veg</p>
                   </div>
                 </div>
               </div>
