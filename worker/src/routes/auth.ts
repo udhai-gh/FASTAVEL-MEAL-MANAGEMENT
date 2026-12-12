@@ -322,40 +322,64 @@ async function handleLogin(
   const clean = username.trim();
   const lower = clean.toLowerCase();
 
-  let user = await env.DB.prepare('SELECT * FROM users WHERE LOWER(username) = ?').bind(lower).first<UserRow>();
-  if (!user && (!expectedRole || expectedRole === 'STUDENT')) {
-    const stMatch = await env.DB.prepare('SELECT user_id FROM students WHERE UPPER(student_id) = ?')
-      .bind(clean.toUpperCase())
-      .first<{ user_id: number }>();
-    if (stMatch) {
-      user = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(stMatch.user_id).first<UserRow>();
+  const candidateUsers: UserRow[] = [];
+  const seenIds = new Set<number>();
+  const directMatches = await env.DB.prepare(
+    'SELECT * FROM users WHERE LOWER(username) = ? OR LOWER(email) = ? ORDER BY id ASC'
+  )
+    .bind(lower, lower)
+    .all<UserRow>();
+  for (const row of directMatches.results) {
+    if (!seenIds.has(row.id)) {
+      seenIds.add(row.id);
+      candidateUsers.push(row);
     }
   }
-  if (!user) {
-    user = await env.DB.prepare('SELECT * FROM users WHERE LOWER(email) = ?').bind(lower).first<UserRow>();
+  if (!expectedRole || expectedRole === 'STUDENT') {
+    const stMatches = await env.DB.prepare('SELECT user_id FROM students WHERE UPPER(student_id) = ?')
+      .bind(clean.toUpperCase())
+      .all<{ user_id: number }>();
+    for (const stMatch of stMatches.results) {
+      if (!seenIds.has(stMatch.user_id)) {
+        const uRow = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(stMatch.user_id).first<UserRow>();
+        if (uRow) {
+          seenIds.add(uRow.id);
+          candidateUsers.push(uRow);
+        }
+      }
+    }
   }
 
+  let user: UserRow | null = candidateUsers[0] ?? null;
   let passwordValid = false;
   let needsUpgrade = false;
-  if (user) {
-    if (user.role === 'STUDENT') {
+  for (const cand of candidateUsers) {
+    let matched = false;
+    let upgrade = false;
+    if (cand.role === 'STUDENT') {
       const st = await env.DB.prepare('SELECT password_hash FROM students WHERE user_id = ?')
-        .bind(user.id)
+        .bind(cand.id)
         .first<{ password_hash: string }>();
-      const primaryHash = user.password_hash;
+      const primaryHash = cand.password_hash;
       const resPrimary = await verifyPassword(password, primaryHash);
       if (resPrimary.valid) {
-        passwordValid = true;
-        needsUpgrade = resPrimary.needsUpgrade;
+        matched = true;
+        upgrade = resPrimary.needsUpgrade;
       } else if (st?.password_hash && st.password_hash !== primaryHash) {
         const resStudent = await verifyPassword(password, st.password_hash);
-        passwordValid = resStudent.valid;
-        needsUpgrade = resStudent.needsUpgrade;
+        matched = resStudent.valid;
+        upgrade = resStudent.needsUpgrade;
       }
     } else {
-      const res = await verifyPassword(password, user.password_hash);
-      passwordValid = res.valid;
-      needsUpgrade = res.needsUpgrade;
+      const res = await verifyPassword(password, cand.password_hash);
+      matched = res.valid;
+      upgrade = res.needsUpgrade;
+    }
+    if (matched) {
+      user = cand;
+      passwordValid = true;
+      needsUpgrade = upgrade;
+      break;
     }
   }
 

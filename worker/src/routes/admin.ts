@@ -458,11 +458,15 @@ adminRouter.post('/students', async (c) => {
     throw new ApiError(422, 'VALIDATION_ERROR', 'Valid email address is required.');
   }
 
-  const dupUser = await c.env.DB.prepare('SELECT id FROM users WHERE LOWER(username) = ? OR LOWER(email) = ?')
-    .bind(sid.toLowerCase(), cleanEmail)
+  const dupUser = await c.env.DB.prepare(
+    'SELECT id FROM users WHERE catering_id = ? AND (LOWER(username) = ? OR LOWER(email) = ?)'
+  )
+    .bind(cateringId, sid.toLowerCase(), cleanEmail)
     .first<{ id: number }>();
-  const dupStudent = await c.env.DB.prepare('SELECT id FROM students WHERE UPPER(student_id) = ? OR LOWER(email) = ?')
-    .bind(sid, cleanEmail)
+  const dupStudent = await c.env.DB.prepare(
+    'SELECT id FROM students WHERE catering_id = ? AND (UPPER(student_id) = ? OR LOWER(email) = ?)'
+  )
+    .bind(cateringId, sid, cleanEmail)
     .first<{ id: number }>();
   if (dupUser || dupStudent) {
     throw new ApiError(409, 'DUPLICATE_STUDENT', 'Student ID or email already exists.');
@@ -746,7 +750,10 @@ async function validateStudentImport(db: D1Database, req: Request, cateringId: n
     'food_category',
   ]);
   const { photos: zipPhotos, invalidFiles: invalidPhotoFiles } = extractZipPhotos(zipBuffer);
-  const existingUsers = await db.prepare('SELECT id, LOWER(username) AS u, LOWER(email) AS e FROM users').all<{ id: number; u: string; e: string }>();
+  const existingUsers = await db
+    .prepare('SELECT id, LOWER(username) AS u, LOWER(email) AS e FROM users WHERE catering_id = ?')
+    .bind(cateringId)
+    .all<{ id: number; u: string; e: string }>();
   const existingStudents = await db
     .prepare('SELECT id, user_id, UPPER(student_id) AS sid FROM students WHERE catering_id = ?')
     .bind(cateringId)
@@ -1182,9 +1189,9 @@ adminRouter.post('/servers', async (c) => {
   }
 
   const dup = await c.env.DB.prepare(
-    'SELECT id FROM users WHERE LOWER(username) = ? OR LOWER(email) = ?'
+    'SELECT id FROM users WHERE catering_id = ? AND (LOWER(username) = ? OR LOWER(email) = ?)'
   )
-    .bind(code, email)
+    .bind(cateringId, code, email)
     .first<{ id: number }>();
   if (dup) throw new ApiError(409, 'DUPLICATE_SERVER', 'Server code or email already exists.');
 
@@ -1341,9 +1348,12 @@ const SERVER_ALIASES: Record<string, string> = {
   counter_name: 'counter_name',
 };
 
-async function validateServerImport(db: D1Database, req: Request) {
+async function validateServerImport(db: D1Database, req: Request, cateringId: number) {
   const { filename, rows } = await readUploadRows(req, SERVER_ALIASES, ['server_code', 'name', 'email']);
-  const existingUsers = await db.prepare('SELECT LOWER(username) AS u, LOWER(email) AS e FROM users').all<{ u: string; e: string }>();
+  const existingUsers = await db
+    .prepare('SELECT LOWER(username) AS u, LOWER(email) AS e FROM users WHERE catering_id = ?')
+    .bind(cateringId)
+    .all<{ u: string; e: string }>();
   const dbUsernames = new Set(existingUsers.results.map((r) => r.u));
   const dbEmails = new Set(existingUsers.results.map((r) => r.e));
   const seenCodes = new Set<string>();
@@ -1401,7 +1411,8 @@ async function validateServerImport(db: D1Database, req: Request) {
 }
 
 adminRouter.post('/servers/bulk-import/preview', async (c) => {
-  const res = await validateServerImport(c.env.DB, c.req.raw);
+  const cateringId = requireAdminCateringId(c);
+  const res = await validateServerImport(c.env.DB, c.req.raw, cateringId);
   return c.json({
     success: true,
     data: {
@@ -1417,7 +1428,7 @@ adminRouter.post('/servers/bulk-import/preview', async (c) => {
 
 adminRouter.post('/servers/bulk-import/commit', async (c) => {
   const cateringId = requireAdminCateringId(c);
-  const res = await validateServerImport(c.env.DB, c.req.raw);
+  const res = await validateServerImport(c.env.DB, c.req.raw, cateringId);
   const validRows = res.validated.filter((r) => r.status === 'valid');
   const pwHash = await hashPassword('Server@1234');
   const nowIso = nowUtcIso();
@@ -2884,8 +2895,10 @@ async function approveSingleRegistrationD1(
     return { ok: false, reason: `Registration ${reg.student_id} is already ${reg.status}.` };
   }
   const existingSid = await db
-    .prepare('SELECT id FROM students WHERE UPPER(student_id) = ? UNION SELECT id FROM users WHERE LOWER(username) = ? LIMIT 1')
-    .bind(reg.student_id.toUpperCase(), reg.student_id.toLowerCase())
+    .prepare(
+      'SELECT id FROM students WHERE catering_id = ? AND UPPER(student_id) = ? UNION SELECT id FROM users WHERE catering_id = ? AND LOWER(username) = ? LIMIT 1'
+    )
+    .bind(cateringId, reg.student_id.toUpperCase(), cateringId, reg.student_id.toLowerCase())
     .first<{ id: number }>();
   if (existingSid) {
     return {
@@ -2894,8 +2907,10 @@ async function approveSingleRegistrationD1(
     };
   }
   const existingEmail = await db
-    .prepare('SELECT id FROM users WHERE LOWER(email) = ? UNION SELECT id FROM students WHERE LOWER(email) = ? LIMIT 1')
-    .bind(reg.email.toLowerCase(), reg.email.toLowerCase())
+    .prepare(
+      'SELECT id FROM users WHERE catering_id = ? AND LOWER(email) = ? UNION SELECT id FROM students WHERE catering_id = ? AND LOWER(email) = ? LIMIT 1'
+    )
+    .bind(cateringId, reg.email.toLowerCase(), cateringId, reg.email.toLowerCase())
     .first<{ id: number }>();
   if (existingEmail) {
     return {
