@@ -54,6 +54,8 @@ const AdminRegistrationsPage: React.FC = () => {
   const [newDept, setNewDept] = useState('');
   const [newYear, setNewYear] = useState('');
   const [newHostel, setNewHostel] = useState('');
+  const [exampleRoll, setExampleRoll] = useState('');
+  const [exampleEmail, setExampleEmail] = useState('');
   const [editingOption, setEditingOption] = useState<{
     kind: OptionKind;
     id: number;
@@ -69,6 +71,12 @@ const AdminRegistrationsPage: React.FC = () => {
     () => linksData.find((l) => l.is_active) ?? null,
     [linksData]
   );
+
+  const effectiveExRoll = exampleRoll || activeLink?.example_roll_number || '717825F255';
+  const effectiveExEmail = exampleEmail || activeLink?.example_email || '717825f255@kce.ac.in';
+  const effectiveDomain = effectiveExEmail.includes('@')
+    ? `@${effectiveExEmail.split('@', 2)[1].toLowerCase()}`
+    : '@kce.ac.in';
 
   const { data: optionsData } = useQuery({
     queryKey: ['admin-registration-options'],
@@ -89,9 +97,21 @@ const AdminRegistrationsPage: React.FC = () => {
   });
 
   const generateLinkMutation = useMutation({
-    mutationFn: () => adminService.createPhotoCollectionLink({ class_name: 'All Students' }),
-    onSuccess: () => {
+    mutationFn: () =>
+      adminService.createPhotoCollectionLink({
+        class_name: 'All Students',
+        example_roll_number: effectiveExRoll.trim().toUpperCase(),
+        example_email: effectiveExEmail.trim().toLowerCase(),
+      }),
+    onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ['photo-collection-links'] });
+      setBanner({ type: 'success', message: res.data.message || 'Registration link saved.' });
+    },
+    onError: (err: any) => {
+      setBanner({
+        type: 'error',
+        message: err?.response?.data?.error?.message || 'Failed to generate registration link.',
+      });
     },
   });
 
@@ -392,8 +412,34 @@ const AdminRegistrationsPage: React.FC = () => {
             ) : (
               <Sparkles className="w-4 h-4" />
             )}
-            Generate Registration Link
+            {activeLink ? 'Update Link & Generate' : 'Generate Registration Link'}
           </button>
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-[11px] font-bold text-[#9CA3AF] mb-1">
+              Example Roll Number (shown on form)
+            </label>
+            <input
+              value={exampleRoll !== '' ? exampleRoll : activeLink?.example_roll_number || ''}
+              onChange={(e) => setExampleRoll(e.target.value.toUpperCase())}
+              placeholder="e.g. 717825F255 or 24CS001"
+              className="fv-input text-xs font-mono uppercase"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold text-[#9CA3AF] mb-1">
+              Example College Email <span className="text-[#34D399]">(domain: {effectiveDomain})</span>
+            </label>
+            <input
+              type="email"
+              value={exampleEmail !== '' ? exampleEmail : activeLink?.example_email || ''}
+              onChange={(e) => setExampleEmail(e.target.value.toLowerCase())}
+              placeholder="e.g. 717825f255@kce.ac.in"
+              className="fv-input text-xs font-mono"
+            />
+          </div>
         </div>
 
         {activeLink && (

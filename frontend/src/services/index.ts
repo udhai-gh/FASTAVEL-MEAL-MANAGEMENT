@@ -145,8 +145,12 @@ export const adminService = {
     uploadSpreadsheet('/admin/servers/bulk-import/preview', file),
   commitServerBulkImport: (file: File) =>
     uploadSpreadsheet('/admin/servers/bulk-import/commit', file),
-  createPhotoCollectionLink: (payload?: { class_name?: string; expires_in_days?: number | null }) =>
-    api.post('/admin/photo-collection/links', payload ?? {}),
+  createPhotoCollectionLink: (payload?: {
+    class_name?: string;
+    expires_in_days?: number | null;
+    example_roll_number?: string;
+    example_email?: string;
+  }) => api.post('/admin/photo-collection/links', payload ?? {}),
   listPhotoCollectionLinks: () => api.get('/admin/photo-collection/links'),
   togglePhotoCollectionLink: (linkId: number) => api.patch(`/admin/photo-collection/links/${linkId}/toggle`),
   listPendingPhotos: (params?: { status?: string; link_id?: number }) =>

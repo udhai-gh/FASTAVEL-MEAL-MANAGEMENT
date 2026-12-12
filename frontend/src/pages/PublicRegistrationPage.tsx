@@ -68,6 +68,9 @@ const PublicRegistrationPage: React.FC = () => {
   const [departments, setDepartments] = useState<DropdownOptionItem[]>([]);
   const [years, setYears] = useState<DropdownOptionItem[]>([]);
   const [hostels, setHostels] = useState<DropdownOptionItem[]>([]);
+  const [exampleRoll, setExampleRoll] = useState('717825F255');
+  const [exampleEmail, setExampleEmail] = useState('717825f255@kce.ac.in');
+  const [emailDomain, setEmailDomain] = useState('@kce.ac.in');
 
   const [studentId, setStudentId] = useState('');
   const [name, setName] = useState('');
@@ -98,6 +101,9 @@ const PublicRegistrationPage: React.FC = () => {
         setDepartments(d?.departments || []);
         setYears(d?.years || []);
         setHostels(d?.hostels || []);
+        if (d?.example_roll_number) setExampleRoll(d.example_roll_number);
+        if (d?.example_email) setExampleEmail(d.example_email);
+        if (d?.email_domain) setEmailDomain(d.email_domain);
       })
       .catch((err: unknown) => {
         if (!active) return;
@@ -116,7 +122,7 @@ const PublicRegistrationPage: React.FC = () => {
     setStudentId(val);
     if (!emailEdited) {
       const clean = val.trim().toLowerCase();
-      setEmail(clean ? `${clean}@kce.ac.in` : '');
+      setEmail(clean ? `${clean}${emailDomain}` : '');
     }
   };
 
@@ -138,8 +144,8 @@ const PublicRegistrationPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanEmail = email.trim().toLowerCase();
-    if (!EMAIL_RE.test(cleanEmail) || !cleanEmail.endsWith('@kce.ac.in')) {
-      setSubmitError('College Email must be a valid @kce.ac.in address.');
+    if (!EMAIL_RE.test(cleanEmail) || !cleanEmail.endsWith(emailDomain)) {
+      setSubmitError(`College Email must be a valid ${emailDomain} address.`);
       return;
     }
     if (!photoFile) {
@@ -223,7 +229,7 @@ const PublicRegistrationPage: React.FC = () => {
                   required
                   value={studentId}
                   onChange={(e) => handleStudentIdChange(e.target.value)}
-                  placeholder="e.g. 717825F255"
+                  placeholder={`e.g. ${exampleRoll}`}
                   className="fv-input font-mono uppercase"
                 />
               </div>
@@ -242,7 +248,7 @@ const PublicRegistrationPage: React.FC = () => {
 
             <div>
               <label className="block text-xs font-bold text-[#9CA3AF] mb-1">
-                College Email * <span className="text-[11px] font-normal text-[#6B7280]">(must end with @kce.ac.in)</span>
+                College Email * <span className="text-[11px] font-normal text-[#6B7280]">(must end with {emailDomain})</span>
               </label>
               <input
                 required
@@ -252,7 +258,7 @@ const PublicRegistrationPage: React.FC = () => {
                   setEmailEdited(true);
                   setEmail(e.target.value);
                 }}
-                placeholder="717825f255@kce.ac.in"
+                placeholder={exampleEmail}
                 className="fv-input font-mono"
               />
             </div>

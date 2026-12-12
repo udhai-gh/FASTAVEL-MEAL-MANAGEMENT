@@ -16,6 +16,8 @@ class PhotoCollectionLink(Base):
     )
     token: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
     class_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    example_roll_number: Mapped[str] = mapped_column(String(40), default="717825F255", nullable=False)
+    example_email: Mapped[str] = mapped_column(String(160), default="717825f255@kce.ac.in", nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_by_user_id: Mapped[int | None] = mapped_column(
