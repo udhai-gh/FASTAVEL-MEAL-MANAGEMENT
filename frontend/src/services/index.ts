@@ -294,8 +294,10 @@ export const superAdminService = {
   getSettings: () => api.get('/super-admin/settings'),
   updateSettings: (settings: Record<string, string>) =>
     api.put('/super-admin/settings', { settings }),
-  listAuditLogs: (cateringId?: number) =>
-    api.get('/super-admin/audit-logs', { params: cateringId ? { catering_id: cateringId } : undefined }),
+  listAuditLogs: (cateringId?: number | 'platform') =>
+    api.get('/super-admin/audit-logs', {
+      params: cateringId !== undefined ? { catering_id: cateringId } : undefined,
+    }),
 };
 
 export const publicPhotoService = {

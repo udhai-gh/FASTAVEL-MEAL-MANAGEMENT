@@ -404,24 +404,34 @@ superAdminRouter.put('/settings', async (c) => {
 
 superAdminRouter.get('/audit-logs', async (c) => {
   const cateringId = c.req.query('catering_id');
-  const rows = cateringId
-    ? await c.env.DB.prepare(
-        `SELECT a.*, u.username, c.name AS catering_name
-         FROM audit_logs a
-         LEFT JOIN users u ON u.id = a.user_id
-         LEFT JOIN caterings c ON c.id = a.catering_id
-         WHERE a.catering_id = ?
-         ORDER BY a.created_at DESC LIMIT 200`
-      )
-        .bind(Number(cateringId))
-        .all()
-    : await c.env.DB.prepare(
-        `SELECT a.*, u.username, c.name AS catering_name
-         FROM audit_logs a
-         LEFT JOIN users u ON u.id = a.user_id
-         LEFT JOIN caterings c ON c.id = a.catering_id
-         ORDER BY a.created_at DESC LIMIT 200`
-      ).all();
+  const rows =
+    cateringId === 'platform' || cateringId === '0'
+      ? await c.env.DB.prepare(
+          `SELECT a.*, u.username, c.name AS catering_name
+           FROM audit_logs a
+           LEFT JOIN users u ON u.id = a.user_id
+           LEFT JOIN caterings c ON c.id = a.catering_id
+           WHERE a.catering_id IS NULL
+           ORDER BY a.created_at DESC LIMIT 200`
+        ).all()
+      : cateringId
+      ? await c.env.DB.prepare(
+          `SELECT a.*, u.username, c.name AS catering_name
+           FROM audit_logs a
+           LEFT JOIN users u ON u.id = a.user_id
+           LEFT JOIN caterings c ON c.id = a.catering_id
+           WHERE a.catering_id = ?
+           ORDER BY a.created_at DESC LIMIT 200`
+        )
+          .bind(Number(cateringId))
+          .all()
+      : await c.env.DB.prepare(
+          `SELECT a.*, u.username, c.name AS catering_name
+           FROM audit_logs a
+           LEFT JOIN users u ON u.id = a.user_id
+           LEFT JOIN caterings c ON c.id = a.catering_id
+           ORDER BY a.created_at DESC LIMIT 200`
+        ).all();
 
   return c.json({
     success: true,

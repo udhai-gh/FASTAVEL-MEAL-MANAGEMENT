@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Save, Settings, ShieldAlert } from 'lucide-react';
+import { Save, Settings } from 'lucide-react';
 import { superAdminService } from '../../services';
 import type { PlatformSettingItem } from '../../types';
 
@@ -12,11 +12,6 @@ const SuperAdminSettingsPage: React.FC = () => {
   const { data: settings = [] } = useQuery<PlatformSettingItem[]>({
     queryKey: ['super-admin-settings'],
     queryFn: async () => (await superAdminService.getSettings()).data.data,
-  });
-
-  const { data: logs = [] } = useQuery<any[]>({
-    queryKey: ['super-admin-audit-logs'],
-    queryFn: async () => (await superAdminService.listAuditLogs()).data.data,
   });
 
   useEffect(() => {
@@ -34,11 +29,11 @@ const SuperAdminSettingsPage: React.FC = () => {
   });
 
   return (
-    <div className="space-y-6">
+    <div className="max-w-3xl space-y-6">
       <div>
-        <h1 className="text-2xl font-extrabold text-[#F9FAFB] tracking-tight">Platform Settings & Audit Logs</h1>
+        <h1 className="text-2xl font-extrabold text-[#F9FAFB] tracking-tight">Platform Settings</h1>
         <p className="text-sm text-[#9CA3AF] mt-1">
-          Configure global SaaS settings and inspect cross-catering platform audit activity.
+          Configure global SaaS settings applied across the Fastavel platform.
         </p>
       </div>
 
@@ -69,41 +64,6 @@ const SuperAdminSettingsPage: React.FC = () => {
               />
             </div>
           ))}
-        </div>
-      </div>
-
-      <div className="rounded-2xl bg-[#151D27] border border-[#263442] overflow-hidden">
-        <div className="px-6 py-4 border-b border-[#263442] flex items-center gap-2">
-          <ShieldAlert className="w-4 h-4 text-[#34D399]" />
-          <h2 className="text-base font-bold text-[#F9FAFB]">Platform Audit Logs</h2>
-        </div>
-        <div className="overflow-x-auto max-h-[480px]">
-          <table className="w-full text-sm text-left">
-            <thead className="bg-[#111820] text-[#9CA3AF] text-xs uppercase sticky top-0">
-              <tr>
-                <th className="px-6 py-3">Timestamp</th>
-                <th className="px-6 py-3">Catering</th>
-                <th className="px-6 py-3">Actor</th>
-                <th className="px-6 py-3">Action</th>
-                <th className="px-6 py-3">Entity</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#263442]">
-              {logs.map((log) => (
-                <tr key={log.id} className="hover:bg-[#1B2633]/40">
-                  <td className="px-6 py-3 text-xs text-[#9CA3AF] font-mono">
-                    {log.created_at ? new Date(log.created_at).toLocaleString() : '—'}
-                  </td>
-                  <td className="px-6 py-3 text-xs text-[#F9FAFB]">{log.catering_name || 'Platform'}</td>
-                  <td className="px-6 py-3 text-xs font-mono text-[#34D399]">{log.username || `User #${log.user_id}`}</td>
-                  <td className="px-6 py-3 text-xs font-semibold text-[#F9FAFB]">{log.action}</td>
-                  <td className="px-6 py-3 text-xs text-[#9CA3AF]">
-                    {log.entity_type} {log.entity_id ? `#${log.entity_id}` : ''}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
         </div>
       </div>
     </div>

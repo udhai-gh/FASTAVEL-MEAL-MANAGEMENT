@@ -35,7 +35,8 @@ const navByRole: Record<UserRole, NavItem[]> = {
   SUPER_ADMIN: [
     { to: '/super-admin/dashboard', label: 'Platform Overview', shortLabel: 'Overview', icon: <LayoutDashboard className="w-4 h-4" /> },
     { to: '/super-admin/caterings', label: 'Catering Companies', shortLabel: 'Caterings', icon: <Building2 className="w-4 h-4" /> },
-    { to: '/super-admin/settings', label: 'Settings & Audit', shortLabel: 'Settings', icon: <Settings className="w-4 h-4" /> },
+    { to: '/super-admin/audits', label: 'Audit Logs', shortLabel: 'Audits', icon: <ShieldAlert className="w-4 h-4" /> },
+    { to: '/super-admin/settings', label: 'Platform Settings', shortLabel: 'Settings', icon: <Settings className="w-4 h-4" /> },
   ],
   STUDENT: [
     { to: '/student/dashboard', label: 'Today’s Meals', shortLabel: 'Meals', icon: <LayoutDashboard className="w-4 h-4" /> },
