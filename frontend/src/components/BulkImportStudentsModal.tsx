@@ -518,61 +518,6 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
                     : 'Existing student records are preserved unless explicitly confirmed. Blank emails auto-generate as StudentID@kce.ac.in.'}
                 </p>
               </div>
-
-              {/* Photos ZIP Upload (Import mode) */}
-              {mode === 'import' && (
-                <div className="p-4 rounded-2xl bg-[#111820] border border-[#263442] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-start gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-[#34D399] flex items-center justify-center flex-shrink-0">
-                      <Archive className="w-4 h-4" />
-                    </div>
-                    <div className="space-y-0.5">
-                      <p className="text-xs font-bold text-[#F9FAFB]">
-                        3. Upload Student Photos ZIP (Optional)
-                      </p>
-                      <p className="text-[11px] text-[#9CA3AF]">
-                        {selectedZipFile ? (
-                          <span className="text-[#34D399] font-semibold">
-                            Selected: {selectedZipFile.name} ({Math.round(selectedZipFile.size / 1024)} KB)
-                          </span>
-                        ) : (
-                          'Name photos by Student ID (e.g. 101.jpg, 717825F201.png). Supports JPG, JPEG, PNG (max 512 KB each).'
-                        )}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 flex-shrink-0">
-                    <input
-                      ref={zipInputRef}
-                      type="file"
-                      accept=".zip"
-                      className="hidden"
-                      onChange={(e) => handleZipSelected(e.target.files?.[0])}
-                    />
-                    {selectedZipFile && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedZipFile(null);
-                          if (zipInputRef.current) zipInputRef.current.value = '';
-                        }}
-                        className="px-3 py-2 rounded-xl border border-[#263442] bg-[#1B2633] text-xs font-bold text-[#9CA3AF] hover:text-[#F9FAFB]"
-                      >
-                        Clear
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => zipInputRef.current?.click()}
-                      disabled={previewLoading}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1B2633] hover:bg-[#233142] border border-[#263442] text-xs font-bold text-[#F9FAFB]"
-                    >
-                      <Archive className="w-3.5 h-3.5 text-[#34D399]" />
-                      {selectedZipFile ? 'Change ZIP' : 'Choose Photos (.zip)'}
-                    </button>
-                  </div>
-                </div>
-              )}
             </div>
           )}
 
@@ -976,7 +921,7 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
 
           {mode !== 'export' && stage === 'upload' && (
             <>
-              <span className="text-xs text-[#9CA3AF]">Supports .xlsx/.csv + optional .zip photos</span>
+              <span className="text-xs text-[#9CA3AF]">Supports .xlsx and .csv spreadsheets</span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
