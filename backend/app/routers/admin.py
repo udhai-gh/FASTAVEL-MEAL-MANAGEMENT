@@ -1976,11 +1976,11 @@ def update_catering_profile(
     if req.name is not None:
         cat.name = req.name.strip()
     if req.contact_email is not None:
-        cat.contact_email = req.contact_email.strip().lower() or None
+        cat.contact_email = req.contact_email.strip().lower()
     if req.contact_phone is not None:
-        cat.contact_phone = req.contact_phone.strip() or None
+        cat.contact_phone = req.contact_phone.strip()
     if req.address is not None:
-        cat.address = req.address.strip() or None
+        cat.address = req.address.strip()
     db.commit()
     db.refresh(cat)
     AuditRepository.log(

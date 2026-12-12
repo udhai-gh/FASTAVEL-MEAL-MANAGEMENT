@@ -3054,9 +3054,9 @@ adminRouter.put('/catering-profile', async (c) => {
 
   const name = body.name !== undefined ? body.name.trim() : cat.name;
   if (name.length < 2) throw new ApiError(422, 'VALIDATION_ERROR', 'Catering name must be at least 2 characters.');
-  const contactEmail = body.contact_email !== undefined ? body.contact_email?.trim().toLowerCase() || null : cat.contact_email;
-  const contactPhone = body.contact_phone !== undefined ? body.contact_phone?.trim() || null : cat.contact_phone;
-  const address = body.address !== undefined ? body.address?.trim() || null : cat.address;
+  const contactEmail = body.contact_email !== undefined ? body.contact_email?.trim().toLowerCase() || '' : cat.contact_email || '';
+  const contactPhone = body.contact_phone !== undefined ? body.contact_phone?.trim() || '' : cat.contact_phone || '';
+  const address = body.address !== undefined ? body.address?.trim() || '' : cat.address || '';
   const nowIso = nowUtcIso();
 
   await c.env.DB.prepare(

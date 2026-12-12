@@ -1,13 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Building2, Save } from 'lucide-react';
+import { useAuth } from '../../contexts/AuthContext';
 import { adminService } from '../../services';
 import type { CateringItem } from '../../types';
 
 const AdminCateringProfilePage: React.FC = () => {
   const qc = useQueryClient();
+  const { refreshUser } = useAuth();
   const [form, setForm] = useState({ name: '', contact_email: '', contact_phone: '', address: '' });
-  const [msg, setMsg] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const { data: profile, isLoading } = useQuery<CateringItem>({
     queryKey: ['admin-catering-profile'],
@@ -27,9 +29,13 @@ const AdminCateringProfilePage: React.FC = () => {
 
   const saveMut = useMutation({
     mutationFn: () => adminService.updateCateringProfile(form),
-    onSuccess: (res) => {
-      setMsg(res.data.message || 'Catering profile updated.');
+    onSuccess: async (res) => {
+      setMsg({ type: 'ok', text: res.data.message || 'Catering profile updated.' });
       qc.invalidateQueries({ queryKey: ['admin-catering-profile'] });
+      await refreshUser();
+    },
+    onError: (err: any) => {
+      setMsg({ type: 'err', text: err?.response?.data?.error?.message || 'Failed to update catering profile.' });
     },
   });
 
@@ -58,8 +64,14 @@ const AdminCateringProfilePage: React.FC = () => {
         </div>
 
         {msg && (
-          <div className="px-4 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300">
-            {msg}
+          <div
+            className={`px-4 py-2.5 rounded-xl border text-xs ${
+              msg.type === 'ok'
+                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                : 'bg-red-500/10 border-red-500/30 text-red-300'
+            }`}
+          >
+            {msg.text}
           </div>
         )}
 
