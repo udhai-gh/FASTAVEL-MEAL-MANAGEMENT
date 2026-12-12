@@ -271,6 +271,7 @@ export const superAdminService = {
   updateCatering: (
     id: number,
     payload: {
+      code?: string;
       name?: string;
       contact_email?: string;
       contact_phone?: string;

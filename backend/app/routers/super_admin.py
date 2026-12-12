@@ -36,6 +36,7 @@ class CateringCreateRequest(BaseModel):
 
 
 class CateringUpdateRequest(BaseModel):
+    code: str | None = None
     name: str | None = None
     contact_email: str | None = None
     contact_phone: str | None = None
@@ -208,6 +209,21 @@ def update_catering(
     cat = db.scalar(select(Catering).where(Catering.id == catering_id))
     if not cat:
         raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "Catering not found."})
+    if req.code is not None:
+        clean_code = req.code.strip().upper()
+        if not CODE_RE.match(clean_code):
+            raise HTTPException(
+                status_code=422,
+                detail={"code": "VALIDATION_ERROR", "message": "Catering code must be 2–40 alphanumeric/dash/underscore chars."},
+            )
+        if clean_code != cat.code and db.scalar(
+            select(Catering).where(func.upper(Catering.code) == clean_code, Catering.id != catering_id)
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail={"code": "DUPLICATE_CATERING", "message": f"Catering code '{clean_code}' already exists."},
+            )
+        cat.code = clean_code
     if req.name is not None:
         clean_name = req.name.strip()
         if len(clean_name) < 2 or len(clean_name) > 160:
