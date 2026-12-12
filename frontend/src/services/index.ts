@@ -249,6 +249,53 @@ export const adminService = {
   rejectRegistration: (id: number, reason?: string) =>
     api.post(`/admin/registrations/${id}/reject`, { reason }),
   deleteRegistration: (id: number) => api.delete(`/admin/registrations/${id}`),
+  getCateringProfile: () => api.get('/admin/catering-profile'),
+  updateCateringProfile: (payload: {
+    name?: string;
+    contact_email?: string | null;
+    contact_phone?: string | null;
+    address?: string | null;
+  }) => api.put('/admin/catering-profile', payload),
+};
+
+export const superAdminService = {
+  getDashboard: () => api.get('/super-admin/dashboard'),
+  listCaterings: () => api.get('/super-admin/caterings'),
+  createCatering: (payload: {
+    code: string;
+    name: string;
+    contact_email?: string;
+    contact_phone?: string;
+    address?: string;
+  }) => api.post('/super-admin/caterings', payload),
+  updateCatering: (
+    id: number,
+    payload: {
+      name?: string;
+      contact_email?: string;
+      contact_phone?: string;
+      address?: string;
+      status?: string;
+      is_active?: boolean;
+    }
+  ) => api.put(`/super-admin/caterings/${id}`, payload),
+  toggleCateringStatus: (id: number, status?: 'ACTIVE' | 'SUSPENDED') =>
+    api.patch(`/super-admin/caterings/${id}/status`, status ? { status } : {}),
+  listCateringAdmins: () => api.get('/super-admin/catering-admins'),
+  createCateringAdmin: (payload: {
+    catering_id: number;
+    username: string;
+    email: string;
+    name: string;
+    password: string;
+  }) => api.post('/super-admin/catering-admins', payload),
+  toggleCateringAdminStatus: (id: number) =>
+    api.patch(`/super-admin/catering-admins/${id}/status`),
+  getSettings: () => api.get('/super-admin/settings'),
+  updateSettings: (settings: Record<string, string>) =>
+    api.put('/super-admin/settings', { settings }),
+  listAuditLogs: (cateringId?: number) =>
+    api.get('/super-admin/audit-logs', { params: cateringId ? { catering_id: cateringId } : undefined }),
 };
 
 export const publicPhotoService = {

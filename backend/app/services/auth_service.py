@@ -3,7 +3,7 @@ from datetime import timedelta
 from fastapi import HTTPException, status
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from app.core.config import settings
 from app.core.security import (
@@ -19,6 +19,7 @@ from app.core.security import (
     verify_password,
 )
 from app.models.auth_otp import OTPVerification
+from app.models.catering import Catering, CateringAdmin
 from app.models.student import AccountStatus, FoodCategory, Student
 from app.models.user import User, UserRole
 from app.repositories.audit_repo import AuditRepository
@@ -27,6 +28,7 @@ from app.services.email_service import EmailDeliveryError, EmailService
 from app.utils.time_utils import ensure_aware, now_kolkata
 
 ROLE_REDIRECT_MAP: dict[str, str] = {
+    UserRole.SUPER_ADMIN.value: "/super-admin/dashboard",
     UserRole.STUDENT.value: "/student/dashboard",
     UserRole.FOOD_SERVER.value: "/server/dashboard",
     UserRole.ADMIN.value: "/admin/dashboard",
@@ -47,6 +49,18 @@ def _mask_email(email: str) -> str:
 
 
 def _resolve_display_name(db: Session, user: User) -> str:
+    if user.role != UserRole.SUPER_ADMIN.value:
+        if not user.catering_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={"code": "NO_CATERING_ASSIGNED", "message": "Account is not assigned to any catering."},
+            )
+        cat = db.scalar(select(Catering).where(Catering.id == user.catering_id))
+        if not cat or not cat.is_active or cat.status != "ACTIVE":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={"code": "CATERING_SUSPENDED", "message": "Your catering account is currently suspended or inactive."},
+            )
     if user.role == UserRole.STUDENT.value:
         student = UserRepository.get_student_by_user_id(db, user.id)
         if not student or not student.is_active or student.account_status != AccountStatus.ACTIVE.value:
@@ -63,6 +77,10 @@ def _resolve_display_name(db: Session, user: User) -> str:
                 detail={"code": "SERVER_INACTIVE", "message": "Food server profile is deactivated."},
             )
         return server.name
+    if user.role == UserRole.ADMIN.value:
+        ca = db.scalar(select(CateringAdmin).where(CateringAdmin.user_id == user.id))
+        if ca and ca.name:
+            return ca.name
     return user.username
 
 
@@ -76,6 +94,11 @@ def _validate_active_user(db: Session, user: User | None) -> str:
 
 
 def _issue_tokens(user: User, display_name: str, extra: dict | None = None) -> dict:
+    catering_name = None
+    if user.catering_id:
+        sess = object_session(user)
+        if sess is not None:
+            catering_name = sess.scalar(select(Catering.name).where(Catering.id == user.catering_id))
     data: dict = {
         "otp_required": False,
         "access_token": create_access_token(user.id, user.role, user.username),
@@ -83,6 +106,8 @@ def _issue_tokens(user: User, display_name: str, extra: dict | None = None) -> d
         "token_type": "bearer",
         "user_id": user.id,
         "role": user.role,
+        "catering_id": user.catering_id,
+        "catering_name": catering_name,
         "username": user.username,
         "email": user.email,
         "name": display_name,
@@ -327,6 +352,7 @@ class AuthService:
         pw_hash = hash_password(password)
         try:
             user = User(
+                catering_id=1,
                 username=sid,
                 email=clean_email,
                 password_hash=pw_hash,
@@ -339,6 +365,7 @@ class AuthService:
             db.flush()
 
             student = Student(
+                catering_id=1,
                 user_id=user.id,
                 student_id=sid,
                 email=clean_email,

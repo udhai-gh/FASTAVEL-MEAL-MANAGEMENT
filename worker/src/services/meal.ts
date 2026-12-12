@@ -153,47 +153,64 @@ function menuForCategory(session: MealSessionRow, foodCategory: string): string 
   return session.veg_menu || 'Standard Veg Meal';
 }
 
-export async function ensureDefaultConfigs(db: D1Database): Promise<void> {
+export async function ensureDefaultConfigs(db: D1Database, cateringId = 1): Promise<void> {
   const nowIso = nowUtcIso();
   for (const cfg of DEFAULT_MEAL_CONFIGS) {
     await db
       .prepare(
         `INSERT OR IGNORE INTO meal_session_configs
-         (meal_type, display_name, start_time, end_time, is_enabled, veg_menu, non_veg_menu, updated_at)
-         VALUES (?, ?, ?, ?, 1, ?, ?, ?)`
+         (catering_id, meal_type, display_name, start_time, end_time, is_enabled, veg_menu, non_veg_menu, updated_at)
+         VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)`
       )
-      .bind(cfg.meal_type, cfg.display_name, cfg.start_time, cfg.end_time, cfg.veg_menu, cfg.non_veg_menu, nowIso)
+      .bind(
+        cateringId,
+        cfg.meal_type,
+        cfg.display_name,
+        cfg.start_time,
+        cfg.end_time,
+        cfg.veg_menu,
+        cfg.non_veg_menu,
+        nowIso
+      )
       .run();
   }
 }
 
-export async function ensureSessionsForDate(db: D1Database, dateStr: string): Promise<MealSessionRow[]> {
-  await ensureDefaultConfigs(db);
+export async function ensureSessionsForDate(
+  db: D1Database,
+  dateStr: string,
+  cateringId = 1
+): Promise<MealSessionRow[]> {
+  await ensureDefaultConfigs(db, cateringId);
   const existing = await db
-    .prepare('SELECT * FROM meal_sessions WHERE session_date = ?')
-    .bind(dateStr)
+    .prepare('SELECT * FROM meal_sessions WHERE catering_id = ? AND session_date = ?')
+    .bind(cateringId, dateStr)
     .all<MealSessionRow>();
   const existingTypes = new Set(existing.results.map((r) => r.meal_type));
 
   if (existingTypes.size < MEAL_ORDER.length) {
-    const configs = await db.prepare('SELECT * FROM meal_session_configs').all<{
-      meal_type: string;
-      start_time: string;
-      end_time: string;
-      is_enabled: number;
-      veg_menu: string;
-      non_veg_menu: string;
-    }>();
+    const configs = await db
+      .prepare('SELECT * FROM meal_session_configs WHERE catering_id = ?')
+      .bind(cateringId)
+      .all<{
+        meal_type: string;
+        start_time: string;
+        end_time: string;
+        is_enabled: number;
+        veg_menu: string;
+        non_veg_menu: string;
+      }>();
     const nowIso = nowUtcIso();
     for (const cfg of configs.results) {
       if (!existingTypes.has(cfg.meal_type)) {
         await db
           .prepare(
             `INSERT OR IGNORE INTO meal_sessions
-             (session_date, meal_type, start_time, end_time, is_enabled, veg_menu, non_veg_menu, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+             (catering_id, session_date, meal_type, start_time, end_time, is_enabled, veg_menu, non_veg_menu, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
           )
           .bind(
+            cateringId,
             dateStr,
             cfg.meal_type,
             cfg.start_time,
@@ -209,8 +226,8 @@ export async function ensureSessionsForDate(db: D1Database, dateStr: string): Pr
   }
 
   const all = await db
-    .prepare('SELECT * FROM meal_sessions WHERE session_date = ?')
-    .bind(dateStr)
+    .prepare('SELECT * FROM meal_sessions WHERE catering_id = ? AND session_date = ?')
+    .bind(cateringId, dateStr)
     .all<MealSessionRow>();
   return all.results.sort(
     (a, b) =>
@@ -219,12 +236,15 @@ export async function ensureSessionsForDate(db: D1Database, dateStr: string): Pr
   );
 }
 
-export async function ensureWeeklyMenuEntries(db: D1Database): Promise<WeeklyMenuRow[]> {
+export async function ensureWeeklyMenuEntries(db: D1Database, cateringId = 1): Promise<WeeklyMenuRow[]> {
   const nowIso = nowUtcIso();
-  const existing = await db.prepare('SELECT day_of_week, meal_type FROM weekly_menu_entries').all<{
-    day_of_week: number;
-    meal_type: string;
-  }>();
+  const existing = await db
+    .prepare('SELECT day_of_week, meal_type FROM weekly_menu_entries WHERE catering_id = ?')
+    .bind(cateringId)
+    .all<{
+      day_of_week: number;
+      meal_type: string;
+    }>();
   if (existing.results.length < 28) {
     const seen = new Set(existing.results.map((r) => `${r.day_of_week}:${r.meal_type}`));
     for (const [dayIdx] of WEEKDAY_NAMES) {
@@ -233,17 +253,18 @@ export async function ensureWeeklyMenuEntries(db: D1Database): Promise<WeeklyMen
           await db
             .prepare(
               `INSERT OR IGNORE INTO weekly_menu_entries
-               (day_of_week, meal_type, veg_dish, non_veg_dish, is_published, updated_at)
-               VALUES (?, ?, '', '', 0, ?)`
+               (catering_id, day_of_week, meal_type, veg_dish, non_veg_dish, is_published, updated_at)
+               VALUES (?, ?, ?, '', '', 0, ?)`
             )
-            .bind(dayIdx, mealType, nowIso)
+            .bind(cateringId, dayIdx, mealType, nowIso)
             .run();
         }
       }
     }
   }
   const rows = await db
-    .prepare('SELECT * FROM weekly_menu_entries ORDER BY day_of_week ASC')
+    .prepare('SELECT * FROM weekly_menu_entries WHERE catering_id = ? ORDER BY day_of_week ASC')
+    .bind(cateringId)
     .all<WeeklyMenuRow>();
   return rows.results;
 }
@@ -251,16 +272,17 @@ export async function ensureWeeklyMenuEntries(db: D1Database): Promise<WeeklyMen
 export async function ensureStudentTransactionsForDate(
   db: D1Database,
   studentDbId: number,
-  dateStr: string
+  dateStr: string,
+  cateringId = 1
 ): Promise<Map<number, { id: number; collection_status: string; collected_at: string | null }>> {
-  const sessions = await ensureSessionsForDate(db, dateStr);
+  const sessions = await ensureSessionsForDate(db, dateStr, cateringId);
   for (const s of sessions) {
     await db
       .prepare(
-        `INSERT OR IGNORE INTO meal_transactions (student_id, meal_id, meal_type, meal_date, collection_status)
-         VALUES (?, ?, ?, ?, 'Not Received')`
+        `INSERT OR IGNORE INTO meal_transactions (catering_id, student_id, meal_id, meal_type, meal_date, collection_status)
+         VALUES (?, ?, ?, ?, ?, 'Not Received')`
       )
-      .bind(studentDbId, s.id, s.meal_type, dateStr)
+      .bind(cateringId, studentDbId, s.id, s.meal_type, dateStr)
       .run();
   }
   const txs = await db
@@ -273,18 +295,20 @@ export async function ensureStudentTransactionsForDate(
 }
 
 export async function getStudentMealsDashboard(db: D1Database, student: StudentRow): Promise<Record<string, unknown>> {
+  const cateringId = student.catering_id || 1;
   const { dateStr, timeStr, weekday, istIso } = getKolkataDateAndTime();
-  const sessions = await ensureSessionsForDate(db, dateStr);
-  const txByMeal = await ensureStudentTransactionsForDate(db, student.id, dateStr);
+  const sessions = await ensureSessionsForDate(db, dateStr, cateringId);
+  const txByMeal = await ensureStudentTransactionsForDate(db, student.id, dateStr, cateringId);
 
   const pubCheck = await db
-    .prepare('SELECT id FROM weekly_menu_entries WHERE is_published = 1 LIMIT 1')
+    .prepare('SELECT id FROM weekly_menu_entries WHERE catering_id = ? AND is_published = 1 LIMIT 1')
+    .bind(cateringId)
     .first<{ id: number }>();
   const hasPublishedTimetable = !!pubCheck;
 
   const todayWeekly = await db
-    .prepare('SELECT * FROM weekly_menu_entries WHERE day_of_week = ? AND is_published = 1')
-    .bind(weekday)
+    .prepare('SELECT * FROM weekly_menu_entries WHERE catering_id = ? AND day_of_week = ? AND is_published = 1')
+    .bind(cateringId, weekday)
     .all<WeeklyMenuRow>();
   const weeklyByMeal = new Map<string, WeeklyMenuRow>(todayWeekly.results.map((w) => [w.meal_type, w]));
 
@@ -425,8 +449,9 @@ export async function generateMealQr(
     throw new ApiError(403, 'STUDENT_INACTIVE', 'Student account is inactive.');
   }
 
+  const cateringId = student.catering_id || 1;
   const { dateStr, timeStr, weekday } = getKolkataDateAndTime();
-  const sessions = await ensureSessionsForDate(db, dateStr);
+  const sessions = await ensureSessionsForDate(db, dateStr, cateringId);
   const session = sessions.find((s) => s.meal_type === mealType);
 
   if (!session || session.is_enabled !== 1) {
@@ -434,8 +459,8 @@ export async function generateMealQr(
   }
 
   const cell = await db
-    .prepare('SELECT * FROM weekly_menu_entries WHERE day_of_week = ? AND meal_type = ? AND is_published = 1')
-    .bind(weekday, mealType)
+    .prepare('SELECT * FROM weekly_menu_entries WHERE catering_id = ? AND day_of_week = ? AND meal_type = ? AND is_published = 1')
+    .bind(cateringId, weekday, mealType)
     .first<WeeklyMenuRow>();
   let specialDishName = '';
   if (mealType === 'SNACKS') {
@@ -490,19 +515,19 @@ export async function generateMealQr(
 
   const insertRes = await db
     .prepare(
-      `INSERT INTO meal_tokens (student_id, meal_session_id, token_hash, raw_token, special_dish_name, status, expires_at, generated_at)
-       VALUES (?, ?, ?, ?, ?, 'ACTIVE', ?, ?)`
+      `INSERT INTO meal_tokens (catering_id, student_id, meal_session_id, token_hash, raw_token, special_dish_name, status, expires_at, generated_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)`
     )
-    .bind(student.id, session.id, tokenHash, rawToken, specialDishName, expiresAt, nowIso)
+    .bind(cateringId, student.id, session.id, tokenHash, rawToken, specialDishName, expiresAt, nowIso)
     .run();
   const tokenId = Number(insertRes.meta.last_row_id);
 
   await db
     .prepare(
-      `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, ip_address, metadata_json, created_at)
-       VALUES (?, 'MEAL_QR_GENERATED', 'MealToken', ?, ?, ?, ?)`
+      `INSERT INTO audit_logs (user_id, catering_id, action, entity_type, entity_id, ip_address, metadata_json, created_at)
+       VALUES (?, ?, 'MEAL_QR_GENERATED', 'MealToken', ?, ?, ?, ?)`
     )
-    .bind(userId, String(tokenId), ip, JSON.stringify({ meal_type: mealType, student_id: student.student_id }), nowIso)
+    .bind(userId, cateringId, String(tokenId), ip, JSON.stringify({ meal_type: mealType, student_id: student.student_id }), nowIso)
     .run();
 
   return {
@@ -529,6 +554,7 @@ async function logRejected(
     studentId?: number | null;
     serverId: number;
     mealType?: string | null;
+    cateringId?: number | null;
     userId: number;
     ip: string | null;
     prefix: string;
@@ -537,10 +563,11 @@ async function logRejected(
   const nowIso = nowUtcIso();
   await db
     .prepare(
-      `INSERT INTO rejected_scan_attempts (token_id, student_id, server_id, meal_type, reason, detail, ip_address, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO rejected_scan_attempts (catering_id, token_id, student_id, server_id, meal_type, reason, detail, ip_address, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .bind(
+      params.cateringId ?? null,
       params.tokenId ?? null,
       params.studentId ?? null,
       params.serverId,
@@ -554,14 +581,15 @@ async function logRejected(
 
   await db
     .prepare(
-      `INSERT INTO audit_logs (user_id, action, ip_address, metadata_json, created_at)
-       VALUES (?, 'QR_SCAN_REJECTED', ?, ?, ?)`
+      `INSERT INTO audit_logs (user_id, catering_id, action, ip_address, metadata_json, created_at)
+       VALUES (?, ?, 'QR_SCAN_REJECTED', ?, ?, ?)`
     )
-    .bind(params.userId, params.ip, JSON.stringify({ code: params.code, prefix: params.prefix }), nowIso)
+    .bind(params.userId, params.cateringId ?? null, params.ip, JSON.stringify({ code: params.code, prefix: params.prefix }), nowIso)
     .run();
 
   const statusMap: Record<string, number> = {
     INVALID_TOKEN: 404,
+    CATERING_MISMATCH: 403,
     STUDENT_INACTIVE: 403,
     MEAL_ALREADY_RECEIVED: 409,
     TOKEN_REVOKED: 400,
@@ -608,6 +636,22 @@ async function validateTokenForServing(
       tokenId: token.id,
       studentId: token.student_id,
       serverId: server.id,
+      cateringId: server.catering_id,
+      mealType: session?.meal_type ?? null,
+      userId,
+      ip,
+      prefix,
+    });
+  }
+
+  if (student.catering_id !== server.catering_id || (session && (session as unknown as { catering_id?: number }).catering_id !== server.catering_id)) {
+    return logRejected(db, {
+      code: 'CATERING_MISMATCH',
+      message: 'Access denied. This QR token belongs to a different Catering company.',
+      tokenId: token.id,
+      studentId: student.id,
+      serverId: server.id,
+      cateringId: server.catering_id,
       mealType: session?.meal_type ?? null,
       userId,
       ip,
@@ -771,7 +815,7 @@ export async function approveQr(
 
   const mealLabel = MEAL_LABELS[session.meal_type] || session.meal_type;
   const nowIso = nowUtcIso();
-  await ensureStudentTransactionsForDate(db, student.id, session.session_date);
+  await ensureStudentTransactionsForDate(db, student.id, session.session_date, server.catering_id);
 
   try {
     // Atomic conditional token claim first
@@ -795,10 +839,10 @@ export async function approveQr(
         .bind(nowIso, server.id, student.id, session.id, session.session_date),
       db
         .prepare(
-          `INSERT INTO meal_collections (student_id, meal_session_id, meal_type, food_category, token_id, server_id, collected_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`
+          `INSERT INTO meal_collections (catering_id, student_id, meal_session_id, meal_type, food_category, token_id, server_id, collected_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
         )
-        .bind(student.id, session.id, session.meal_type, student.food_category, token!.id, server.id, nowIso),
+        .bind(server.catering_id, student.id, session.id, session.meal_type, student.food_category, token!.id, server.id, nowIso),
     ]);
   } catch {
     return logRejected(db, {
@@ -855,8 +899,8 @@ export async function approveQr(
   };
 }
 
-export async function getAdminWeeklyTimetable(db: D1Database): Promise<Record<string, unknown>> {
-  const entries = await ensureWeeklyMenuEntries(db);
+export async function getAdminWeeklyTimetable(db: D1Database, cateringId = 1): Promise<Record<string, unknown>> {
+  const entries = await ensureWeeklyMenuEntries(db, cateringId);
   const byKey = new Map<string, WeeklyMenuRow>(entries.map((e) => [`${e.day_of_week}:${e.meal_type}`, e]));
   const anyPublished = entries.some((e) => e.is_published === 1);
   const latestPub = entries
@@ -906,9 +950,10 @@ export async function saveWeeklyTimetable(
     special_dish_available?: boolean;
   }>,
   publish: boolean,
-  adminUserId: number
+  adminUserId: number,
+  cateringId = 1
 ): Promise<Record<string, unknown>> {
-  await ensureWeeklyMenuEntries(db);
+  await ensureWeeklyMenuEntries(db, cateringId);
   const nowIso = nowUtcIso();
 
   for (const item of entries) {
@@ -932,23 +977,23 @@ export async function saveWeeklyTimetable(
          SET regular_dish = ?, veg_dish = ?, non_veg_dish = ?,
              veg_special_dish = ?, non_veg_special_dish = ?,
              special_dish = ?, special_dish_available = ?, updated_at = ?
-         WHERE day_of_week = ? AND meal_type = ?`
+         WHERE catering_id = ? AND day_of_week = ? AND meal_type = ?`
       )
-      .bind(regDish, regDish, regDish, vegSp, nonVegSp, spSummary, spAvail, nowIso, item.day_of_week, item.meal_type)
+      .bind(regDish, regDish, regDish, vegSp, nonVegSp, spSummary, spAvail, nowIso, cateringId, item.day_of_week, item.meal_type)
       .run();
   }
 
   if (publish) {
     await db
-      .prepare('UPDATE weekly_menu_entries SET is_published = 1, published_at = ?')
-      .bind(nowIso)
+      .prepare('UPDATE weekly_menu_entries SET is_published = 1, published_at = ? WHERE catering_id = ?')
+      .bind(nowIso, cateringId)
       .run();
 
     const { dateStr, weekday } = getKolkataDateAndTime();
-    const todaySessions = await ensureSessionsForDate(db, dateStr);
+    const todaySessions = await ensureSessionsForDate(db, dateStr, cateringId);
     const todayCells = await db
-      .prepare('SELECT * FROM weekly_menu_entries WHERE day_of_week = ?')
-      .bind(weekday)
+      .prepare('SELECT * FROM weekly_menu_entries WHERE catering_id = ? AND day_of_week = ?')
+      .bind(cateringId, weekday)
       .all<WeeklyMenuRow>();
     const cellMap = new Map(todayCells.results.map((c) => [c.meal_type, c]));
 
@@ -977,8 +1022,8 @@ export async function saveWeeklyTimetable(
       const mealDate = (item.meal_date || '').trim();
       if (!/^\d{4}-\d{2}-\d{2}$/.test(mealDate)) continue;
       const savedCell = await db
-        .prepare('SELECT * FROM weekly_menu_entries WHERE day_of_week = ? AND meal_type = ?')
-        .bind(item.day_of_week, item.meal_type)
+        .prepare('SELECT * FROM weekly_menu_entries WHERE catering_id = ? AND day_of_week = ? AND meal_type = ?')
+        .bind(cateringId, item.day_of_week, item.meal_type)
         .first<WeeklyMenuRow>();
       let vegSpecialDish = '';
       let nonVegSpecialDish = '';
@@ -997,7 +1042,8 @@ export async function saveWeeklyTimetable(
         item.meal_type,
         vegSpecialDish,
         nonVegSpecialDish,
-        adminUserId
+        adminUserId,
+        cateringId
       );
       tokenSummary.generated_count += res.generated_count;
       tokenSummary.veg_generated_count += res.veg_generated_count;
@@ -1010,18 +1056,19 @@ export async function saveWeeklyTimetable(
 
   await db
     .prepare(
-      `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, metadata_json, created_at)
-       VALUES (?, ?, 'WeeklyMenuEntry', 'weekly', ?, ?)`
+      `INSERT INTO audit_logs (user_id, catering_id, action, entity_type, entity_id, metadata_json, created_at)
+       VALUES (?, ?, ?, 'WeeklyMenuEntry', 'weekly', ?, ?)`
     )
     .bind(
       adminUserId,
+      cateringId,
       publish ? 'WEEKLY_TIMETABLE_PUBLISHED' : 'WEEKLY_TIMETABLE_SAVED',
       JSON.stringify({ published: publish, updated_cells: entries.length, token_summary: tokenSummary }),
       nowIso
     )
     .run();
 
-  const timetable = await getAdminWeeklyTimetable(db);
+  const timetable = await getAdminWeeklyTimetable(db, cateringId);
   return { ...timetable, token_summary: tokenSummary };
 }
 
@@ -1031,7 +1078,8 @@ async function syncSpecialDishTokensForDateMeal(
   rawMealType: string,
   vegSp: string,
   nonVegSp: string,
-  adminUserId: number
+  adminUserId: number,
+  cateringId = 1
 ): Promise<{
   generated_count: number;
   veg_generated_count: number;
@@ -1044,7 +1092,7 @@ async function syncSpecialDishTokensForDateMeal(
   const vegDish = vegSp.trim();
   const nonVegDish = nonVegSp.trim();
 
-  const sessions = await ensureSessionsForDate(db, mealDate);
+  const sessions = await ensureSessionsForDate(db, mealDate, cateringId);
   const session = sessions.find((s) => s.meal_type === mt);
   if (!session) {
     return {
@@ -1058,7 +1106,8 @@ async function syncSpecialDishTokensForDateMeal(
   }
 
   const activeStudents = await db
-    .prepare("SELECT id, food_category FROM students WHERE is_active = 1 AND account_status = 'ACTIVE'")
+    .prepare("SELECT id, food_category FROM students WHERE catering_id = ? AND is_active = 1 AND account_status = 'ACTIVE'")
+    .bind(cateringId)
     .all<{ id: number; food_category: string }>();
   const studentMap = new Map(activeStudents.results.map((s) => [s.id, s]));
 
@@ -1114,10 +1163,10 @@ async function syncSpecialDishTokensForDateMeal(
 
     await db
       .prepare(
-        `INSERT OR IGNORE INTO meal_transactions (student_id, meal_id, meal_type, meal_date, collection_status)
-         VALUES (?, ?, ?, ?, 'Not Received')`
+        `INSERT OR IGNORE INTO meal_transactions (catering_id, student_id, meal_id, meal_type, meal_date, collection_status)
+         VALUES (?, ?, ?, ?, ?, 'Not Received')`
       )
-      .bind(st.id, session.id, mt, mealDate)
+      .bind(cateringId, st.id, session.id, mt, mealDate)
       .run();
 
     if (usedStudentIds.has(st.id)) {
@@ -1137,10 +1186,10 @@ async function syncSpecialDishTokensForDateMeal(
     const tokenHash = await sha256Hex(rawToken);
     await db
       .prepare(
-        `INSERT INTO meal_tokens (student_id, meal_session_id, token_hash, raw_token, special_dish_name, status, expires_at, generated_at)
-         VALUES (?, ?, ?, ?, ?, 'ACTIVE', ?, ?)`
+        `INSERT INTO meal_tokens (catering_id, student_id, meal_session_id, token_hash, raw_token, special_dish_name, status, expires_at, generated_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)`
       )
-      .bind(st.id, session.id, tokenHash, rawToken, targetSpecial, expiresAt, nowIso)
+      .bind(cateringId, st.id, session.id, tokenHash, rawToken, targetSpecial, expiresAt, nowIso)
       .run();
     generatedCount++;
     if (st.food_category === 'NON_VEG') {
@@ -1185,7 +1234,7 @@ async function syncSpecialDishTokensForDateMeal(
 }
 
 export async function getStudentWeeklyMenu(db: D1Database, student: StudentRow): Promise<Record<string, unknown>> {
-  const entries = await ensureWeeklyMenuEntries(db);
+  const entries = await ensureWeeklyMenuEntries(db, student.catering_id || 1);
   const byKey = new Map<string, WeeklyMenuRow>(entries.map((e) => [`${e.day_of_week}:${e.meal_type}`, e]));
   const anyPublished = entries.some((e) => e.is_published === 1);
   const latestPub = entries

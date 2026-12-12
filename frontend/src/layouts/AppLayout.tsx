@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { FoodCategoryBadge } from '../components/FoodCategoryBadge';
 import {
+  Building2,
   CalendarClock,
   CalendarDays,
   ClipboardList,
@@ -12,6 +13,7 @@ import {
   LogOut,
   Menu,
   ScanLine,
+  Settings,
   ShieldAlert,
   ShieldCheck,
   User,
@@ -30,6 +32,11 @@ interface NavItem {
 }
 
 const navByRole: Record<UserRole, NavItem[]> = {
+  SUPER_ADMIN: [
+    { to: '/super-admin/dashboard', label: 'Platform Overview', shortLabel: 'Overview', icon: <LayoutDashboard className="w-4 h-4" /> },
+    { to: '/super-admin/caterings', label: 'Catering Companies', shortLabel: 'Caterings', icon: <Building2 className="w-4 h-4" /> },
+    { to: '/super-admin/settings', label: 'Settings & Audit', shortLabel: 'Settings', icon: <Settings className="w-4 h-4" /> },
+  ],
   STUDENT: [
     { to: '/student/dashboard', label: 'Today’s Meals', shortLabel: 'Meals', icon: <LayoutDashboard className="w-4 h-4" /> },
     { to: '/student/weekly-menu', label: 'Weekly Mess Menu', shortLabel: 'Menu', icon: <CalendarDays className="w-4 h-4" /> },
@@ -51,6 +58,7 @@ const navByRole: Record<UserRole, NavItem[]> = {
     { to: '/admin/servers', label: 'Food Servers', icon: <ShieldCheck className="w-4 h-4" /> },
     { to: '/admin/collections', label: 'Meal Collections', icon: <ClipboardList className="w-4 h-4" /> },
     { to: '/admin/rejected', label: 'Rejected & Audit', icon: <ShieldAlert className="w-4 h-4" /> },
+    { to: '/admin/catering-profile', label: 'Catering Profile', icon: <Building2 className="w-4 h-4" /> },
   ],
 };
 
@@ -129,13 +137,17 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
               </div>
               {user?.food_category && !isServerRoute && <FoodCategoryBadge category={user.food_category} size="sm" />}
             </div>
-            <div className="mt-2.5 flex items-center justify-between text-[11px]">
+            <div className="mt-2.5 flex items-center justify-between text-[11px] gap-1.5">
               <span className="px-2 py-0.5 rounded-md bg-[#1B2633] border border-[#263442] font-semibold text-[#34D399]">
                 {(effectiveRole || 'FOOD_SERVER').replace('_', ' ')}
               </span>
-              {user?.hostel_name && !isServerRoute && (
+              {user?.catering_name && user.role !== 'SUPER_ADMIN' ? (
+                <span className="text-[#9CA3AF] truncate max-w-[125px]" title={user.catering_name}>
+                  {user.catering_name}
+                </span>
+              ) : user?.hostel_name && !isServerRoute ? (
                 <span className="text-[#9CA3AF] truncate max-w-[110px]">{user.hostel_name}</span>
-              )}
+              ) : null}
             </div>
           </div>
         )}

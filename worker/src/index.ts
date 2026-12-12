@@ -5,6 +5,7 @@ import authRouter from './routes/auth';
 import publicPhotoRouter from './routes/publicPhotoCollection';
 import serverRouter from './routes/server';
 import studentRouter from './routes/student';
+import superAdminRouter from './routes/superAdmin';
 import { ApiError, type AppVariables, type Env } from './types';
 
 const app = new Hono<{ Bindings: Env; Variables: AppVariables }>();
@@ -90,6 +91,7 @@ app.route('/api/v1/auth', authRouter);
 app.route('/api/v1/student', studentRouter);
 app.route('/api/v1/server', serverRouter);
 app.route('/api/v1/admin', adminRouter);
+app.route('/api/v1/super-admin', superAdminRouter);
 app.route('/api/v1/public/photo-collection', publicPhotoRouter);
 
 export default app;

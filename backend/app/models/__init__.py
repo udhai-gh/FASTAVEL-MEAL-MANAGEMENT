@@ -16,6 +16,7 @@ from app.models.meal import (
     TokenStatus,
     WeeklyMenuEntry,
 )
+from app.models.catering import Catering, CateringAdmin, PlatformSetting, Role
 from app.models.photo_collection import PendingStudentPhoto, PhotoCollectionLink
 from app.models.registration import (
     AcademicYearOption,
@@ -35,6 +36,8 @@ __all__ = [
     "AccountStatus",
     "AuditLog",
     "Base",
+    "Catering",
+    "CateringAdmin",
     "DateMealMenu",
     "DepartmentOption",
     "FoodCategory",
@@ -51,8 +54,10 @@ __all__ = [
     "PendingStudentPhoto",
     "PendingStudentRegistration",
     "PhotoCollectionLink",
+    "PlatformSetting",
     "RejectedScanAttempt",
     "RevokedRefreshToken",
+    "Role",
     "Student",
     "TokenStatus",
     "User",

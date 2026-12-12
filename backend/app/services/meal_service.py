@@ -90,13 +90,20 @@ class MealService:
         today = today_kolkata()
         now_dt = now_kolkata()
         now_t = now_dt.timetz().replace(tzinfo=None)
-        sessions = MealRepository.ensure_sessions_for_date(db, today)
-        tx_by_meal = MealRepository.ensure_student_transactions_for_date(db, student.id, today)
+        sessions = MealRepository.ensure_sessions_for_date(db, today, catering_id=student.catering_id)
+        tx_by_meal = MealRepository.ensure_student_transactions_for_date(
+            db, student.id, today, catering_id=student.catering_id
+        )
         WeeklyMenuEntry.__table__.create(bind=db.get_bind(), checkfirst=True)
 
         has_published_timetable = (
             db.scalar(
-                select(WeeklyMenuEntry.id).where(WeeklyMenuEntry.is_published.is_(True)).limit(1)
+                select(WeeklyMenuEntry.id)
+                .where(
+                    WeeklyMenuEntry.catering_id == student.catering_id,
+                    WeeklyMenuEntry.is_published.is_(True),
+                )
+                .limit(1)
             )
             is not None
         )
@@ -104,6 +111,7 @@ class MealService:
             e.meal_type: e
             for e in db.scalars(
                 select(WeeklyMenuEntry).where(
+                    WeeklyMenuEntry.catering_id == student.catering_id,
                     WeeklyMenuEntry.day_of_week == today.weekday(),
                     WeeklyMenuEntry.is_published.is_(True),
                 )
@@ -260,7 +268,7 @@ class MealService:
         today = today_kolkata()
         now_dt = now_kolkata()
         now_t = now_dt.timetz().replace(tzinfo=None)
-        session = MealRepository.get_session(db, today, meal_type)
+        session = MealRepository.get_session(db, today, meal_type, catering_id=student.catering_id)
 
         if not session or not session.is_enabled:
             raise HTTPException(
@@ -271,6 +279,7 @@ class MealService:
         WeeklyMenuEntry.__table__.create(bind=db.get_bind(), checkfirst=True)
         weekly_cell = db.scalar(
             select(WeeklyMenuEntry).where(
+                WeeklyMenuEntry.catering_id == student.catering_id,
                 WeeklyMenuEntry.day_of_week == today.weekday(),
                 WeeklyMenuEntry.meal_type == meal_type,
                 WeeklyMenuEntry.is_published.is_(True),
@@ -327,7 +336,9 @@ class MealService:
             )
 
         expires_at = combine_kolkata(today, session.end_time)
-        token, raw_token = MealRepository.create_token(db, student.id, session.id, expires_at)
+        token, raw_token = MealRepository.create_token(
+            db, student.id, session.id, expires_at, catering_id=student.catering_id
+        )
         token.special_dish_name = special_dish_name
         db.commit()
 
@@ -385,6 +396,14 @@ class MealService:
 
         student = token.student
         session = token.session
+
+        if student and student.catering_id != server.catering_id:
+            reject(
+                "CATERING_MISMATCH",
+                status.HTTP_403_FORBIDDEN,
+                "This QR code belongs to a different catering company and cannot be scanned here.",
+                token,
+            )
 
         # 1. Student account is active
         if not student or not student.is_active or not student.user.is_active:
@@ -501,7 +520,9 @@ class MealService:
         now_dt = now_kolkata()
 
         # Ensure student-specific transaction exists for (student_id, meal_id, meal_date)
-        MealRepository.ensure_student_transactions_for_date(db, student.id, session.session_date)
+        MealRepository.ensure_student_transactions_for_date(
+            db, student.id, session.session_date, catering_id=student.catering_id
+        )
 
         try:
             # Atomic conditional token update
@@ -538,6 +559,7 @@ class MealService:
                 raise IntegrityError("Already received", params=None, orig=Exception("Duplicate meal transaction"))
 
             collection = MealCollection(
+                catering_id=student.catering_id,
                 student_id=student.id,
                 meal_session_id=session.id,
                 meal_type=session.meal_type,
@@ -601,8 +623,8 @@ class MealService:
         }
 
     @staticmethod
-    def get_admin_weekly_timetable(db: Session) -> dict:
-        entries = MealRepository.ensure_weekly_menu_entries(db)
+    def get_admin_weekly_timetable(db: Session, catering_id: int = 1) -> dict:
+        entries = MealRepository.ensure_weekly_menu_entries(db, catering_id=catering_id)
         by_key = {(e.day_of_week, e.meal_type): e for e in entries}
         any_published = any(e.is_published for e in entries)
         latest_pub = max(
@@ -648,10 +670,11 @@ class MealService:
         entries: list,
         publish: bool,
         admin_user_id: int,
+        catering_id: int = 1,
     ) -> dict:
         existing = {
             (e.day_of_week, e.meal_type): e
-            for e in MealRepository.ensure_weekly_menu_entries(db)
+            for e in MealRepository.ensure_weekly_menu_entries(db, catering_id=catering_id)
         }
         now_dt = now_kolkata()
         for item in entries:
@@ -730,6 +753,7 @@ class MealService:
                     veg_sp=veg_sp,
                     non_veg_sp=non_veg_sp,
                     admin_user_id=admin_user_id,
+                    catering_id=catering_id,
                 )
                 for k in token_summary:
                     token_summary[k] += res[k]
@@ -742,7 +766,7 @@ class MealService:
             entity_id="weekly",
             metadata={"published": publish, "updated_cells": len(entries), "token_summary": token_summary},
         )
-        result = MealService.get_admin_weekly_timetable(db)
+        result = MealService.get_admin_weekly_timetable(db, catering_id=catering_id)
         result["token_summary"] = token_summary
         return result
 
@@ -754,11 +778,12 @@ class MealService:
         veg_sp: str,
         non_veg_sp: str,
         admin_user_id: int,
+        catering_id: int = 1,
     ) -> dict:
         d = date.fromisoformat(meal_date_str)
         mt = meal_type.upper().strip()
 
-        sessions = MealRepository.ensure_sessions_for_date(db, d)
+        sessions = MealRepository.ensure_sessions_for_date(db, d, catering_id=catering_id)
         session = next((s for s in sessions if s.meal_type == mt), None)
         if not session:
             return {
@@ -771,7 +796,11 @@ class MealService:
             }
 
         active_students = db.scalars(
-            select(Student).where(Student.is_active.is_(True), Student.account_status == "ACTIVE")
+            select(Student).where(
+                Student.catering_id == catering_id,
+                Student.is_active.is_(True),
+                Student.account_status == "ACTIVE",
+            )
         ).all()
         student_by_id = {st.id: st for st in active_students}
 
@@ -834,6 +863,7 @@ class MealService:
             if st.id not in existing_tx_student_ids:
                 db.add(
                     MealTransaction(
+                        catering_id=catering_id,
                         student_id=st.id,
                         meal_id=session.id,
                         meal_type=mt,
@@ -858,6 +888,7 @@ class MealService:
             token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
             db.add(
                 MealToken(
+                    catering_id=catering_id,
                     student_id=st.id,
                     meal_session_id=session.id,
                     token_hash=token_hash,
@@ -905,7 +936,7 @@ class MealService:
 
     @staticmethod
     def get_student_weekly_menu(db: Session, student: Student) -> dict:
-        entries = MealRepository.ensure_weekly_menu_entries(db)
+        entries = MealRepository.ensure_weekly_menu_entries(db, catering_id=student.catering_id)
         by_key = {(e.day_of_week, e.meal_type): e for e in entries}
         any_published = any(e.is_published for e in entries)
         latest_pub = max(
@@ -955,9 +986,11 @@ class MealService:
         }
 
     @staticmethod
-    def list_date_meal_menus(db: Session, meal_date_str: str | None = None) -> list[dict]:
+    def list_date_meal_menus(
+        db: Session, meal_date_str: str | None = None, catering_id: int = 1
+    ) -> list[dict]:
         DateMealMenu.__table__.create(bind=db.get_bind(), checkfirst=True)
-        stmt = select(DateMealMenu)
+        stmt = select(DateMealMenu).where(DateMealMenu.catering_id == catering_id)
         if meal_date_str:
             stmt = stmt.where(DateMealMenu.meal_date == date.fromisoformat(meal_date_str))
         rows = db.scalars(stmt.order_by(DateMealMenu.meal_date.asc(), DateMealMenu.meal_type.asc())).all()
@@ -984,12 +1017,17 @@ class MealService:
         non_veg_dish: str,
         description: str,
         admin_user_id: int,
+        catering_id: int = 1,
     ) -> dict:
         DateMealMenu.__table__.create(bind=db.get_bind(), checkfirst=True)
         d = date.fromisoformat(meal_date_str)
         mt = meal_type.upper().strip()
         existing = db.scalar(
-            select(DateMealMenu).where(DateMealMenu.meal_date == d, DateMealMenu.meal_type == mt)
+            select(DateMealMenu).where(
+                DateMealMenu.catering_id == catering_id,
+                DateMealMenu.meal_date == d,
+                DateMealMenu.meal_type == mt,
+            )
         )
         if existing:
             raise HTTPException(
@@ -1000,6 +1038,7 @@ class MealService:
                 },
             )
         row = DateMealMenu(
+            catering_id=catering_id,
             meal_date=d,
             meal_type=mt,
             veg_dish=veg_dish.strip(),
@@ -1039,9 +1078,15 @@ class MealService:
         non_veg_dish: str,
         description: str,
         admin_user_id: int,
+        catering_id: int = 1,
     ) -> dict:
         DateMealMenu.__table__.create(bind=db.get_bind(), checkfirst=True)
-        row = db.get(DateMealMenu, menu_id)
+        row = db.scalar(
+            select(DateMealMenu).where(
+                DateMealMenu.id == menu_id,
+                DateMealMenu.catering_id == catering_id,
+            )
+        )
         if not row:
             raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "Menu entry not found."})
 
@@ -1049,6 +1094,7 @@ class MealService:
         mt = meal_type.upper().strip()
         conflict = db.scalar(
             select(DateMealMenu).where(
+                DateMealMenu.catering_id == catering_id,
                 DateMealMenu.meal_date == d,
                 DateMealMenu.meal_type == mt,
                 DateMealMenu.id != menu_id,
@@ -1092,9 +1138,16 @@ class MealService:
         }
 
     @staticmethod
-    def delete_date_meal_menu(db: Session, menu_id: int, admin_user_id: int) -> dict:
+    def delete_date_meal_menu(
+        db: Session, menu_id: int, admin_user_id: int, catering_id: int = 1
+    ) -> dict:
         DateMealMenu.__table__.create(bind=db.get_bind(), checkfirst=True)
-        row = db.get(DateMealMenu, menu_id)
+        row = db.scalar(
+            select(DateMealMenu).where(
+                DateMealMenu.id == menu_id,
+                DateMealMenu.catering_id == catering_id,
+            )
+        )
         if not row:
             raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "Menu entry not found."})
         info = {"id": row.id, "meal_date": str(row.meal_date), "meal_type": row.meal_type}
@@ -1116,19 +1169,21 @@ class MealService:
         meal_date_str: str,
         meal_type: str,
         admin_user_id: int,
+        catering_id: int = 1,
     ) -> dict:
         d = date.fromisoformat(meal_date_str)
         mt = meal_type.upper().strip()
         if mt not in MEAL_ORDER:
             raise HTTPException(status_code=400, detail={"code": "INVALID_MEAL_TYPE", "message": "Invalid meal type."})
 
-        sessions = MealRepository.ensure_sessions_for_date(db, d)
+        sessions = MealRepository.ensure_sessions_for_date(db, d, catering_id=catering_id)
         session = next((s for s in sessions if s.meal_type == mt), None)
         if not session:
             raise HTTPException(status_code=404, detail={"code": "SESSION_NOT_FOUND", "message": "Meal session not found."})
 
         weekly_entry = db.scalar(
             select(WeeklyMenuEntry).where(
+                WeeklyMenuEntry.catering_id == catering_id,
                 WeeklyMenuEntry.day_of_week == d.weekday(),
                 WeeklyMenuEntry.meal_type == mt,
                 WeeklyMenuEntry.is_published.is_(True),
@@ -1145,7 +1200,11 @@ class MealService:
             )
 
         active_students = db.scalars(
-            select(Student).where(Student.is_active.is_(True), Student.account_status == "ACTIVE")
+            select(Student).where(
+                Student.catering_id == catering_id,
+                Student.is_active.is_(True),
+                Student.account_status == "ACTIVE",
+            )
         ).all()
 
         existing_tokens = db.execute(
@@ -1183,6 +1242,7 @@ class MealService:
             if st.id not in existing_tx_student_ids:
                 db.add(
                     MealTransaction(
+                        catering_id=catering_id,
                         student_id=st.id,
                         meal_id=session.id,
                         meal_type=mt,
@@ -1198,6 +1258,7 @@ class MealService:
             token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
             db.add(
                 MealToken(
+                    catering_id=catering_id,
                     student_id=st.id,
                     meal_session_id=session.id,
                     token_hash=token_hash,
@@ -1253,7 +1314,9 @@ class MealService:
     def get_student_saved_menus(db: Session, student: Student) -> dict:
         DateMealMenu.__table__.create(bind=db.get_bind(), checkfirst=True)
         rows = db.scalars(
-            select(DateMealMenu).order_by(DateMealMenu.meal_date.asc(), DateMealMenu.meal_type.asc())
+            select(DateMealMenu)
+            .where(DateMealMenu.catering_id == student.catering_id)
+            .order_by(DateMealMenu.meal_date.asc(), DateMealMenu.meal_type.asc())
         ).all()
         is_non_veg = student.food_category == FoodCategory.NON_VEG.value
         menus = []

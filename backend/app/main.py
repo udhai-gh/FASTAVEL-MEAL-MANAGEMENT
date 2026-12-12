@@ -5,7 +5,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.config import settings
-from app.routers import admin, auth, public_photo_collection, server, student
+from app.routers import admin, auth, public_photo_collection, server, student, super_admin
 
 app = FastAPI(
     title=settings.APP_NAME,
@@ -94,6 +94,7 @@ async def root():
 
 
 app.include_router(auth.router, prefix="/api/v1")
+app.include_router(super_admin.router, prefix="/api/v1")
 app.include_router(student.router, prefix="/api/v1")
 app.include_router(server.router, prefix="/api/v1")
 app.include_router(admin.router, prefix="/api/v1")

@@ -32,18 +32,28 @@ def get_server_dashboard(
     today = today_kolkata()
     now_dt = now_kolkata()
     now_t = now_dt.timetz().replace(tzinfo=None)
-    sessions = MealRepository.ensure_sessions_for_date(db, today)
+    sessions = MealRepository.ensure_sessions_for_date(db, today, catering_id=server.catering_id)
 
     active_sessions = [s for s in sessions if s.is_enabled and s.start_time <= now_t <= s.end_time]
     current_session = active_sessions[0] if active_sessions else None
     upcoming = [s for s in sessions if s.is_enabled and s.start_time > now_t]
     next_session = upcoming[0] if upcoming else None
 
-    eligible_total = db.scalar(select(func.count(Student.id)).where(Student.is_active.is_(True))) or 0
+    eligible_total = (
+        db.scalar(
+            select(func.count(Student.id)).where(
+                Student.catering_id == server.catering_id,
+                Student.is_active.is_(True),
+            )
+        )
+        or 0
+    )
     eligible_veg = (
         db.scalar(
             select(func.count(Student.id)).where(
-                Student.is_active.is_(True), Student.food_category == FoodCategory.VEG.value
+                Student.catering_id == server.catering_id,
+                Student.is_active.is_(True),
+                Student.food_category == FoodCategory.VEG.value,
             )
         )
         or 0
@@ -51,7 +61,9 @@ def get_server_dashboard(
     eligible_non_veg = (
         db.scalar(
             select(func.count(Student.id)).where(
-                Student.is_active.is_(True), Student.food_category == FoodCategory.NON_VEG.value
+                Student.catering_id == server.catering_id,
+                Student.is_active.is_(True),
+                Student.food_category == FoodCategory.NON_VEG.value,
             )
         )
         or 0
@@ -220,7 +232,7 @@ def get_recent_collections(
     db: Session = Depends(get_db),
 ):
     today = today_kolkata()
-    sessions = MealRepository.ensure_sessions_for_date(db, today)
+    sessions = MealRepository.ensure_sessions_for_date(db, today, catering_id=server.catering_id)
     session_ids = [s.id for s in sessions]
     rows = db.scalars(
         select(MealCollection)

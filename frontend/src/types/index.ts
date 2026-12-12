@@ -1,4 +1,4 @@
-export type UserRole = 'STUDENT' | 'FOOD_SERVER' | 'ADMIN';
+export type UserRole = 'SUPER_ADMIN' | 'STUDENT' | 'FOOD_SERVER' | 'ADMIN';
 export type MealType = 'BREAKFAST' | 'LUNCH' | 'SNACKS' | 'DINNER';
 export type FoodCategory = 'VEG' | 'NON_VEG';
 export type MealAvailability = 'AVAILABLE' | 'NOT_AVAILABLE' | 'EXPIRED' | 'RECEIVED' | 'DISABLED';
@@ -17,6 +17,8 @@ export interface AuthTokens {
   refresh_token: string;
   token_type: string;
   role: UserRole;
+  catering_id?: number | null;
+  catering_name?: string | null;
   username: string;
   name: string;
   expires_in_minutes: number;
@@ -26,6 +28,8 @@ export interface UserProfile {
   user_id: number;
   username: string;
   role: UserRole;
+  catering_id?: number | null;
+  catering_name?: string | null;
   is_active: boolean;
   name: string;
   student_id?: string;
@@ -37,6 +41,51 @@ export interface UserProfile {
   account_status?: string;
   server_code?: string;
   counter_name?: string;
+}
+
+export interface CateringItem {
+  id: number;
+  code: string;
+  name: string;
+  contact_email?: string | null;
+  contact_phone?: string | null;
+  address?: string | null;
+  status: 'ACTIVE' | 'SUSPENDED' | string;
+  is_active: boolean;
+  student_count?: number;
+  server_count?: number;
+  admin_count?: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface CateringAdminItem {
+  id: number;
+  catering_id: number;
+  user_id: number;
+  name: string;
+  username: string;
+  email: string;
+  catering_name: string;
+  catering_code: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface SuperAdminDashboardData {
+  total_caterings: number;
+  active_caterings: number;
+  suspended_caterings: number;
+  total_students: number;
+  total_servers: number;
+  today_meals_collected: number;
+  caterings: CateringItem[];
+}
+
+export interface PlatformSettingItem {
+  setting_key: string;
+  setting_value: string;
+  updated_at?: string;
 }
 
 export interface StudentMealCard {

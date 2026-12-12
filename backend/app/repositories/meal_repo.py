@@ -69,38 +69,52 @@ DEFAULT_MEAL_CONFIGS = [
 
 class MealRepository:
     @staticmethod
-    def ensure_default_configs(db: Session) -> list[MealSessionConfig]:
+    def ensure_default_configs(db: Session, catering_id: int = 1) -> list[MealSessionConfig]:
         existing = {
             c.meal_type: c
-            for c in db.scalars(select(MealSessionConfig)).all()
+            for c in db.scalars(
+                select(MealSessionConfig).where(MealSessionConfig.catering_id == catering_id)
+            ).all()
         }
         created = False
         for cfg in DEFAULT_MEAL_CONFIGS:
             if cfg["meal_type"] not in existing:
-                db.add(MealSessionConfig(**cfg))
+                db.add(MealSessionConfig(catering_id=catering_id, **cfg))
                 created = True
         if created:
             try:
                 db.commit()
             except IntegrityError:
                 db.rollback()
-        configs = list(db.scalars(select(MealSessionConfig)).all())
+        configs = list(
+            db.scalars(
+                select(MealSessionConfig).where(MealSessionConfig.catering_id == catering_id)
+            ).all()
+        )
         configs.sort(key=lambda c: MEAL_ORDER.index(c.meal_type))
         return configs
 
     @staticmethod
-    def ensure_sessions_for_date(db: Session, target_date: date | None = None) -> list[MealSession]:
+    def ensure_sessions_for_date(
+        db: Session, target_date: date | None = None, catering_id: int = 1
+    ) -> list[MealSession]:
         target_date = target_date or today_kolkata()
-        configs = MealRepository.ensure_default_configs(db)
+        configs = MealRepository.ensure_default_configs(db, catering_id=catering_id)
         existing = {
             s.meal_type: s
-            for s in db.scalars(select(MealSession).where(MealSession.session_date == target_date)).all()
+            for s in db.scalars(
+                select(MealSession).where(
+                    MealSession.catering_id == catering_id,
+                    MealSession.session_date == target_date,
+                )
+            ).all()
         }
         created = False
         for cfg in configs:
             if cfg.meal_type not in existing:
                 db.add(
                     MealSession(
+                        catering_id=catering_id,
                         session_date=target_date,
                         meal_type=cfg.meal_type,
                         start_time=cfg.start_time,
@@ -118,26 +132,34 @@ class MealRepository:
                 db.rollback()
 
         sessions = list(
-            db.scalars(select(MealSession).where(MealSession.session_date == target_date)).all()
+            db.scalars(
+                select(MealSession).where(
+                    MealSession.catering_id == catering_id,
+                    MealSession.session_date == target_date,
+                )
+            ).all()
         )
         sessions.sort(key=lambda s: MEAL_ORDER.index(s.meal_type))
         return sessions
 
     @staticmethod
-    def get_session(db: Session, target_date: date, meal_type: str) -> MealSession | None:
-        MealRepository.ensure_sessions_for_date(db, target_date)
+    def get_session(
+        db: Session, target_date: date, meal_type: str, catering_id: int = 1
+    ) -> MealSession | None:
+        MealRepository.ensure_sessions_for_date(db, target_date, catering_id=catering_id)
         return db.scalar(
             select(MealSession).where(
+                MealSession.catering_id == catering_id,
                 MealSession.session_date == target_date,
                 MealSession.meal_type == meal_type,
             )
         )
 
     @staticmethod
-    def get_active_sessions_now(db: Session) -> list[MealSession]:
+    def get_active_sessions_now(db: Session, catering_id: int = 1) -> list[MealSession]:
         today = today_kolkata()
         now_t = current_time_kolkata()
-        sessions = MealRepository.ensure_sessions_for_date(db, today)
+        sessions = MealRepository.ensure_sessions_for_date(db, today, catering_id=catering_id)
         return [
             s
             for s in sessions
@@ -172,7 +194,7 @@ class MealRepository:
 
     @staticmethod
     def create_token(
-        db: Session, student_id: int, meal_session_id: int, expires_at: datetime
+        db: Session, student_id: int, meal_session_id: int, expires_at: datetime, catering_id: int = 1
     ) -> tuple[MealToken, str]:
         # Revoke any previously active unused token for this exact meal slot
         db.execute(
@@ -187,6 +209,7 @@ class MealRepository:
         raw_token = f"FST_{secrets.token_hex(32)}"
         token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
         token = MealToken(
+            catering_id=catering_id,
             student_id=student_id,
             meal_session_id=meal_session_id,
             token_hash=token_hash,
@@ -221,11 +244,14 @@ class MealRepository:
 
     @staticmethod
     def ensure_student_transactions_for_date(
-        db: Session, student_id: int, target_date: date | None = None
+        db: Session, student_id: int, target_date: date | None = None, catering_id: int | None = None
     ) -> dict[int, MealTransaction]:
         """Ensure per-student MealTransaction rows exist for each session on target_date."""
         target_date = target_date or today_kolkata()
-        sessions = MealRepository.ensure_sessions_for_date(db, target_date)
+        if catering_id is None:
+            st = db.scalar(select(Student).where(Student.id == student_id))
+            catering_id = st.catering_id if st else 1
+        sessions = MealRepository.ensure_sessions_for_date(db, target_date, catering_id=catering_id)
         existing_txs = {
             tx.meal_id: tx
             for tx in db.scalars(
@@ -250,6 +276,7 @@ class MealRepository:
                 col = existing_cols.get(s.id)
                 db.add(
                     MealTransaction(
+                        catering_id=catering_id,
                         student_id=student_id,
                         meal_id=s.id,
                         meal_type=s.meal_type,
@@ -282,9 +309,13 @@ class MealRepository:
     def ensure_all_student_transactions_for_session(
         db: Session, session: MealSession
     ) -> list[MealTransaction]:
-        """Ensure every active student has an independent MealTransaction row for this session."""
+        """Ensure every active student in the session's catering has an independent MealTransaction row for this session."""
         active_students = list(
-            db.scalars(select(Student).where(Student.is_active.is_(True)).order_by(Student.student_id.asc())).all()
+            db.scalars(
+                select(Student)
+                .where(Student.catering_id == session.catering_id, Student.is_active.is_(True))
+                .order_by(Student.student_id.asc())
+            ).all()
         )
         existing_txs = {
             tx.student_id: tx
@@ -307,6 +338,7 @@ class MealRepository:
                 col = existing_cols.get(st.id)
                 db.add(
                     MealTransaction(
+                        catering_id=session.catering_id,
                         student_id=st.id,
                         meal_id=session.id,
                         meal_type=session.meal_type,
@@ -341,18 +373,21 @@ class MealRepository:
         )
 
     @staticmethod
-    def ensure_weekly_menu_entries(db: Session) -> list[WeeklyMenuEntry]:
-        """Ensure all 28 (Monday..Sunday x Breakfast..Dinner) weekly timetable cells exist."""
+    def ensure_weekly_menu_entries(db: Session, catering_id: int = 1) -> list[WeeklyMenuEntry]:
+        """Ensure all 28 (Monday..Sunday x Breakfast..Dinner) weekly timetable cells exist for a catering."""
         WeeklyMenuEntry.__table__.create(bind=db.get_bind(), checkfirst=True)
         existing = {
             (row.day_of_week, row.meal_type): row
-            for row in db.scalars(select(WeeklyMenuEntry)).all()
+            for row in db.scalars(
+                select(WeeklyMenuEntry).where(WeeklyMenuEntry.catering_id == catering_id)
+            ).all()
         }
         created = False
         for day_idx, _day_name in WEEKDAY_NAMES:
             for meal_type in MEAL_ORDER:
                 if (day_idx, meal_type) not in existing:
                     entry = WeeklyMenuEntry(
+                        catering_id=catering_id,
                         day_of_week=day_idx,
                         meal_type=meal_type,
                         veg_dish="",

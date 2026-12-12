@@ -19,6 +19,10 @@ import AdminWeeklyMenuPage from './pages/admin/AdminWeeklyMenuPage';
 import AdminStudentsPage from './pages/admin/AdminStudentsPage';
 import AdminRegistrationsPage from './pages/admin/AdminRegistrationsPage';
 import AdminServersPage from './pages/admin/AdminServersPage';
+import AdminCateringProfilePage from './pages/admin/AdminCateringProfilePage';
+import SuperAdminDashboard from './pages/superadmin/SuperAdminDashboard';
+import SuperAdminCateringsPage from './pages/superadmin/SuperAdminCateringsPage';
+import SuperAdminSettingsPage from './pages/superadmin/SuperAdminSettingsPage';
 import PublicPhotoUploadPage from './pages/PublicPhotoUploadPage';
 import PublicRegistrationPage from './pages/PublicRegistrationPage';
 import { AdminCollectionsPage, AdminRejectedAuditPage } from './pages/admin/AdminReportsPage';
@@ -33,6 +37,7 @@ function RoleRedirect() {
   const { user } = useAuth();
   if (!user) return <Navigate to="/login" replace />;
   const map: Record<string, string> = {
+    SUPER_ADMIN: '/super-admin/dashboard',
     STUDENT: '/student/dashboard',
     FOOD_SERVER: '/server/dashboard',
     ADMIN: '/admin/dashboard',
@@ -77,20 +82,39 @@ function App() {
               }
             />
 
-            {/* Food Server Portal (no authentication required) */}
+            {/* Super Admin Portal */}
+            <Route
+              path="/super-admin/*"
+              element={
+                <ProtectedRoute allowedRoles={['SUPER_ADMIN']}>
+                  <AppLayout>
+                    <Routes>
+                      <Route path="dashboard" element={<SuperAdminDashboard />} />
+                      <Route path="caterings" element={<SuperAdminCateringsPage />} />
+                      <Route path="settings" element={<SuperAdminSettingsPage />} />
+                      <Route path="*" element={<Navigate to="dashboard" replace />} />
+                    </Routes>
+                  </AppLayout>
+                </ProtectedRoute>
+              }
+            />
+
+            {/* Food Server Portal */}
             <Route
               path="/server/*"
               element={
-                <AppLayout>
-                  <Routes>
-                    <Route path="dashboard" element={<ServerDashboard />} />
-                    <Route path="scanner" element={<ServerScannerPage />} />
-                    <Route path="history" element={<ServerDashboard />} />
-                    <Route path="profile" element={<ServerProfilePage />} />
-                    <Route path="change-password" element={<ChangePasswordPage role="FOOD_SERVER" />} />
-                    <Route path="*" element={<Navigate to="dashboard" replace />} />
-                  </Routes>
-                </AppLayout>
+                <ProtectedRoute allowedRoles={['FOOD_SERVER']}>
+                  <AppLayout>
+                    <Routes>
+                      <Route path="dashboard" element={<ServerDashboard />} />
+                      <Route path="scanner" element={<ServerScannerPage />} />
+                      <Route path="history" element={<ServerDashboard />} />
+                      <Route path="profile" element={<ServerProfilePage />} />
+                      <Route path="change-password" element={<ChangePasswordPage role="FOOD_SERVER" />} />
+                      <Route path="*" element={<Navigate to="dashboard" replace />} />
+                    </Routes>
+                  </AppLayout>
+                </ProtectedRoute>
               }
             />
 
@@ -109,6 +133,7 @@ function App() {
                       <Route path="servers" element={<AdminServersPage />} />
                       <Route path="collections" element={<AdminCollectionsPage />} />
                       <Route path="rejected" element={<AdminRejectedAuditPage />} />
+                      <Route path="catering-profile" element={<AdminCateringProfilePage />} />
                       <Route path="*" element={<Navigate to="dashboard" replace />} />
                     </Routes>
                   </AppLayout>

@@ -34,15 +34,17 @@ const loginSchema = z.object({
 type LoginForm = z.infer<typeof loginSchema>;
 
 const ROLE_PORTAL_REDIRECTS: Record<UserRole, string> = {
+  SUPER_ADMIN: '/super-admin/dashboard',
   STUDENT: '/student/dashboard',
   FOOD_SERVER: '/server/dashboard',
   ADMIN: '/admin/dashboard',
 };
 
 const ROLE_LABELS: Record<UserRole, string> = {
+  SUPER_ADMIN: 'Super Admin Portal',
   STUDENT: 'Student Portal',
   FOOD_SERVER: 'Food Server Portal',
-  ADMIN: 'Admin Portal',
+  ADMIN: 'Catering Admin Portal',
 };
 
 const FEATURE_HIGHLIGHTS = [

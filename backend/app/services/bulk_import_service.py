@@ -802,6 +802,7 @@ class BulkImportService:
                 "skipped_rows": skipped_rows,
             }
 
+        catering_id = admin_user.catering_id or 1
         try:
             for offset in range(0, len(create_rows), COMMIT_BATCH_SIZE):
                 chunk = create_rows[offset : offset + COMMIT_BATCH_SIZE]
@@ -809,6 +810,7 @@ class BulkImportService:
                 for row in chunk:
                     row_pw_hash = hash_password(row.student_id[-6:])
                     user = User(
+                        catering_id=catering_id,
                         username=row.student_id,
                         email=row.email,
                         password_hash=row_pw_hash,
@@ -824,6 +826,7 @@ class BulkImportService:
 
                 students_batch = [
                     Student(
+                        catering_id=catering_id,
                         user_id=user.id,
                         student_id=row.student_id,
                         email=user.email,
@@ -1343,6 +1346,7 @@ class ServerExcelService:
                 "skipped_rows": skipped_rows,
             }
 
+        catering_id = admin_user.catering_id or 1
         batch_pw_hash = hash_password(DEFAULT_BULK_SERVER_PASSWORD)
         try:
             for offset in range(0, len(valid_rows), COMMIT_BATCH_SIZE):
@@ -1350,6 +1354,7 @@ class ServerExcelService:
                 chunk_users: list[tuple[ValidatedServerRow, User]] = []
                 for row in chunk:
                     user = User(
+                        catering_id=catering_id,
                         username=row.server_code,
                         email=row.email,
                         password_hash=batch_pw_hash,
@@ -1365,6 +1370,7 @@ class ServerExcelService:
                 db.add_all(
                     [
                         FoodServer(
+                            catering_id=catering_id,
                             user_id=user.id,
                             server_code=row.server_code,
                             email=row.email,

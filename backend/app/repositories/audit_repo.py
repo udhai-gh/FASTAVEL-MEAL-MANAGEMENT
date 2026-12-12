@@ -4,6 +4,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.audit import AuditLog, RejectedScanAttempt, RevokedRefreshToken
+from app.models.server import FoodServer
+from app.models.student import Student
+from app.models.user import User
 
 
 class AuditRepository:
@@ -17,8 +20,12 @@ class AuditRepository:
         ip_address: str | None = None,
         user_agent: str | None = None,
         metadata: dict | None = None,
+        catering_id: int | None = None,
     ) -> None:
+        if catering_id is None and user_id is not None:
+            catering_id = db.scalar(select(User.catering_id).where(User.id == user_id))
         entry = AuditLog(
+            catering_id=catering_id,
             user_id=user_id,
             action=action,
             entity_type=entity_type,
@@ -40,8 +47,14 @@ class AuditRepository:
         server_id: int | None = None,
         meal_type: str | None = None,
         ip_address: str | None = None,
+        catering_id: int | None = None,
     ) -> None:
+        if catering_id is None and server_id is not None:
+            catering_id = db.scalar(select(FoodServer.catering_id).where(FoodServer.id == server_id))
+        if catering_id is None and student_id is not None:
+            catering_id = db.scalar(select(Student.catering_id).where(Student.id == student_id))
         attempt = RejectedScanAttempt(
+            catering_id=catering_id or 1,
             token_id=token_id,
             student_id=student_id,
             server_id=server_id,
