@@ -45,7 +45,7 @@ const AdminCollectionsPage: React.FC = () => {
         actions={
           <>
             <div className="relative w-full sm:w-56">
-              <Search className="w-4 h-4 text-[#7B837E] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-[#828A86] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 value={search}
                 onChange={(e) => {
@@ -105,20 +105,20 @@ const AdminCollectionsPage: React.FC = () => {
                       ))}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E4E2DC]">
+                  <tbody className="divide-y divide-[#E6E3DA]">
                     {paged.map((row) => (
-                      <tr key={row.id} className="hover:bg-[#FAFAF7] transition-colors">
-                        <td className="px-4 py-3 font-mono text-xs text-[#5A625D]">{row.session_date}</td>
-                        <td className="px-4 py-3 font-medium text-[#1A1D1B]">{row.meal_label}</td>
-                        <td className="px-4 py-3 font-mono text-xs font-semibold text-[#172B25]">
+                      <tr key={row.id} className="hover:bg-[#FBF9F5] transition-colors">
+                        <td className="px-4 py-3 font-mono text-xs text-[#5C6461]">{row.session_date}</td>
+                        <td className="px-4 py-3 font-medium text-[#252B29]">{row.meal_label}</td>
+                        <td className="px-4 py-3 font-mono text-xs font-semibold text-[#142D25]">
                           {row.student_id}
                         </td>
-                        <td className="px-4 py-3 text-[#1A1D1B]">{row.student_name}</td>
+                        <td className="px-4 py-3 text-[#252B29]">{row.student_name}</td>
                         <td className="px-4 py-3">
                           <FoodCategoryBadge category={row.food_category} size="sm" />
                         </td>
-                        <td className="px-4 py-3 text-xs text-[#5A625D]">{row.server_name}</td>
-                        <td className="px-4 py-3 font-mono text-xs text-[#5A625D]">
+                        <td className="px-4 py-3 text-xs text-[#5C6461]">{row.server_name}</td>
+                        <td className="px-4 py-3 font-mono text-xs text-[#5C6461]">
                           {new Date(row.collected_at).toLocaleTimeString('en-IN', {
                             timeZone: 'Asia/Kolkata',
                             hour: '2-digit',
@@ -181,7 +181,7 @@ const AdminRejectedAuditPage: React.FC = () => {
                 Export Rejected CSV
               </button>
             )}
-            <div className="inline-flex rounded-lg bg-[#EAE8E1] p-1 border border-[#D2CFC7]">
+            <div className="inline-flex rounded-lg bg-[#EAE8E1] p-1 border border-[#D4CFC3]">
               <button
                 type="button"
                 onClick={() => {
@@ -190,8 +190,8 @@ const AdminRejectedAuditPage: React.FC = () => {
                 }}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
                   tab === 'rejected'
-                    ? 'bg-white text-[#1A1D1B] shadow-sm'
-                    : 'text-[#5A625D] hover:text-[#1A1D1B]'
+                    ? 'bg-white text-[#252B29] shadow-sm'
+                    : 'text-[#5C6461] hover:text-[#252B29]'
                 }`}
               >
                 <ShieldAlert className="w-3.5 h-3.5 text-red-600" />
@@ -205,11 +205,11 @@ const AdminRejectedAuditPage: React.FC = () => {
                 }}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
                   tab === 'audit'
-                    ? 'bg-white text-[#1A1D1B] shadow-sm'
-                    : 'text-[#5A625D] hover:text-[#1A1D1B]'
+                    ? 'bg-white text-[#252B29] shadow-sm'
+                    : 'text-[#5C6461] hover:text-[#252B29]'
                 }`}
               >
-                <ClipboardList className="w-3.5 h-3.5 text-[#172B25]" />
+                <ClipboardList className="w-3.5 h-3.5 text-[#142D25]" />
                 Audit Logs ({audits.length})
               </button>
             </div>
@@ -238,10 +238,10 @@ const AdminRejectedAuditPage: React.FC = () => {
                       ))}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E4E2DC]">
+                  <tbody className="divide-y divide-[#E6E3DA]">
                     {pagedList.map((r) => (
-                      <tr key={r.id} className="hover:bg-[#FAFAF7] transition-colors">
-                        <td className="px-4 py-3 font-mono text-xs text-[#5A625D] whitespace-nowrap">
+                      <tr key={r.id} className="hover:bg-[#FBF9F5] transition-colors">
+                        <td className="px-4 py-3 font-mono text-xs text-[#5C6461] whitespace-nowrap">
                           {r.rejected_time_ist ||
                             new Date(r.created_at).toLocaleString('en-IN', {
                               timeZone: 'Asia/Kolkata',
@@ -252,13 +252,13 @@ const AdminRejectedAuditPage: React.FC = () => {
                               second: '2-digit',
                             })}
                         </td>
-                        <td className="px-4 py-3 font-mono text-xs font-semibold text-[#172B25] whitespace-nowrap">
+                        <td className="px-4 py-3 font-mono text-xs font-semibold text-[#142D25] whitespace-nowrap">
                           {r.student_id || 'Unknown'}
                         </td>
-                        <td className="px-4 py-3 font-medium text-[#1A1D1B] whitespace-nowrap">
+                        <td className="px-4 py-3 font-medium text-[#252B29] whitespace-nowrap">
                           {r.student_name || 'Unknown Student'}
                         </td>
-                        <td className="px-4 py-3 text-xs text-[#1A1D1B] whitespace-nowrap">
+                        <td className="px-4 py-3 text-xs text-[#252B29] whitespace-nowrap">
                           {r.meal_label || r.meal_type || '—'}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap">
@@ -266,10 +266,10 @@ const AdminRejectedAuditPage: React.FC = () => {
                             {r.reason}
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-xs text-[#5A625D] whitespace-nowrap">
+                        <td className="px-4 py-3 text-xs text-[#5C6461] whitespace-nowrap">
                           {r.server_name || 'N/A'}
                         </td>
-                        <td className="px-4 py-3 text-xs text-[#5A625D]">{r.detail}</td>
+                        <td className="px-4 py-3 text-xs text-[#5C6461]">{r.detail}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -291,21 +291,21 @@ const AdminRejectedAuditPage: React.FC = () => {
           />
         ) : (
           <>
-            <div className="divide-y divide-[#E4E2DC]">
+            <div className="divide-y divide-[#E6E3DA]">
               {pagedList.map((a) => (
                 <div
                   key={a.id}
-                  className="px-5 py-3.5 flex items-start justify-between gap-4 hover:bg-[#FAFAF7] transition-colors"
+                  className="px-5 py-3.5 flex items-start justify-between gap-4 hover:bg-[#FBF9F5] transition-colors"
                 >
                   <div>
-                    <span className="inline-block px-2 py-0.5 rounded bg-[#DCE8DF] text-[#172B25] font-mono text-[11px] font-semibold">
+                    <span className="inline-block px-2 py-0.5 rounded bg-[#E6EFE8] text-[#142D25] font-mono text-[11px] font-semibold">
                       {a.action}
                     </span>
-                    <p className="text-xs text-[#5A625D] mt-1">
+                    <p className="text-xs text-[#5C6461] mt-1">
                       User #{a.user_id || 'anon'} {a.entity_type ? `• ${a.entity_type} #${a.entity_id}` : ''}
                     </p>
                   </div>
-                  <span className="text-xs font-mono text-[#5A625D] shrink-0">
+                  <span className="text-xs font-mono text-[#5C6461] shrink-0">
                     {new Date(a.created_at).toLocaleString('en-IN', {
                       timeZone: 'Asia/Kolkata',
                       day: '2-digit',

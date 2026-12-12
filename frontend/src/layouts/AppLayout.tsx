@@ -66,11 +66,27 @@ const navByRole: Record<UserRole, NavItem[]> = {
   ],
 };
 
-const portalLabelByRole: Record<UserRole, string> = {
-  SUPER_ADMIN: 'Super Admin',
-  ADMIN: 'Catering Admin',
-  STUDENT: 'Student Portal',
-  FOOD_SERVER: 'Food Server',
+const portalMetaByRole: Record<UserRole, { label: string; badge: string; dot: string }> = {
+  SUPER_ADMIN: {
+    label: 'Super Admin',
+    badge: 'bg-[#D18B58]/15 text-[#9B5929] border-[#D18B58]/40',
+    dot: 'bg-[#D18B58]',
+  },
+  ADMIN: {
+    label: 'Catering Admin',
+    badge: 'bg-[#A9BDAA]/30 text-[#142D25] border-[#A9BDAA]',
+    dot: 'bg-[#142D25]',
+  },
+  STUDENT: {
+    label: 'Student Portal',
+    badge: 'bg-[#F7F5EF] text-[#252B29] border-[#D4CFC3]',
+    dot: 'bg-[#A9BDAA]',
+  },
+  FOOD_SERVER: {
+    label: 'Food Server',
+    badge: 'bg-[#D18B58]/15 text-[#9B5929] border-[#D18B58]/40',
+    dot: 'bg-[#D18B58]',
+  },
 };
 
 function useKolkataClock() {
@@ -107,7 +123,9 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const items = effectiveRole ? navByRole[effectiveRole] || [] : [];
 
   const activeItem = items.find((i) => location.pathname === i.to);
-  const portalLabel = effectiveRole ? portalLabelByRole[effectiveRole] : 'Fastavel';
+  const portalMeta = effectiveRole
+    ? portalMetaByRole[effectiveRole]
+    : { label: 'Fastavel', badge: 'bg-[#F7F5EF] text-[#252B29] border-[#D4CFC3]', dot: 'bg-[#142D25]' };
   const currentPageLabel =
     activeItem?.label ||
     (location.pathname.includes('change-password') ? 'Change Password' : 'Dashboard');
@@ -120,10 +138,10 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F6F5F0] text-[#1A1D1B] flex flex-col md:flex-row">
-      {/* Desktop Collapsible Sidebar (Deep Forest Green) */}
+    <div className="min-h-screen bg-[#F7F5EF] text-[#252B29] flex flex-col md:flex-row">
+      {/* Desktop Collapsible Sidebar (Deep Emerald #142D25) */}
       <aside
-        className={`hidden md:flex flex-col flex-shrink-0 sticky top-0 h-screen bg-[#172B25] text-white border-r border-[#10201B] transition-[width] duration-200 ${
+        className={`hidden md:flex flex-col flex-shrink-0 sticky top-0 h-screen bg-[#142D25] text-white border-r border-[#0E211B] transition-[width] duration-200 ${
           sidebarCollapsed ? 'w-[72px]' : 'w-64'
         }`}
       >
@@ -134,7 +152,7 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
           }`}
         >
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-[#DCE8DF] text-[#172B25] flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-[#F7F5EF] text-[#142D25] flex items-center justify-center shrink-0">
               <UtensilsCrossed className="w-4 h-4" strokeWidth={2.2} />
             </div>
             {!sidebarCollapsed && (
@@ -142,8 +160,8 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
                 <span className="font-semibold text-white tracking-tight text-sm block leading-tight truncate">
                   Fastavel
                 </span>
-                <span className="text-[10px] text-[#A9BEB5] block leading-tight truncate">
-                  Meal Management
+                <span className="text-[10px] text-[#A9BDAA] block leading-tight truncate">
+                  Culinary Operations
                 </span>
               </div>
             )}
@@ -152,7 +170,7 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
             <button
               type="button"
               onClick={() => setSidebarCollapsed(true)}
-              className="p-1.5 rounded-md text-[#A9BEB5] hover:text-white hover:bg-white/10 transition-colors"
+              className="p-1.5 rounded-md text-[#A9BDAA] hover:text-white hover:bg-white/10 transition-colors"
               title="Collapse sidebar"
               aria-label="Collapse sidebar"
             >
@@ -162,12 +180,12 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
         </div>
 
         {/* Navigation Links */}
-        <nav className="flex-1 px-2.5 py-3 space-y-0.5 overflow-y-auto">
+        <nav className="flex-1 px-2.5 py-3.5 space-y-0.5 overflow-y-auto">
           {sidebarCollapsed && (
             <button
               type="button"
               onClick={() => setSidebarCollapsed(false)}
-              className="w-full flex items-center justify-center p-2 mb-2 rounded-lg text-[#A9BEB5] hover:text-white hover:bg-white/10 transition-colors"
+              className="w-full flex items-center justify-center p-2 mb-2 rounded-lg text-[#A9BDAA] hover:text-white hover:bg-white/10 transition-colors"
               title="Expand sidebar"
               aria-label="Expand sidebar"
             >
@@ -181,12 +199,12 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
                 key={item.to}
                 to={item.to}
                 title={sidebarCollapsed ? item.label : undefined}
-                className={`flex items-center gap-2.5 rounded-lg text-[13px] font-medium transition-colors ${
+                className={`flex items-center gap-2.5 rounded-lg text-[13px] font-medium transition-all duration-150 ${
                   sidebarCollapsed ? 'justify-center px-2 py-2.5' : 'px-3 py-2'
                 } ${
                   active
-                    ? 'bg-[#DCE8DF] text-[#172B25] font-semibold'
-                    : 'text-[#D3E0DA] hover:bg-white/10 hover:text-white'
+                    ? 'bg-[#F7F5EF] text-[#142D25] font-semibold shadow-sm'
+                    : 'text-[#DCE5DF] hover:bg-white/10 hover:text-white'
                 }`}
               >
                 {item.icon}
@@ -199,13 +217,16 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
         {/* Sidebar Footer: Account & Sign Out */}
         <div className="p-3 border-t border-white/10 space-y-2">
           {!sidebarCollapsed && (user || isServerRoute) && (
-            <div className="px-2.5 py-2 rounded-lg bg-white/5 border border-white/10">
-              <p className="text-xs font-medium text-white truncate">
-                {isServerRoute && user?.role !== 'FOOD_SERVER'
-                  ? 'Food Server Portal'
-                  : user?.name || 'Food Server Portal'}
-              </p>
-              <p className="text-[11px] font-mono text-[#A9BEB5] truncate mt-0.5">
+            <div className="px-3 py-2.5 rounded-lg bg-white/[0.06] border border-white/10">
+              <div className="flex items-center gap-2">
+                <span className={`w-2 h-2 rounded-full shrink-0 ${portalMeta.dot}`} />
+                <p className="text-xs font-medium text-white truncate">
+                  {isServerRoute && user?.role !== 'FOOD_SERVER'
+                    ? 'Food Server Portal'
+                    : user?.name || 'Food Server Portal'}
+                </p>
+              </div>
+              <p className="text-[11px] font-mono text-[#A9BDAA] truncate mt-0.5 pl-4">
                 {isServerRoute && user?.role !== 'FOOD_SERVER'
                   ? 'Direct Access'
                   : user?.username || 'Direct Access'}
@@ -216,7 +237,7 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
             type="button"
             onClick={handleLogout}
             title={sidebarCollapsed ? (user ? 'Sign Out' : 'Login Page') : undefined}
-            className={`w-full flex items-center gap-2.5 rounded-lg text-[13px] font-medium text-[#E5B4A3] hover:bg-white/10 hover:text-white transition-colors ${
+            className={`w-full flex items-center gap-2.5 rounded-lg text-[13px] font-medium text-[#E8B894] hover:bg-white/10 hover:text-white transition-colors ${
               sidebarCollapsed ? 'justify-center px-2 py-2.5' : 'px-3 py-2'
             }`}
           >
@@ -229,12 +250,12 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
       {/* Right Column: Top Bar + Main Content */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Top Navigation Bar */}
-        <header className="sticky top-0 z-30 h-14 bg-white border-b border-[#E4E2DC] px-4 sm:px-6 flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-30 h-14 bg-white border-b border-[#E6E3DA] px-4 sm:px-6 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
-              className="md:hidden p-1.5 rounded-lg border border-[#D2CFC7] text-[#1A1D1B] hover:bg-[#F6F5F0]"
+              className="md:hidden p-1.5 rounded-lg border border-[#D4CFC3] text-[#252B29] hover:bg-[#F7F5EF]"
               aria-label="Toggle Menu"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -242,17 +263,17 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 
             {/* Breadcrumbs */}
             <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm min-w-0">
-              <span className="text-[#5A625D] font-medium truncate hidden sm:inline">
-                {portalLabel}
+              <span className="text-[#5C6461] font-medium truncate hidden sm:inline">
+                {portalMeta.label}
               </span>
-              <ChevronRight className="w-3.5 h-3.5 text-[#7B837E] shrink-0 hidden sm:inline" />
-              <span className="font-semibold text-[#1A1D1B] truncate">{currentPageLabel}</span>
+              <ChevronRight className="w-3.5 h-3.5 text-[#828A86] shrink-0 hidden sm:inline" />
+              <span className="font-semibold text-[#252B29] truncate">{currentPageLabel}</span>
             </nav>
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
             {user?.catering_name && user.role !== 'SUPER_ADMIN' && (
-              <span className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#DCE8DF] text-[#172B25] text-xs font-medium max-w-[200px] truncate">
+              <span className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#A9BDAA]/25 text-[#142D25] border border-[#A9BDAA]/60 text-xs font-medium max-w-[210px] truncate">
                 <Building2 className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">{user.catering_name}</span>
               </span>
@@ -260,14 +281,14 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
             {user?.food_category && !isServerRoute && (
               <FoodCategoryBadge category={user.food_category} size="sm" />
             )}
-            <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#F6F5F0] border border-[#E4E2DC] text-xs text-[#5A625D]">
-              <Clock className="w-3.5 h-3.5 text-[#172B25]" />
-              <span className="font-mono font-medium text-[#1A1D1B] tabular-nums">{istClock}</span>
-              <span className="text-[10px] text-[#7B837E]">IST</span>
+            <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#F7F5EF] border border-[#E6E3DA] text-xs text-[#5C6461]">
+              <Clock className="w-3.5 h-3.5 text-[#142D25]" />
+              <span className="font-mono font-medium text-[#252B29] tabular-nums">{istClock}</span>
+              <span className="text-[10px] text-[#828A86]">IST</span>
             </div>
-            <div className="hidden sm:flex items-center gap-2 pl-2 border-l border-[#E4E2DC]">
-              <span className="px-2 py-0.5 rounded bg-[#F6F5F0] border border-[#E4E2DC] text-[11px] font-medium text-[#5A625D]">
-                {(effectiveRole || 'USER').replace('_', ' ')}
+            <div className="hidden sm:flex items-center pl-2 border-l border-[#E6E3DA]">
+              <span className={`px-2.5 py-0.5 rounded-md border text-[11px] font-medium ${portalMeta.badge}`}>
+                {portalMeta.label}
               </span>
             </div>
           </div>
@@ -276,17 +297,17 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
         {/* Mobile Drawer */}
         {mobileMenuOpen && (
           <div
-            className="md:hidden fixed inset-0 z-40 bg-[#172B25]/40 backdrop-blur-[1px]"
+            className="md:hidden fixed inset-0 z-40 bg-[#142D25]/45 backdrop-blur-[1px]"
             onClick={() => setMobileMenuOpen(false)}
           >
             <div
-              className="w-72 bg-[#172B25] text-white h-full p-4 flex flex-col justify-between shadow-xl"
+              className="w-72 bg-[#142D25] text-white h-full p-4 flex flex-col justify-between shadow-xl"
               onClick={(e) => e.stopPropagation()}
             >
               <div>
                 <div className="flex items-center justify-between pb-4 mb-4 border-b border-white/10">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-lg bg-[#DCE8DF] text-[#172B25] flex items-center justify-center">
+                    <div className="w-8 h-8 rounded-lg bg-[#F7F5EF] text-[#142D25] flex items-center justify-center">
                       <UtensilsCrossed className="w-4 h-4" />
                     </div>
                     <span className="font-semibold text-white text-sm">Fastavel</span>
@@ -294,17 +315,17 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
                   <button
                     type="button"
                     onClick={() => setMobileMenuOpen(false)}
-                    className="p-1.5 rounded-lg text-[#A9BEB5] hover:text-white hover:bg-white/10"
+                    className="p-1.5 rounded-lg text-[#A9BDAA] hover:text-white hover:bg-white/10"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
                 {user && (
-                  <div className="p-3 rounded-lg bg-white/5 border border-white/10 mb-3">
+                  <div className="p-3 rounded-lg bg-white/[0.06] border border-white/10 mb-3">
                     <p className="font-medium text-white text-sm truncate">{user.name}</p>
-                    <p className="text-xs font-mono text-[#A9BEB5] truncate">{user.username}</p>
+                    <p className="text-xs font-mono text-[#A9BDAA] truncate">{user.username}</p>
                     {user.catering_name && (
-                      <p className="text-[11px] text-[#DCE8DF] mt-1 truncate">{user.catering_name}</p>
+                      <p className="text-[11px] text-[#F7F5EF] mt-1 truncate">{user.catering_name}</p>
                     )}
                   </div>
                 )}
@@ -318,8 +339,8 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
                         onClick={() => setMobileMenuOpen(false)}
                         className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
                           active
-                            ? 'bg-[#DCE8DF] text-[#172B25] font-semibold'
-                            : 'text-[#D3E0DA] hover:bg-white/10 hover:text-white'
+                            ? 'bg-[#F7F5EF] text-[#142D25] font-semibold'
+                            : 'text-[#DCE5DF] hover:bg-white/10 hover:text-white'
                         }`}
                       >
                         {item.icon}
@@ -332,7 +353,7 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
               <button
                 type="button"
                 onClick={handleLogout}
-                className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium text-[#E5B4A3] hover:bg-white/10"
+                className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium text-[#E8B894] hover:bg-white/10"
               >
                 <LogOut className="w-4 h-4" />
                 {user ? 'Sign Out' : 'Login Page'}
@@ -342,14 +363,14 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
         )}
 
         {/* Main Content Area */}
-        <main className="flex-1 min-w-0 pb-24 md:pb-8">
+        <main className="flex-1 min-w-0 pb-24 md:pb-10">
           <div className="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">{children}</div>
         </main>
       </div>
 
       {/* Mobile Bottom Bar for Student & Food Server */}
       {effectiveRole && effectiveRole !== 'ADMIN' && effectiveRole !== 'SUPER_ADMIN' && (
-        <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#E4E2DC] px-2 py-1.5 flex items-center justify-around">
+        <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#E6E3DA] px-2 py-1.5 flex items-center justify-around">
           {items.map((item) => {
             const active = location.pathname === item.to;
             return (
@@ -357,7 +378,7 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
                 key={item.to}
                 to={item.to}
                 className={`flex flex-col items-center gap-0.5 px-3 py-1 rounded-lg text-[11px] font-medium transition-colors ${
-                  active ? 'text-[#172B25] bg-[#DCE8DF]' : 'text-[#5A625D] hover:text-[#1A1D1B]'
+                  active ? 'text-[#142D25] bg-[#A9BDAA]/30' : 'text-[#5C6461] hover:text-[#252B29]'
                 }`}
               >
                 {item.icon}

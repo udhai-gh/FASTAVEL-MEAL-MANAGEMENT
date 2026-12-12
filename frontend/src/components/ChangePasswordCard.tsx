@@ -75,13 +75,13 @@ export const ChangePasswordCard: React.FC<ChangePasswordCardProps> = ({
 
   return (
     <div className="fv-card overflow-hidden">
-      <div className="px-6 py-4 border-b border-[#E4E2DC] flex items-center gap-3">
-        <div className="w-9 h-9 rounded-lg bg-[#DCE8DF] text-[#172B25] flex items-center justify-center flex-shrink-0">
+      <div className="px-6 py-4 border-b border-[#E6E3DA] flex items-center gap-3">
+        <div className="w-9 h-9 rounded-lg bg-[#E6EFE8] text-[#142D25] flex items-center justify-center flex-shrink-0">
           <KeyRound className="w-4 h-4" />
         </div>
         <div>
-          <h3 className="text-sm font-semibold text-[#1A1D1B]">Change Password</h3>
-          <p className="text-xs text-[#5A625D] mt-0.5">{subtitle}</p>
+          <h3 className="text-sm font-semibold text-[#252B29]">Change Password</h3>
+          <p className="text-xs text-[#5C6461] mt-0.5">{subtitle}</p>
         </div>
       </div>
 
@@ -94,8 +94,8 @@ export const ChangePasswordCard: React.FC<ChangePasswordCardProps> = ({
         )}
 
         {success && (
-          <div className="flex items-start gap-2.5 rounded-lg bg-[#DCE8DF]/60 border border-[#C1D5C6] px-3.5 py-2.5 text-xs text-[#172B25]">
-            <CheckCircle2 className="w-4 h-4 text-[#172B25] flex-shrink-0 mt-0.5" />
+          <div className="flex items-start gap-2.5 rounded-lg bg-[#E6EFE8]/60 border border-[#A9BDAA] px-3.5 py-2.5 text-xs text-[#142D25]">
+            <CheckCircle2 className="w-4 h-4 text-[#142D25] flex-shrink-0 mt-0.5" />
             <span>{success}</span>
           </div>
         )}
@@ -189,7 +189,7 @@ const PasswordInput: React.FC<PasswordInputProps> = ({
         type="button"
         onClick={onToggleVisible}
         aria-label={visible ? `Hide ${label}` : `Show ${label}`}
-        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#7B837E] hover:text-[#1A1D1B] transition-colors"
+        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#828A86] hover:text-[#252B29] transition-colors"
       >
         {visible ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
       </button>

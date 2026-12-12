@@ -3,21 +3,18 @@
 @tailwind utilities;
 
 :root {
-  --fv-primary: #172B25;
-  --fv-primary-hover: #10201B;
-  --fv-bg: #F6F5F0;
+  --fv-primary: #142D25;
+  --fv-primary-hover: #0E211B;
+  --fv-bg: #F7F5EF;
   --fv-surface: #FFFFFF;
-  --fv-surface-subtle: #FAFAF7;
-  --fv-accent: #C47A52;
-  --fv-secondary: #DCE8DF;
-  --fv-text: #1A1D1B;
-  --fv-text-secondary: #5A625D;
-  --fv-text-muted: #7B837E;
-  --fv-border: #E4E2DC;
-  --fv-border-strong: #D2CFC7;
-  --fv-success: #1F6E4A;
-  --fv-warning: #B45309;
-  --fv-error: #B91C1C;
+  --fv-surface-subtle: #FBF9F5;
+  --fv-accent: #D18B58;
+  --fv-sage: #A9BDAA;
+  --fv-text: #252B29;
+  --fv-text-secondary: #5C6461;
+  --fv-text-muted: #828A86;
+  --fv-border: #E6E3DA;
+  --fv-border-strong: #D4CFC3;
 }
 
 @layer base {
@@ -34,19 +31,23 @@
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   }
 
+  h1, h2, h3, .font-display {
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+  }
+
   ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+    width: 7px;
+    height: 7px;
   }
   ::-webkit-scrollbar-track {
-    background: #F6F5F0;
+    background: #F7F5EF;
   }
   ::-webkit-scrollbar-thumb {
-    background: #D2CFC7;
+    background: #D4CFC3;
     border-radius: 9999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #B8B4AA;
+    background: #B8B2A4;
   }
 }
 
@@ -60,33 +61,33 @@
 
 @layer components {
   .fv-card {
-    @apply bg-white border border-[#E4E2DC] rounded-xl shadow-[0_1px_2px_rgba(23,43,37,0.04)] transition-colors duration-150;
+    @apply bg-white border border-[#E6E3DA] rounded-xl shadow-[0_1px_3px_rgba(20,45,37,0.04)] transition-all duration-150;
   }
   .fv-elevated {
-    @apply bg-[#FAFAF7] border border-[#E4E2DC] rounded-lg;
+    @apply bg-[#FBF9F5] border border-[#E6E3DA] rounded-lg;
   }
   .fv-input {
-    @apply w-full px-3 py-2 rounded-lg border border-[#D2CFC7] bg-white text-sm text-[#1A1D1B] placeholder-[#7B837E] focus:outline-none focus:border-[#172B25] focus:ring-2 focus:ring-[#172B25]/15 transition-colors;
+    @apply w-full px-3.5 py-2.5 rounded-lg border border-[#D4CFC3] bg-white text-sm text-[#252B29] placeholder-[#828A86] focus:outline-none focus:border-[#142D25] focus:ring-2 focus:ring-[#142D25]/15 transition-colors;
   }
   .fv-label {
-    @apply block text-xs font-medium text-[#5A625D] mb-1.5;
+    @apply block text-xs font-medium text-[#5C6461] mb-1.5;
   }
   .fv-btn-primary {
-    @apply inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#172B25] text-white text-sm font-medium hover:bg-[#10201B] disabled:opacity-50 disabled:cursor-not-allowed transition-colors;
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#142D25] text-white text-sm font-medium hover:bg-[#0E211B] disabled:opacity-50 disabled:cursor-not-allowed transition-colors;
   }
   .fv-btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-white border border-[#D2CFC7] text-[#1A1D1B] text-sm font-medium hover:bg-[#F6F5F0] disabled:opacity-50 disabled:cursor-not-allowed transition-colors;
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-white border border-[#D4CFC3] text-[#252B29] text-sm font-medium hover:bg-[#F7F5EF] disabled:opacity-50 disabled:cursor-not-allowed transition-colors;
   }
   .fv-btn-accent {
-    @apply inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#C47A52] text-white text-sm font-medium hover:bg-[#B26B45] disabled:opacity-50 disabled:cursor-not-allowed transition-colors;
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#D18B58] text-white text-sm font-medium hover:bg-[#BF7A48] disabled:opacity-50 disabled:cursor-not-allowed transition-colors;
   }
   .fv-btn-danger {
     @apply inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-red-600 text-white text-sm font-medium hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors;
   }
   .fv-table-head {
-    @apply bg-[#FAFAF7] border-b border-[#E4E2DC] text-[11px] font-semibold uppercase tracking-wider text-[#5A625D];
+    @apply bg-[#FBF9F5] border-b border-[#E6E3DA] text-[11px] font-semibold uppercase tracking-wider text-[#5C6461];
   }
   .fv-skeleton {
-    @apply animate-pulse bg-[#EAE8E1] rounded;
+    @apply animate-pulse bg-[#EAE6DC] rounded;
   }
 }

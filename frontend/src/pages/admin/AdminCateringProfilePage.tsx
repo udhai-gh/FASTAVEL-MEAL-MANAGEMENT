@@ -55,13 +55,13 @@ const AdminCateringProfilePage: React.FC = () => {
         </div>
       ) : (
         <div className="fv-card p-6 space-y-5">
-          <div className="flex items-center gap-3 pb-4 border-b border-[#E4E2DC]">
-            <div className="w-10 h-10 rounded-lg bg-[#DCE8DF] text-[#172B25] flex items-center justify-center shrink-0">
+          <div className="flex items-center gap-3 pb-4 border-b border-[#E6E3DA]">
+            <div className="w-10 h-10 rounded-lg bg-[#E6EFE8] text-[#142D25] flex items-center justify-center shrink-0">
               <Building2 className="w-5 h-5" />
             </div>
             <div>
-              <p className="font-mono text-xs text-[#172B25] font-semibold">{profile?.code}</p>
-              <p className="text-xs text-[#5A625D]">Status: {profile?.status}</p>
+              <p className="font-mono text-xs text-[#142D25] font-semibold">{profile?.code}</p>
+              <p className="text-xs text-[#5C6461]">Status: {profile?.status}</p>
             </div>
           </div>
 
@@ -69,7 +69,7 @@ const AdminCateringProfilePage: React.FC = () => {
             <div
               className={`px-3.5 py-2.5 rounded-lg border text-xs flex items-center gap-2 ${
                 msg.type === 'ok'
-                  ? 'bg-[#DCE8DF]/60 border-[#C1D5C6] text-[#172B25]'
+                  ? 'bg-[#E6EFE8]/60 border-[#A9BDAA] text-[#142D25]'
                   : 'bg-red-50 border-red-200 text-red-700'
               }`}
             >
@@ -114,7 +114,7 @@ const AdminCateringProfilePage: React.FC = () => {
             </div>
           </div>
 
-          <div className="pt-2 border-t border-[#E4E2DC] flex justify-end">
+          <div className="pt-2 border-t border-[#E6E3DA] flex justify-end">
             <button
               type="button"
               onClick={() => saveMut.mutate()}

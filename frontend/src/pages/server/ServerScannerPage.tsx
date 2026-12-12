@@ -218,24 +218,24 @@ const ServerScannerPage: React.FC = () => {
       {/* Header & Controls */}
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold text-[#1A1D1B]">Mobile QR Scanner</h1>
-          <p className="text-xs text-[#5A625D] mt-0.5">Verify meal slot, student ID & Veg/Non-Veg category</p>
+          <h1 className="text-2xl font-extrabold text-[#252B29]">Mobile QR Scanner</h1>
+          <p className="text-xs text-[#5C6461] mt-0.5">Verify meal slot, student ID & Veg/Non-Veg category</p>
         </div>
 
         <div className="flex items-center gap-2">
           <button
             onClick={() => setMuted((m) => !m)}
-            className="p-2.5 rounded-xl bg-white border border-[#E4E2DC] text-[#5A625D] hover:text-[#1A1D1B] hover:bg-[#F6F5F0] transition-colors"
+            className="p-2.5 rounded-xl bg-white border border-[#E6E3DA] text-[#5C6461] hover:text-[#252B29] hover:bg-[#F7F5EF] transition-colors"
             title={muted ? 'Unmute scanner beep' : 'Mute scanner beep'}
           >
-            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4 text-[#172B25]" />}
+            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4 text-[#142D25]" />}
           </button>
           <button
             onClick={() => setAutoApprove((v) => !v)}
             className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-colors ${
               autoApprove
-                ? 'bg-amber-500/15 text-[#9A5533] border-amber-500/40'
-                : 'bg-white text-[#5A625D] border-[#E4E2DC] hover:text-[#1A1D1B]'
+                ? 'bg-amber-500/15 text-[#9B5929] border-amber-500/40'
+                : 'bg-white text-[#5C6461] border-[#E6E3DA] hover:text-[#252B29]'
             }`}
             title="Skip confirmation step for rapid line scanning"
           >
@@ -247,26 +247,26 @@ const ServerScannerPage: React.FC = () => {
 
       {/* IDLE STATE */}
       {phase === 'idle' && (
-        <div className="bg-white rounded-xl border border-[#E4E2DC] shadow-lg p-7 text-center space-y-5 ">
-          <div className="w-20 h-20 rounded-xl bg-[#172B25] text-white flex items-center justify-center mx-auto shadow-lg shadow-sm">
+        <div className="bg-white rounded-xl border border-[#E6E3DA] shadow-lg p-7 text-center space-y-5 ">
+          <div className="w-20 h-20 rounded-xl bg-[#142D25] text-white flex items-center justify-center mx-auto shadow-lg shadow-sm">
             <ScanLine className="w-10 h-10" />
           </div>
           <div>
-            <h2 className="text-lg font-extrabold text-[#1A1D1B]">Ready to Scan Student QR</h2>
-            <p className="text-xs text-[#5A625D] mt-1">
+            <h2 className="text-lg font-extrabold text-[#252B29]">Ready to Scan Student QR</h2>
+            <p className="text-xs text-[#5C6461] mt-1">
               Point your phone or webcam at the student’s Fastavel Meal Pass QR code.
             </p>
           </div>
 
           {cameraError && (
-            <div className="p-3.5 rounded-lg bg-amber-500/10 border border-amber-500/35 text-[#9A5533] text-xs font-medium text-left">
+            <div className="p-3.5 rounded-lg bg-amber-500/10 border border-amber-500/35 text-[#9B5929] text-xs font-medium text-left">
               {cameraError}
             </div>
           )}
 
           <button
             onClick={() => startCamera()}
-            className="w-full py-4 rounded-lg bg-[#172B25] hover:bg-[#10201B] text-white font-extrabold text-sm shadow-lg shadow-sm flex items-center justify-center gap-2 transition-all active:scale-[0.99]"
+            className="w-full py-4 rounded-lg bg-[#142D25] hover:bg-[#0E211B] text-white font-extrabold text-sm shadow-lg shadow-sm flex items-center justify-center gap-2 transition-all active:scale-[0.99]"
           >
             <Camera className="w-5 h-5" />
             Start Camera Scanner
@@ -276,8 +276,8 @@ const ServerScannerPage: React.FC = () => {
 
       {/* SCANNING VIEWFINDER */}
       {phase === 'scanning' && (
-        <div className="bg-[#FAFAF7] rounded-xl overflow-hidden shadow-2xl border border-[#E4E2DC] ">
-          <div className="px-4 py-3 flex items-center justify-between text-[#1A1D1B] border-b border-[#E4E2DC]">
+        <div className="bg-[#FBF9F5] rounded-xl overflow-hidden shadow-2xl border border-[#E6E3DA] ">
+          <div className="px-4 py-3 flex items-center justify-between text-[#252B29] border-b border-[#E6E3DA]">
             <span className="inline-flex items-center gap-2 text-xs font-bold">
               <span className="w-2 h-2 rounded-full bg-[#34D399] animate-pulse" />
               Camera Active
@@ -286,9 +286,9 @@ const ServerScannerPage: React.FC = () => {
               {cameras.length > 1 && (
                 <button
                   onClick={switchCamera}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F6F5F0] hover:bg-[#243243] border border-[#E4E2DC] text-xs font-semibold"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F7F5EF] hover:bg-[#243243] border border-[#E6E3DA] text-xs font-semibold"
                 >
-                  <RefreshCw className="w-3.5 h-3.5 text-[#172B25]" />
+                  <RefreshCw className="w-3.5 h-3.5 text-[#142D25]" />
                   Switch
                 </button>
               )}
@@ -297,14 +297,14 @@ const ServerScannerPage: React.FC = () => {
                   await stopCamera();
                   setPhase('idle');
                 }}
-                className="p-1.5 rounded-lg bg-[#F6F5F0] hover:bg-[#243243] border border-[#E4E2DC]"
+                className="p-1.5 rounded-lg bg-[#F7F5EF] hover:bg-[#243243] border border-[#E6E3DA]"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
           </div>
 
-          <div className="relative aspect-square w-full bg-[#F6F5F0] flex items-center justify-center p-4">
+          <div className="relative aspect-square w-full bg-[#F7F5EF] flex items-center justify-center p-4">
             <div id={readerId} className="w-full h-full overflow-hidden rounded-lg" />
             {/* High-Contrast Emerald Viewfinder Overlay */}
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
@@ -317,22 +317,22 @@ const ServerScannerPage: React.FC = () => {
               </div>
             </div>
           </div>
-          <p className="text-center text-[11px] text-[#5A625D] py-2.5">Align QR inside the emerald frame</p>
+          <p className="text-center text-[11px] text-[#5C6461] py-2.5">Align QR inside the emerald frame</p>
         </div>
       )}
 
       {/* VERIFYING SPINNER */}
       {phase === 'verifying' && (
-        <div className="bg-white rounded-xl border border-[#E4E2DC] p-10 text-center space-y-3 shadow-lg">
+        <div className="bg-white rounded-xl border border-[#E6E3DA] p-10 text-center space-y-3 shadow-lg">
           <div className="w-12 h-12 rounded-full border-4 border-emerald-500/20 border-t-[#10B981] animate-spin mx-auto" />
-          <p className="font-bold text-[#1A1D1B]">Validating QR Token...</p>
-          <p className="text-xs text-[#5A625D]">Checking meal timing, student status & duplicate guard</p>
+          <p className="font-bold text-[#252B29]">Validating QR Token...</p>
+          <p className="text-xs text-[#5C6461]">Checking meal timing, student status & duplicate guard</p>
         </div>
       )}
 
       {/* VERIFIED — PROMINENT VEG / NON-VEG CATEGORY BEFORE APPROVING */}
       {phase === 'verified' && verifiedData && (
-        <div className="bg-white rounded-xl border border-[#172B25] shadow-xl overflow-hidden ">
+        <div className="bg-white rounded-xl border border-[#142D25] shadow-xl overflow-hidden ">
           <div className="bg-gradient-to-r from-[#10B981] to-teal-600 p-5 text-slate-950 flex items-center justify-between">
             <div className="flex items-center gap-3">
               <MealIcon mealType={verifiedData.meal_type} className="w-6 h-6 text-slate-950" />
@@ -349,23 +349,23 @@ const ServerScannerPage: React.FC = () => {
             <div
               className={`p-4 rounded-lg border-2 flex items-center justify-between ${
                 verifiedData.food_category === 'VEG'
-                  ? 'bg-[#DCE8DF]/40 border-[#172B25]'
+                  ? 'bg-[#E6EFE8]/40 border-[#142D25]'
                   : 'bg-rose-500/10 border-rose-500/50'
               }`}
             >
               <div>
-                <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#5A625D]">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#5C6461]">
                   Serve Food Category
                 </p>
-                <p className="text-xs font-medium text-[#1A1D1B] mt-0.5">{verifiedData.menu_item}</p>
+                <p className="text-xs font-medium text-[#252B29] mt-0.5">{verifiedData.menu_item}</p>
               </div>
               <FoodCategoryBadge category={verifiedData.food_category} size="lg" />
             </div>
 
             {/* Student Identity Card with Prominent Profile Photo */}
-            <div className="bg-[#F6F5F0] rounded-lg p-4 space-y-3 border border-[#E4E2DC]">
-              <div className="flex items-center gap-4 pb-3 border-b border-[#E4E2DC]">
-                <div className="w-16 h-16 rounded-lg bg-[#FAFAF7] border-2 border-[#172B25] flex items-center justify-center overflow-hidden flex-shrink-0 shadow-md">
+            <div className="bg-[#F7F5EF] rounded-lg p-4 space-y-3 border border-[#E6E3DA]">
+              <div className="flex items-center gap-4 pb-3 border-b border-[#E6E3DA]">
+                <div className="w-16 h-16 rounded-lg bg-[#FBF9F5] border-2 border-[#142D25] flex items-center justify-center overflow-hidden flex-shrink-0 shadow-md">
                   {verifiedData.profile_photo_url ? (
                     <img
                       src={verifiedData.profile_photo_url}
@@ -373,31 +373,31 @@ const ServerScannerPage: React.FC = () => {
                       className="w-full h-full object-cover"
                     />
                   ) : (
-                    <User className="w-8 h-8 text-[#172B25]" />
+                    <User className="w-8 h-8 text-[#142D25]" />
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-base font-extrabold text-[#1A1D1B] truncate">{verifiedData.student_name}</p>
-                  <p className="text-sm font-mono font-bold text-[#172B25] mt-0.5">{verifiedData.student_id}</p>
+                  <p className="text-base font-extrabold text-[#252B29] truncate">{verifiedData.student_name}</p>
+                  <p className="text-sm font-mono font-bold text-[#142D25] mt-0.5">{verifiedData.student_id}</p>
                   <div className="flex flex-wrap items-center gap-2 mt-1.5">
-                    <span className="px-2 py-0.5 rounded-full bg-[#DCE8DF] border border-[#C1D5C6] text-[#172B25] text-[10px] font-bold uppercase">
+                    <span className="px-2 py-0.5 rounded-full bg-[#E6EFE8] border border-[#A9BDAA] text-[#142D25] text-[10px] font-bold uppercase">
                       Valid • Unused
                     </span>
-                    <span className="text-[11px] font-mono text-[#5A625D]">{verifiedData.session_date}</span>
+                    <span className="text-[11px] font-mono text-[#5C6461]">{verifiedData.session_date}</span>
                   </div>
                 </div>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-xs text-[#5A625D] flex items-center gap-1">
+                <span className="text-xs text-[#5C6461] flex items-center gap-1">
                   <GraduationCap className="w-3.5 h-3.5" /> Department
                 </span>
-                <span className="text-xs font-semibold text-[#1A1D1B]">{verifiedData.department}</span>
+                <span className="text-xs font-semibold text-[#252B29]">{verifiedData.department}</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-xs text-[#5A625D] flex items-center gap-1">
+                <span className="text-xs text-[#5C6461] flex items-center gap-1">
                   <Building2 className="w-3.5 h-3.5" /> Hostel
                 </span>
-                <span className="text-xs font-semibold text-[#1A1D1B]">{verifiedData.hostel_name}</span>
+                <span className="text-xs font-semibold text-[#252B29]">{verifiedData.hostel_name}</span>
               </div>
             </div>
 
@@ -408,7 +408,7 @@ const ServerScannerPage: React.FC = () => {
                   setVerifiedData(null);
                   setPhase('idle');
                 }}
-                className="col-span-2 py-3.5 rounded-lg border border-[#E4E2DC] bg-[#F6F5F0] text-[#1A1D1B] font-bold text-sm hover:bg-[#EAE8E1] transition-colors"
+                className="col-span-2 py-3.5 rounded-lg border border-[#E6E3DA] bg-[#F7F5EF] text-[#252B29] font-bold text-sm hover:bg-[#EAE8E1] transition-colors"
               >
                 Cancel
               </button>
@@ -428,7 +428,7 @@ const ServerScannerPage: React.FC = () => {
       {phase === 'approved' && approvedData && (
         <div className="bg-white rounded-xl border-2 border-[#22C55E]/70 shadow-2xl p-7 text-center space-y-5 ">
           <div className="relative w-20 h-20 mx-auto">
-            <div className="w-20 h-20 rounded-full bg-[#172B25]/15 border-2 border-[#22C55E]/50 text-[#172B25] flex items-center justify-center overflow-hidden">
+            <div className="w-20 h-20 rounded-full bg-[#142D25]/15 border-2 border-[#22C55E]/50 text-[#142D25] flex items-center justify-center overflow-hidden">
               {approvedData.profile_photo_url ? (
                 <img
                   src={approvedData.profile_photo_url}
@@ -440,21 +440,21 @@ const ServerScannerPage: React.FC = () => {
               )}
             </div>
             {approvedData.profile_photo_url && (
-              <div className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-[#172B25] text-white flex items-center justify-center border-2 border-[#151D27]">
+              <div className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-[#142D25] text-white flex items-center justify-center border-2 border-[#151D27]">
                 <CheckCircle2 className="w-4 h-4" />
               </div>
             )}
           </div>
           <div>
-            <h2 className="text-2xl font-extrabold text-[#172B25]">{approvedData.message}</h2>
-            <p className="text-sm text-[#5A625D] mt-1">
-              Served to <span className="font-bold text-[#1A1D1B]">{approvedData.student_name}</span> (
-              <span className="font-mono text-[#172B25]">{approvedData.student_id}</span>)
+            <h2 className="text-2xl font-extrabold text-[#142D25]">{approvedData.message}</h2>
+            <p className="text-sm text-[#5C6461] mt-1">
+              Served to <span className="font-bold text-[#252B29]">{approvedData.student_name}</span> (
+              <span className="font-mono text-[#142D25]">{approvedData.student_id}</span>)
             </p>
           </div>
           <div className="flex items-center justify-center gap-3">
             <FoodCategoryBadge category={approvedData.food_category} size="lg" />
-            <span className="text-xs font-mono font-semibold text-[#5A625D]">
+            <span className="text-xs font-mono font-semibold text-[#5C6461]">
               {new Date(approvedData.collected_at).toLocaleTimeString('en-IN', {
                 timeZone: 'Asia/Kolkata',
                 hour: '2-digit',
@@ -465,7 +465,7 @@ const ServerScannerPage: React.FC = () => {
           </div>
           <button
             onClick={resetAndScanNext}
-            className="w-full py-4 rounded-lg bg-[#172B25] hover:bg-[#10201B] text-white font-extrabold text-sm shadow-lg shadow-sm transition-all"
+            className="w-full py-4 rounded-lg bg-[#142D25] hover:bg-[#0E211B] text-white font-extrabold text-sm shadow-lg shadow-sm transition-all"
           >
             Scan Next Student
           </button>
@@ -486,7 +486,7 @@ const ServerScannerPage: React.FC = () => {
           </div>
           <button
             onClick={resetAndScanNext}
-            className="w-full py-4 rounded-lg bg-[#F6F5F0] hover:bg-[#EAE8E1] border border-[#E4E2DC] text-[#1A1D1B] font-extrabold text-sm transition-all"
+            className="w-full py-4 rounded-lg bg-[#F7F5EF] hover:bg-[#EAE8E1] border border-[#E6E3DA] text-[#252B29] font-extrabold text-sm transition-all"
           >
             Scan Another QR
           </button>
@@ -494,17 +494,17 @@ const ServerScannerPage: React.FC = () => {
       )}
 
       {/* Collapsible Manual Token Entry */}
-      <div className="bg-white rounded-lg border border-[#E4E2DC] p-4">
+      <div className="bg-white rounded-lg border border-[#E6E3DA] p-4">
         <button
           type="button"
           onClick={() => setShowManual((v) => !v)}
-          className="w-full flex items-center justify-between text-xs font-bold text-[#5A625D] hover:text-[#1A1D1B]"
+          className="w-full flex items-center justify-between text-xs font-bold text-[#5C6461] hover:text-[#252B29]"
         >
           <span className="flex items-center gap-2">
-            <Keyboard className="w-4 h-4 text-[#172B25]" />
+            <Keyboard className="w-4 h-4 text-[#142D25]" />
             Manual Token Verification (Desktop / Fallback)
           </span>
-          <span className="text-[#172B25]">{showManual ? 'Hide' : 'Open'}</span>
+          <span className="text-[#142D25]">{showManual ? 'Hide' : 'Open'}</span>
         </button>
 
         {showManual && (
@@ -514,7 +514,7 @@ const ServerScannerPage: React.FC = () => {
               value={manualToken}
               onChange={(e) => setManualToken(e.target.value)}
               placeholder="Paste QR token (FST_...)"
-              className="flex-1 px-3.5 py-2.5 rounded-xl border border-[#E4E2DC] bg-[#F6F5F0] text-[#1A1D1B] placeholder-[#9CA3AF]/60 font-mono text-xs focus:outline-none focus:border-[#10B981] focus:ring-2 focus:ring-[#10B981]/25"
+              className="flex-1 px-3.5 py-2.5 rounded-xl border border-[#E6E3DA] bg-[#F7F5EF] text-[#252B29] placeholder-[#9CA3AF]/60 font-mono text-xs focus:outline-none focus:border-[#10B981] focus:ring-2 focus:ring-[#10B981]/25"
             />
             <button
               type="submit"

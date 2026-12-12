@@ -6,7 +6,6 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useAuth } from '../contexts/AuthContext';
 import { authService } from '../services';
 import {
-  Activity,
   AlertCircle,
   ArrowLeft,
   ArrowRight,
@@ -17,9 +16,7 @@ import {
   KeyRound,
   Lock,
   Mail,
-  QrCode,
   RefreshCw,
-  ShieldCheck,
   User as UserIcon,
   UtensilsCrossed,
 } from 'lucide-react';
@@ -45,24 +42,6 @@ const ROLE_LABELS: Record<UserRole, string> = {
   FOOD_SERVER: 'Food Server Portal',
   ADMIN: 'Catering Admin Portal',
 };
-
-const FEATURE_HIGHLIGHTS = [
-  {
-    icon: QrCode,
-    title: 'Time-Slotted QR Verification',
-    desc: 'Single-use encrypted meal passes prevent duplicate counter collection.',
-  },
-  {
-    icon: ShieldCheck,
-    title: 'Multi-Catering Role Isolation',
-    desc: 'Automatic routing for Super Admins, Catering Admins, Students, and Servers.',
-  },
-  {
-    icon: Activity,
-    title: 'Live Dining & Preference Tracking',
-    desc: 'Real-time Veg & Non-Veg counts synchronized across hostel dining halls.',
-  },
-];
 
 interface OtpChallengeState {
   challengeToken: string;
@@ -167,12 +146,12 @@ const SixDigitOtpBoxes: React.FC<SixDigitOtpBoxesProps> = ({
           onKeyDown={(e) => handleKeyDown(idx, e)}
           onPaste={handlePaste}
           onFocus={(e) => e.currentTarget.select()}
-          className={`h-12 w-full rounded-lg border text-center font-mono text-lg font-semibold text-[#1A1D1B] transition-colors focus:outline-none ${
+          className={`h-12 w-full rounded-lg border text-center font-mono text-lg font-semibold text-[#252B29] transition-colors focus:outline-none ${
             hasError
               ? 'border-red-400 bg-red-50 focus:ring-2 focus:ring-red-200'
               : digit
-              ? 'border-[#172B25] bg-[#DCE8DF]/30 focus:ring-2 focus:ring-[#172B25]/15'
-              : 'border-[#D2CFC7] bg-white focus:border-[#172B25] focus:ring-2 focus:ring-[#172B25]/15'
+              ? 'border-[#142D25] bg-[#A9BDAA]/20 focus:ring-2 focus:ring-[#142D25]/15'
+              : 'border-[#D4CFC3] bg-white focus:border-[#142D25] focus:ring-2 focus:ring-[#142D25]/15'
           }`}
         />
       ))}
@@ -406,80 +385,66 @@ const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen w-full bg-[#F6F5F0] text-[#1A1D1B] flex flex-col lg:flex-row">
-      {/* Left Brand Panel — Deep Forest Green */}
-      <div className="lg:w-[46%] xl:w-[44%] bg-[#172B25] text-white px-6 py-8 sm:px-10 lg:px-14 lg:py-12 flex flex-col justify-between relative overflow-hidden">
-        {/* Subtle culinary watermark */}
-        <div className="pointer-events-none absolute -bottom-16 -right-16 opacity-[0.06]">
-          <UtensilsCrossed className="w-72 h-72 text-white" strokeWidth={1.1} />
-        </div>
+    <div className="min-h-screen w-full bg-[#F7F5EF] text-[#252B29] flex flex-col lg:flex-row">
+      {/* Left Editorial Photography Panel */}
+      <div className="relative h-56 sm:h-64 lg:h-auto lg:w-[52%] bg-[#142D25] overflow-hidden flex flex-col justify-between p-6 sm:p-10 lg:p-12">
+        <img
+          src="/images/login-editorial.jpg"
+          alt="Curated campus dining bowls on dark walnut table"
+          className="absolute inset-0 w-full h-full object-cover object-center"
+        />
+        {/* Tasteful dark emerald editorial scrim for crisp contrast */}
+        <div className="absolute inset-0 bg-gradient-to-t from-[#142D25]/95 via-[#142D25]/45 to-[#142D25]/60" />
 
-        <div className="relative z-10">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-[#DCE8DF] text-[#172B25] flex items-center justify-center">
-              <UtensilsCrossed className="w-5 h-5" strokeWidth={2.2} />
-            </div>
-            <div>
-              <span className="font-semibold text-base tracking-tight text-white block leading-tight">
-                Fastavel
-              </span>
-              <span className="text-xs text-[#A9BEB5] block">Meal Management Platform</span>
-            </div>
+        {/* Top Brand Mark */}
+        <div className="relative z-10 flex items-center gap-3">
+          <div className="w-9 h-9 rounded-lg bg-[#F7F5EF] text-[#142D25] flex items-center justify-center shadow-sm">
+            <UtensilsCrossed className="w-4 h-4" strokeWidth={2.2} />
           </div>
-
-          <div className="mt-10 lg:mt-14 max-w-md">
-            <p className="text-xs font-medium uppercase tracking-wider text-[#C47A52] mb-2">
-              Enterprise Dining Operations
-            </p>
-            <h1 className="text-2xl sm:text-3xl font-semibold text-white tracking-tight leading-snug">
-              Structured meal distribution for campus hostels and caterers.
-            </h1>
-            <p className="text-sm text-[#C3D2CB] mt-3 leading-relaxed">
-              Manage daily menus, student preferences, server counters, and single-use QR meal passes from one unified workspace.
-            </p>
-          </div>
-
-          <div className="mt-8 lg:mt-10 space-y-4 max-w-md">
-            {FEATURE_HIGHLIGHTS.map((item) => {
-              const Icon = item.icon;
-              return (
-                <div
-                  key={item.title}
-                  className="flex items-start gap-3.5 p-3.5 rounded-lg bg-white/[0.05] border border-white/10"
-                >
-                  <div className="w-8 h-8 rounded-md bg-[#DCE8DF] text-[#172B25] flex items-center justify-center shrink-0 mt-0.5">
-                    <Icon className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h2 className="text-sm font-medium text-white">{item.title}</h2>
-                    <p className="text-xs text-[#B6C7C0] mt-0.5 leading-relaxed">{item.desc}</p>
-                  </div>
-                </div>
-              );
-            })}
+          <div>
+            <span className="font-semibold text-base tracking-tight text-white block leading-tight">
+              Fastavel
+            </span>
+            <span className="text-[11px] text-[#A9BDAA] block">Meal Management SaaS</span>
           </div>
         </div>
 
-        <div className="relative z-10 mt-10 pt-6 border-t border-white/10 flex items-center justify-between text-xs text-[#A9BEB5]">
-          <span>Multi-Catering SaaS</span>
-          <span>Asia/Kolkata (IST)</span>
+        {/* Bottom Editorial Copy */}
+        <div className="relative z-10 max-w-lg hidden lg:block">
+          <p className="text-xs font-semibold uppercase tracking-widest text-[#D18B58] mb-2.5">
+            Hospitality &amp; Dining Operations
+          </p>
+          <h1 className="text-3xl xl:text-4xl font-semibold text-white tracking-tight leading-[1.18]">
+            Precision meal distribution for modern campuses and caterers.
+          </h1>
+          <p className="text-sm text-[#DCE5DF] mt-3 leading-relaxed max-w-md">
+            Unifying weekly menu planning, dietary preferences, counter verification, and multi-tenant analytics.
+          </p>
+          <div className="mt-6 pt-5 border-t border-white/15 flex items-center gap-6 text-xs text-[#A9BDAA]">
+            <span>4 Role Portals</span>
+            <span>•</span>
+            <span>Single-Use QR Passes</span>
+            <span>•</span>
+            <span>Asia/Kolkata (IST)</span>
+          </div>
         </div>
       </div>
 
       {/* Right Authentication Panel */}
       <div className="flex-1 flex items-center justify-center p-6 sm:p-10 lg:p-14">
-        <div className="w-full max-w-md bg-white border border-[#E4E2DC] rounded-xl shadow-[0_2px_8px_rgba(23,43,37,0.06)] p-6 sm:p-8">
+        <div className="w-full max-w-[420px] bg-white border border-[#E6E3DA] rounded-xl shadow-[0_4px_20px_rgba(20,45,37,0.06)] p-7 sm:p-9">
           {viewMode === 'login' && (
             <>
-              <div className="mb-6">
-                <span className="inline-block px-2.5 py-0.5 rounded bg-[#DCE8DF] text-[#172B25] text-[11px] font-semibold uppercase tracking-wide mb-2">
-                  Unified Sign In
+              <div className="mb-7">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-[#A9BDAA]/25 text-[#142D25] text-[11px] font-semibold uppercase tracking-wide mb-3">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#D18B58]" />
+                  Workspace Sign In
                 </span>
-                <h2 className="text-xl font-semibold text-[#1A1D1B] tracking-tight">
-                  Sign in to Fastavel
+                <h2 className="text-2xl font-semibold text-[#252B29] tracking-tight">
+                  Welcome back
                 </h2>
-                <p className="text-sm text-[#5A625D] mt-1">
-                  Enter your credentials. You will be routed to your assigned portal automatically.
+                <p className="text-sm text-[#5C6461] mt-1">
+                  Sign in with your assigned ID or username to access your portal.
                 </p>
               </div>
 
@@ -489,14 +454,14 @@ const LoginPage: React.FC = () => {
                     Username or Student ID
                   </label>
                   <div className="relative">
-                    <UserIcon className="w-4 h-4 text-[#7B837E] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <UserIcon className="w-4 h-4 text-[#828A86] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       id="login-username"
                       {...register('username')}
                       type="text"
                       autoComplete="username"
                       placeholder="e.g. 717825F255 or admin"
-                      className="fv-input pl-9"
+                      className="fv-input pl-10"
                     />
                   </div>
                   {errors.username && (
@@ -506,7 +471,7 @@ const LoginPage: React.FC = () => {
 
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <label htmlFor="login-password" className="text-xs font-medium text-[#5A625D]">
+                    <label htmlFor="login-password" className="text-xs font-medium text-[#5C6461]">
                       Password
                     </label>
                     <button
@@ -517,26 +482,26 @@ const LoginPage: React.FC = () => {
                         setForgotIdentifier('');
                         setViewMode('forgot_request');
                       }}
-                      className="text-xs font-medium text-[#C47A52] hover:text-[#9A5533] transition-colors"
+                      className="text-xs font-medium text-[#D18B58] hover:text-[#9B5929] transition-colors"
                     >
                       Forgot password?
                     </button>
                   </div>
                   <div className="relative">
-                    <Lock className="w-4 h-4 text-[#7B837E] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Lock className="w-4 h-4 text-[#828A86] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       id="login-password"
                       {...register('password')}
                       type={showPass ? 'text' : 'password'}
                       autoComplete="current-password"
                       placeholder="Enter your password"
-                      className="fv-input pl-9 pr-10"
+                      className="fv-input pl-10 pr-10"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPass((v) => !v)}
                       aria-label={showPass ? 'Hide password' : 'Show password'}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#7B837E] hover:text-[#1A1D1B]"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#828A86] hover:text-[#252B29]"
                     >
                       {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -547,7 +512,7 @@ const LoginPage: React.FC = () => {
                 </div>
 
                 {successMsg && (
-                  <div className="flex items-start gap-2 rounded-lg bg-[#DCE8DF]/60 border border-[#C1D5C6] px-3 py-2.5 text-xs text-[#172B25]">
+                  <div className="flex items-start gap-2 rounded-lg bg-[#A9BDAA]/25 border border-[#A9BDAA] px-3 py-2.5 text-xs text-[#142D25]">
                     <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
                     <span>{successMsg}</span>
                   </div>
@@ -563,7 +528,7 @@ const LoginPage: React.FC = () => {
                 <button
                   type="submit"
                   disabled={isSubmitting || authSuccess}
-                  className="fv-btn-primary w-full py-2.5"
+                  className="fv-btn-primary w-full py-2.5 mt-1"
                 >
                   {isSubmitting || authSuccess ? (
                     'Signing in...'
@@ -584,24 +549,24 @@ const LoginPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={resetToLogin}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5A625D] hover:text-[#1A1D1B] mb-3"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5C6461] hover:text-[#252B29] mb-3"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                   Back to sign in
                 </button>
-                <h2 className="text-xl font-semibold text-[#1A1D1B]">Verify Your Identity</h2>
-                <p className="text-sm text-[#5A625D] mt-1">
+                <h2 className="text-xl font-semibold text-[#252B29]">Verify Your Identity</h2>
+                <p className="text-sm text-[#5C6461] mt-1">
                   {otpChallenge.username}
                   {otpChallenge.role ? ` • ${ROLE_LABELS[otpChallenge.role]}` : ''}
                 </p>
               </div>
 
-              <div className="flex items-center justify-between rounded-lg bg-[#FAFAF7] border border-[#E4E2DC] px-3.5 py-2.5 mb-5 text-xs">
-                <span className="flex items-center gap-1.5 text-[#5A625D] truncate">
-                  <Mail className="w-3.5 h-3.5 text-[#172B25] shrink-0" />
-                  Sent to <strong className="text-[#1A1D1B]">{otpChallenge.maskedEmail}</strong>
+              <div className="flex items-center justify-between rounded-lg bg-[#FBF9F5] border border-[#E6E3DA] px-3.5 py-2.5 mb-5 text-xs">
+                <span className="flex items-center gap-1.5 text-[#5C6461] truncate">
+                  <Mail className="w-3.5 h-3.5 text-[#142D25] shrink-0" />
+                  Sent to <strong className="text-[#252B29]">{otpChallenge.maskedEmail}</strong>
                 </span>
-                <span className="flex items-center gap-1 font-mono font-medium text-[#172B25] shrink-0 ml-2">
+                <span className="flex items-center gap-1 font-mono font-medium text-[#142D25] shrink-0 ml-2">
                   <Clock className="w-3.5 h-3.5" />
                   {formatCountdown(otpChallenge.expiresLeft)}
                 </span>
@@ -619,7 +584,7 @@ const LoginPage: React.FC = () => {
                 </div>
 
                 {successMsg && (
-                  <div className="flex items-start gap-2 rounded-lg bg-[#DCE8DF]/60 border border-[#C1D5C6] px-3 py-2 text-xs text-[#172B25]">
+                  <div className="flex items-start gap-2 rounded-lg bg-[#A9BDAA]/25 border border-[#A9BDAA] px-3 py-2 text-xs text-[#142D25]">
                     <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
                     <span>{successMsg}</span>
                   </div>
@@ -641,7 +606,7 @@ const LoginPage: React.FC = () => {
                     type="button"
                     onClick={onResendOtp}
                     disabled={otpChallenge.cooldownLeft > 0 || resending}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#172B25] hover:underline disabled:text-[#7B837E]"
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#142D25] hover:underline disabled:text-[#828A86]"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${resending ? 'animate-spin' : ''}`} />
                     {otpChallenge.cooldownLeft > 0
@@ -659,13 +624,13 @@ const LoginPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={resetToLogin}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5A625D] hover:text-[#1A1D1B] mb-3"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5C6461] hover:text-[#252B29] mb-3"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                   Back to sign in
                 </button>
-                <h2 className="text-xl font-semibold text-[#1A1D1B]">Reset Password</h2>
-                <p className="text-sm text-[#5A625D] mt-1">
+                <h2 className="text-xl font-semibold text-[#252B29]">Reset Password</h2>
+                <p className="text-sm text-[#5C6461] mt-1">
                   Enter your username or registered email to receive a 6-digit verification code.
                 </p>
               </div>
@@ -676,14 +641,14 @@ const LoginPage: React.FC = () => {
                     Username or Email Address
                   </label>
                   <div className="relative">
-                    <KeyRound className="w-4 h-4 text-[#7B837E] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <KeyRound className="w-4 h-4 text-[#828A86] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       id="forgot-identifier"
                       type="text"
                       value={forgotIdentifier}
                       onChange={(e) => setForgotIdentifier(e.target.value)}
                       placeholder="e.g. 717825F255 or email@college.edu"
-                      className="fv-input pl-9"
+                      className="fv-input pl-10"
                     />
                   </div>
                 </div>
@@ -708,13 +673,13 @@ const LoginPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={resetToLogin}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5A625D] hover:text-[#1A1D1B] mb-3"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5C6461] hover:text-[#252B29] mb-3"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                   Back to sign in
                 </button>
-                <h2 className="text-xl font-semibold text-[#1A1D1B]">Set New Password</h2>
-                <p className="text-sm text-[#5A625D] mt-1">
+                <h2 className="text-xl font-semibold text-[#252B29]">Set New Password</h2>
+                <p className="text-sm text-[#5C6461] mt-1">
                   Enter the 6-digit OTP sent to {otpChallenge.maskedEmail}.
                 </p>
               </div>
@@ -735,20 +700,20 @@ const LoginPage: React.FC = () => {
                     New Password
                   </label>
                   <div className="relative">
-                    <Lock className="w-4 h-4 text-[#7B837E] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Lock className="w-4 h-4 text-[#828A86] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       id="reset-new-password"
                       type={showNewPass ? 'text' : 'password'}
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                       placeholder="At least 6 characters"
-                      className="fv-input pl-9 pr-10"
+                      className="fv-input pl-10 pr-10"
                     />
                     <button
                       type="button"
                       onClick={() => setShowNewPass((v) => !v)}
                       aria-label={showNewPass ? 'Hide password' : 'Show password'}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#7B837E] hover:text-[#1A1D1B]"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#828A86] hover:text-[#252B29]"
                     >
                       {showNewPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -756,7 +721,7 @@ const LoginPage: React.FC = () => {
                 </div>
 
                 {successMsg && (
-                  <div className="flex items-start gap-2 rounded-lg bg-[#DCE8DF]/60 border border-[#C1D5C6] px-3 py-2 text-xs text-[#172B25]">
+                  <div className="flex items-start gap-2 rounded-lg bg-[#A9BDAA]/25 border border-[#A9BDAA] px-3 py-2 text-xs text-[#142D25]">
                     <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
                     <span>{successMsg}</span>
                   </div>
