@@ -55,9 +55,13 @@ class MealTransactionStatus(str, Enum):
 class MealSessionConfig(Base):
     """Master schedule and default daily menu configuration for the 4 meal slots."""
     __tablename__ = "meal_session_configs"
+    __table_args__ = (UniqueConstraint("catering_id", "meal_type", name="uq_catering_meal_config"),)
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
-    meal_type: Mapped[str] = mapped_column(String(20), unique=True, nullable=False)
+    catering_id: Mapped[int] = mapped_column(
+        ForeignKey("caterings.id", ondelete="CASCADE"), default=1, index=True, nullable=False
+    )
+    meal_type: Mapped[str] = mapped_column(String(20), nullable=False)
     display_name: Mapped[str] = mapped_column(String(40), nullable=False)
     start_time: Mapped[time] = mapped_column(Time, nullable=False)
     end_time: Mapped[time] = mapped_column(Time, nullable=False)
@@ -73,10 +77,13 @@ class MealSession(Base):
     """Concrete daily meal session instance for a specific calendar date and meal type."""
     __tablename__ = "meal_sessions"
     __table_args__ = (
-        UniqueConstraint("session_date", "meal_type", name="uq_session_date_meal_type"),
+        UniqueConstraint("catering_id", "session_date", "meal_type", name="uq_catering_session_date_meal"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    catering_id: Mapped[int] = mapped_column(
+        ForeignKey("caterings.id", ondelete="CASCADE"), default=1, index=True, nullable=False
+    )
     session_date: Mapped[date] = mapped_column(Date, index=True, nullable=False)
     meal_type: Mapped[str] = mapped_column(String(20), index=True, nullable=False)
     start_time: Mapped[time] = mapped_column(Time, nullable=False)
@@ -95,6 +102,9 @@ class MealToken(Base):
     __tablename__ = "meal_tokens"
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    catering_id: Mapped[int] = mapped_column(
+        ForeignKey("caterings.id", ondelete="CASCADE"), default=1, index=True, nullable=False
+    )
     student_id: Mapped[int] = mapped_column(ForeignKey("students.id", ondelete="CASCADE"), index=True, nullable=False)
     meal_session_id: Mapped[int] = mapped_column(
         ForeignKey("meal_sessions.id", ondelete="CASCADE"), index=True, nullable=False
@@ -122,6 +132,9 @@ class MealCollection(Base):
     )
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    catering_id: Mapped[int] = mapped_column(
+        ForeignKey("caterings.id", ondelete="CASCADE"), default=1, index=True, nullable=False
+    )
     student_id: Mapped[int] = mapped_column(ForeignKey("students.id", ondelete="CASCADE"), index=True, nullable=False)
     meal_session_id: Mapped[int] = mapped_column(
         ForeignKey("meal_sessions.id", ondelete="CASCADE"), index=True, nullable=False
@@ -149,6 +162,9 @@ class MealTransaction(Base):
     )
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    catering_id: Mapped[int] = mapped_column(
+        ForeignKey("caterings.id", ondelete="CASCADE"), default=1, index=True, nullable=False
+    )
     student_id: Mapped[int] = mapped_column(ForeignKey("students.id", ondelete="CASCADE"), index=True, nullable=False)
     meal_id: Mapped[int] = mapped_column(
         ForeignKey("meal_sessions.id", ondelete="CASCADE"), index=True, nullable=False
@@ -183,10 +199,13 @@ class WeeklyMenuEntry(Base):
     """Weekly meal timetable cell storing separate Veg & Non-Veg dishes per weekday and meal."""
     __tablename__ = "weekly_menu_entries"
     __table_args__ = (
-        UniqueConstraint("day_of_week", "meal_type", name="uq_weekly_day_meal"),
+        UniqueConstraint("catering_id", "day_of_week", "meal_type", name="uq_catering_weekly_day_meal"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    catering_id: Mapped[int] = mapped_column(
+        ForeignKey("caterings.id", ondelete="CASCADE"), default=1, index=True, nullable=False
+    )
     day_of_week: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
     meal_type: Mapped[str] = mapped_column(String(20), index=True, nullable=False)
     regular_dish: Mapped[str] = mapped_column(Text, default="", nullable=False)
@@ -207,10 +226,13 @@ class DateMealMenu(Base):
     """Date-specific meal menu entry prepared in advance by Admin."""
     __tablename__ = "date_meal_menus"
     __table_args__ = (
-        UniqueConstraint("meal_date", "meal_type", name="uq_date_meal_menu"),
+        UniqueConstraint("catering_id", "meal_date", "meal_type", name="uq_catering_date_meal_menu"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    catering_id: Mapped[int] = mapped_column(
+        ForeignKey("caterings.id", ondelete="CASCADE"), default=1, index=True, nullable=False
+    )
     meal_date: Mapped[date] = mapped_column(Date, index=True, nullable=False)
     meal_type: Mapped[str] = mapped_column(String(20), index=True, nullable=False)
     veg_dish: Mapped[str] = mapped_column(Text, default="", nullable=False)

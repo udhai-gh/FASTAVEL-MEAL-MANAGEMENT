@@ -20,6 +20,14 @@ import { sha256Hex } from '../services/meal';
 const adminRouter = new Hono<{ Bindings: Env; Variables: AppVariables }>();
 adminRouter.use('*', requireAuth('ADMIN'));
 
+function requireAdminCateringId(c: { get: (k: 'user') => AppVariables['user'] }): number {
+  const user = c.get('user');
+  if (!user.catering_id) {
+    throw new ApiError(403, 'NO_CATERING_ASSIGNED', 'Admin account is not assigned to any catering.');
+  }
+  return user.catering_id;
+}
+
 const ID_CODE_RE = /^[A-Za-z0-9_-]{2,40}$/;
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
@@ -303,8 +311,9 @@ async function readUploadRows(
 // Dashboard
 // ---------------------------------------------------------------------------
 adminRouter.get('/dashboard', async (c) => {
+  const cateringId = requireAdminCateringId(c);
   const { dateStr, timeStr, istIso } = getKolkataDateAndTime();
-  const sessions = await ensureSessionsForDate(c.env.DB, dateStr);
+  const sessions = await ensureSessionsForDate(c.env.DB, dateStr, cateringId);
 
   const stCounts = await c.env.DB.prepare(
     `SELECT
@@ -312,8 +321,11 @@ adminRouter.get('/dashboard', async (c) => {
        SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END) AS active,
        SUM(CASE WHEN is_active = 1 AND food_category = 'VEG' THEN 1 ELSE 0 END) AS veg,
        SUM(CASE WHEN is_active = 1 AND food_category = 'NON_VEG' THEN 1 ELSE 0 END) AS non_veg
-     FROM students`
-  ).first<{ total: number; active: number | null; veg: number | null; non_veg: number | null }>();
+     FROM students
+     WHERE catering_id = ?`
+  )
+    .bind(cateringId)
+    .first<{ total: number; active: number | null; veg: number | null; non_veg: number | null }>();
 
   const totalStudents = stCounts?.total ?? 0;
   const activeStudents = stCounts?.active ?? 0;
@@ -355,9 +367,9 @@ adminRouter.get('/dashboard', async (c) => {
   });
 
   const rejRow = await c.env.DB.prepare(
-    'SELECT COUNT(*) AS cnt FROM rejected_scan_attempts WHERE substr(created_at, 1, 10) = ?'
+    'SELECT COUNT(*) AS cnt FROM rejected_scan_attempts WHERE catering_id = ? AND substr(created_at, 1, 10) = ?'
   )
-    .bind(dateStr)
+    .bind(cateringId, dateStr)
     .first<{ cnt: number }>();
 
   return c.json({
@@ -382,10 +394,11 @@ adminRouter.get('/dashboard', async (c) => {
 // Students CRUD + Bulk Delete + Excel/CSV Import & Export
 // ---------------------------------------------------------------------------
 adminRouter.get('/students', async (c) => {
+  const cateringId = requireAdminCateringId(c);
   const search = c.req.query('search')?.trim().toLowerCase() || '';
   const category = c.req.query('food_category')?.trim().toUpperCase() || '';
-  const where: string[] = [];
-  const params: unknown[] = [];
+  const where: string[] = ['catering_id = ?'];
+  const params: unknown[] = [cateringId];
 
   if (search) {
     const like = `%${search}%`;
@@ -418,6 +431,7 @@ adminRouter.get('/students', async (c) => {
 
 adminRouter.post('/students', async (c) => {
   const admin = c.get('user');
+  const cateringId = requireAdminCateringId(c);
   const body = await c.req.json<{
     student_id?: string;
     name?: string;
@@ -459,26 +473,26 @@ adminRouter.post('/students', async (c) => {
   const nowIso = nowUtcIso();
 
   const uRes = await c.env.DB.prepare(
-    `INSERT INTO users (username, email, password_hash, role, account_status, first_login_completed, is_active, created_at, updated_at)
-     VALUES (?, ?, ?, 'STUDENT', 'ACTIVE', 0, 1, ?, ?)`
+    `INSERT INTO users (catering_id, username, email, password_hash, role, account_status, first_login_completed, is_active, created_at, updated_at)
+     VALUES (?, ?, ?, ?, 'STUDENT', 'ACTIVE', 0, 1, ?, ?)`
   )
-    .bind(sid, cleanEmail, pwHash, nowIso, nowIso)
+    .bind(cateringId, sid, cleanEmail, pwHash, nowIso, nowIso)
     .run();
   const userId = Number(uRes.meta.last_row_id);
 
   const sRes = await c.env.DB.prepare(
     `INSERT INTO students
-     (user_id, student_id, email, password_hash, name, department, hostel_name, food_category, first_login_completed, account_status, is_active, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 'ACTIVE', 1, ?, ?)`
+     (catering_id, user_id, student_id, email, password_hash, name, department, hostel_name, food_category, first_login_completed, account_status, is_active, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'ACTIVE', 1, ?, ?)`
   )
-    .bind(userId, sid, cleanEmail, pwHash, name, dept, hostel, category, nowIso, nowIso)
+    .bind(cateringId, userId, sid, cleanEmail, pwHash, name, dept, hostel, category, nowIso, nowIso)
     .run();
 
   await c.env.DB.prepare(
-    `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, metadata_json, created_at)
-     VALUES (?, 'STUDENT_CREATED', 'Student', ?, ?, ?)`
+    `INSERT INTO audit_logs (catering_id, user_id, action, entity_type, entity_id, metadata_json, created_at)
+     VALUES (?, ?, 'STUDENT_CREATED', 'Student', ?, ?, ?)`
   )
-    .bind(admin.id, String(sRes.meta.last_row_id), JSON.stringify({ student_id: sid, email: cleanEmail }), nowIso)
+    .bind(cateringId, admin.id, String(sRes.meta.last_row_id), JSON.stringify({ student_id: sid, email: cleanEmail }), nowIso)
     .run();
 
   return c.json(
@@ -501,8 +515,11 @@ adminRouter.post('/students', async (c) => {
 });
 
 adminRouter.put('/students/:studentDbId', async (c) => {
+  const cateringId = requireAdminCateringId(c);
   const id = Number(c.req.param('studentDbId'));
-  const st = await c.env.DB.prepare('SELECT * FROM students WHERE id = ?').bind(id).first<StudentRow>();
+  const st = await c.env.DB.prepare('SELECT * FROM students WHERE id = ? AND catering_id = ?')
+    .bind(id, cateringId)
+    .first<StudentRow>();
   if (!st) throw new ApiError(404, 'NOT_FOUND', 'Student not found.');
 
   const body = await c.req.json<{
@@ -566,8 +583,11 @@ adminRouter.put('/students/:studentDbId', async (c) => {
 });
 
 adminRouter.patch('/students/:studentDbId/status', async (c) => {
+  const cateringId = requireAdminCateringId(c);
   const id = Number(c.req.param('studentDbId'));
-  const st = await c.env.DB.prepare('SELECT * FROM students WHERE id = ?').bind(id).first<StudentRow>();
+  const st = await c.env.DB.prepare('SELECT * FROM students WHERE id = ? AND catering_id = ?')
+    .bind(id, cateringId)
+    .first<StudentRow>();
   if (!st) throw new ApiError(404, 'NOT_FOUND', 'Student not found.');
   const body = await c.req.json<{ is_active?: boolean }>().catch(() => ({} as { is_active?: boolean }));
   const active = typeof body.is_active === 'boolean' ? (body.is_active ? 1 : 0) : st.is_active === 1 ? 0 : 1;
@@ -608,13 +628,14 @@ async function permanentlyDeleteStudent(db: D1Database, st: StudentRow): Promise
 }
 
 adminRouter.delete('/students', async (c) => {
+  const cateringId = requireAdminCateringId(c);
   const body = await c.req.json<{ student_ids?: number[] }>();
   const ids = Array.isArray(body.student_ids) ? body.student_ids.map(Number).filter((n) => n > 0) : [];
   if (!ids.length) throw new ApiError(422, 'VALIDATION_ERROR', 'student_ids list is required.');
 
   const placeholders = ids.map(() => '?').join(',');
-  const rows = await c.env.DB.prepare(`SELECT * FROM students WHERE id IN (${placeholders})`)
-    .bind(...ids)
+  const rows = await c.env.DB.prepare(`SELECT * FROM students WHERE catering_id = ? AND id IN (${placeholders})`)
+    .bind(cateringId, ...ids)
     .all<StudentRow>();
   for (const st of rows.results) {
     await permanentlyDeleteStudent(c.env.DB, st);
@@ -627,8 +648,11 @@ adminRouter.delete('/students', async (c) => {
 });
 
 adminRouter.delete('/students/:studentDbId', async (c) => {
+  const cateringId = requireAdminCateringId(c);
   const id = Number(c.req.param('studentDbId'));
-  const st = await c.env.DB.prepare('SELECT * FROM students WHERE id = ?').bind(id).first<StudentRow>();
+  const st = await c.env.DB.prepare('SELECT * FROM students WHERE id = ? AND catering_id = ?')
+    .bind(id, cateringId)
+    .first<StudentRow>();
   if (!st) throw new ApiError(404, 'NOT_FOUND', 'Student not found.');
   await permanentlyDeleteStudent(c.env.DB, st);
   return c.json({
@@ -690,7 +714,10 @@ adminRouter.get('/students/bulk-import/template', (c) => {
 });
 
 adminRouter.get('/students/export-excel', async (c) => {
-  const rows = await c.env.DB.prepare('SELECT * FROM students ORDER BY student_id ASC').all<StudentRow>();
+  const cateringId = requireAdminCateringId(c);
+  const rows = await c.env.DB.prepare('SELECT * FROM students WHERE catering_id = ? ORDER BY student_id ASC')
+    .bind(cateringId)
+    .all<StudentRow>();
   const buf = toXlsxBytes(
     'Students Export',
     ['Student ID', 'Name', 'Email', 'Department', 'Hostel', 'Food Category', 'Status', 'Created At'],
@@ -710,7 +737,7 @@ adminRouter.get('/students/export-excel', async (c) => {
 
 const EMAIL_VALID_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
-async function validateStudentImport(db: D1Database, req: Request) {
+async function validateStudentImport(db: D1Database, req: Request, cateringId: number) {
   const { filename, rows, rowPhotos, zipBuffer, overwriteExisting } = await readUploadRows(req, STUDENT_ALIASES, [
     'student_id',
     'name',
@@ -720,7 +747,10 @@ async function validateStudentImport(db: D1Database, req: Request) {
   ]);
   const { photos: zipPhotos, invalidFiles: invalidPhotoFiles } = extractZipPhotos(zipBuffer);
   const existingUsers = await db.prepare('SELECT id, LOWER(username) AS u, LOWER(email) AS e FROM users').all<{ id: number; u: string; e: string }>();
-  const existingStudents = await db.prepare('SELECT id, user_id, UPPER(student_id) AS sid FROM students').all<{ id: number; user_id: number; sid: string }>();
+  const existingStudents = await db
+    .prepare('SELECT id, user_id, UPPER(student_id) AS sid FROM students WHERE catering_id = ?')
+    .bind(cateringId)
+    .all<{ id: number; user_id: number; sid: string }>();
   const dbUsernames = new Set(existingUsers.results.map((r) => r.u));
   const dbEmailToUserId = new Map(existingUsers.results.map((r) => [r.e, r.id]));
   const existingStudentBySid = new Map(existingStudents.results.map((r) => [r.sid, r]));
@@ -873,7 +903,8 @@ async function validateStudentImport(db: D1Database, req: Request) {
 }
 
 adminRouter.post('/students/bulk-import/preview', async (c) => {
-  const res = await validateStudentImport(c.env.DB, c.req.raw);
+  const cateringId = requireAdminCateringId(c);
+  const res = await validateStudentImport(c.env.DB, c.req.raw, cateringId);
   return c.json({
     success: true,
     data: {
@@ -888,7 +919,8 @@ adminRouter.post('/students/bulk-import/preview', async (c) => {
 });
 
 adminRouter.post('/students/bulk-import/commit', async (c) => {
-  const res = await validateStudentImport(c.env.DB, c.req.raw);
+  const cateringId = requireAdminCateringId(c);
+  const res = await validateStudentImport(c.env.DB, c.req.raw, cateringId);
   const validRows = res.validated.filter((r) => r.status === 'valid');
   const createRows = validRows.filter((r) => r.action === 'create');
   const updateRows = validRows.filter((r) => r.action === 'update');
@@ -897,16 +929,17 @@ adminRouter.post('/students/bulk-import/commit', async (c) => {
   for (const r of createRows) {
     const pwHash = await hashPassword(defaultStudentPassword(r.student_id));
     const uRes = await c.env.DB.prepare(
-      `INSERT INTO users (username, email, password_hash, role, account_status, first_login_completed, is_active, created_at, updated_at)
-       VALUES (?, ?, ?, 'STUDENT', 'ACTIVE', 0, 1, ?, ?)`
+      `INSERT INTO users (catering_id, username, email, password_hash, role, account_status, first_login_completed, is_active, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'STUDENT', 'ACTIVE', 0, 1, ?, ?)`
     )
-      .bind(r.student_id, r.email, pwHash, nowIso, nowIso)
+      .bind(cateringId, r.student_id, r.email, pwHash, nowIso, nowIso)
       .run();
     await c.env.DB.prepare(
-      `INSERT INTO students (user_id, student_id, email, password_hash, name, department, hostel_name, food_category, profile_photo_url, first_login_completed, account_status, is_active, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'ACTIVE', 1, ?, ?)`
+      `INSERT INTO students (catering_id, user_id, student_id, email, password_hash, name, department, hostel_name, food_category, profile_photo_url, first_login_completed, account_status, is_active, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'ACTIVE', 1, ?, ?)`
     )
       .bind(
+        cateringId,
         Number(uRes.meta.last_row_id),
         r.student_id,
         r.email,
@@ -923,8 +956,8 @@ adminRouter.post('/students/bulk-import/commit', async (c) => {
   }
 
   for (const r of updateRows) {
-    const st = await c.env.DB.prepare('SELECT id, user_id, profile_photo_url FROM students WHERE UPPER(student_id) = ?')
-      .bind(r.student_id)
+    const st = await c.env.DB.prepare('SELECT id, user_id, profile_photo_url FROM students WHERE catering_id = ? AND UPPER(student_id) = ?')
+      .bind(cateringId, r.student_id)
       .first<{ id: number; user_id: number; profile_photo_url: string | null }>();
     if (!st) continue;
     const nextPhoto = r.profile_photo_url ?? st.profile_photo_url ?? null;
@@ -976,6 +1009,7 @@ function isValidPhotoDataUrl(dataUrl: string): boolean {
 
 adminRouter.post('/students/bulk-photos', async (c) => {
   const admin = c.get('user');
+  const cateringId = requireAdminCateringId(c);
   const body = await c.req.json<{
     items?: Array<{ student_id?: string; photo_data_url?: string }>;
   }>();
@@ -997,9 +1031,9 @@ adminRouter.post('/students/bulk-photos', async (c) => {
       continue;
     }
     const res = await c.env.DB.prepare(
-      'UPDATE students SET profile_photo_url = ?, updated_at = ? WHERE UPPER(student_id) = ?'
+      'UPDATE students SET profile_photo_url = ?, updated_at = ? WHERE catering_id = ? AND UPPER(student_id) = ?'
     )
-      .bind(dataUrl, nowIso, sid)
+      .bind(dataUrl, nowIso, cateringId, sid)
       .run();
     if ((res.meta.changes ?? 0) > 0) {
       updatedCount++;
@@ -1010,10 +1044,11 @@ adminRouter.post('/students/bulk-photos', async (c) => {
 
   if (updatedCount > 0) {
     await c.env.DB.prepare(
-      `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, metadata_json, created_at)
-       VALUES (?, 'STUDENTS_BULK_PHOTOS_UPLOADED', 'Student', 'bulk', ?, ?)`
+      `INSERT INTO audit_logs (catering_id, user_id, action, entity_type, entity_id, metadata_json, created_at)
+       VALUES (?, ?, 'STUDENTS_BULK_PHOTOS_UPLOADED', 'Student', 'bulk', ?, ?)`
     )
       .bind(
+        cateringId,
         admin.id,
         JSON.stringify({ updated_count: updatedCount, invalid_count: invalidCount, unmatched_count: unmatchedIds.length }),
         nowIso
@@ -1039,8 +1074,11 @@ adminRouter.get('/students/bulk-delete/template', () => {
 });
 
 adminRouter.post('/students/bulk-delete/preview', async (c) => {
+  const cateringId = requireAdminCateringId(c);
   const { filename, rows } = await readUploadRows(c.env.DB ? c.req.raw : c.req.raw, { 'student id': 'student_id', student_id: 'student_id' }, ['student_id']);
-  const allSt = await c.env.DB.prepare('SELECT id, UPPER(student_id) AS sid, name, email, department FROM students').all<{
+  const allSt = await c.env.DB.prepare('SELECT id, UPPER(student_id) AS sid, name, email, department FROM students WHERE catering_id = ?')
+    .bind(cateringId)
+    .all<{
     id: number;
     sid: string;
     name: string;
@@ -1079,8 +1117,9 @@ adminRouter.post('/students/bulk-delete/preview', async (c) => {
 });
 
 adminRouter.post('/students/bulk-delete/commit', async (c) => {
+  const cateringId = requireAdminCateringId(c);
   const { filename, rows } = await readUploadRows(c.req.raw, { 'student id': 'student_id', student_id: 'student_id' }, ['student_id']);
-  const allSt = await c.env.DB.prepare('SELECT * FROM students').all<StudentRow>();
+  const allSt = await c.env.DB.prepare('SELECT * FROM students WHERE catering_id = ?').bind(cateringId).all<StudentRow>();
   const bySid = new Map(allSt.results.map((s) => [s.student_id.toUpperCase(), s]));
   let deleted = 0;
   const skipped: Array<Record<string, unknown>> = [];
@@ -1105,7 +1144,10 @@ adminRouter.post('/students/bulk-delete/commit', async (c) => {
 // Food Servers CRUD + Excel/CSV Import & Export
 // ---------------------------------------------------------------------------
 adminRouter.get('/servers', async (c) => {
-  const rows = await c.env.DB.prepare('SELECT * FROM food_servers ORDER BY server_code ASC').all<FoodServerRow>();
+  const cateringId = requireAdminCateringId(c);
+  const rows = await c.env.DB.prepare('SELECT * FROM food_servers WHERE catering_id = ? ORDER BY server_code ASC')
+    .bind(cateringId)
+    .all<FoodServerRow>();
   return c.json({
     success: true,
     data: rows.results.map((s) => ({
@@ -1122,6 +1164,7 @@ adminRouter.get('/servers', async (c) => {
 });
 
 adminRouter.post('/servers', async (c) => {
+  const cateringId = requireAdminCateringId(c);
   const body = await c.req.json<{
     server_code?: string;
     email?: string;
@@ -1148,16 +1191,16 @@ adminRouter.post('/servers', async (c) => {
   const pwHash = await hashPassword(pw);
   const nowIso = nowUtcIso();
   const uRes = await c.env.DB.prepare(
-    `INSERT INTO users (username, email, password_hash, role, account_status, first_login_completed, is_active, created_at, updated_at)
-     VALUES (?, ?, ?, 'FOOD_SERVER', 'ACTIVE', 0, 1, ?, ?)`
+    `INSERT INTO users (catering_id, username, email, password_hash, role, account_status, first_login_completed, is_active, created_at, updated_at)
+     VALUES (?, ?, ?, ?, 'FOOD_SERVER', 'ACTIVE', 0, 1, ?, ?)`
   )
-    .bind(code, email, pwHash, nowIso, nowIso)
+    .bind(cateringId, code, email, pwHash, nowIso, nowIso)
     .run();
   const sRes = await c.env.DB.prepare(
-    `INSERT INTO food_servers (user_id, server_code, email, name, counter_name, is_active, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, 1, ?, ?)`
+    `INSERT INTO food_servers (catering_id, user_id, server_code, email, name, counter_name, is_active, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)`
   )
-    .bind(Number(uRes.meta.last_row_id), code, email, name, counter, nowIso, nowIso)
+    .bind(cateringId, Number(uRes.meta.last_row_id), code, email, name, counter, nowIso, nowIso)
     .run();
 
   return c.json(
@@ -1171,8 +1214,11 @@ adminRouter.post('/servers', async (c) => {
 });
 
 adminRouter.put('/servers/:serverId', async (c) => {
+  const cateringId = requireAdminCateringId(c);
   const id = Number(c.req.param('serverId'));
-  const srv = await c.env.DB.prepare('SELECT * FROM food_servers WHERE id = ?').bind(id).first<FoodServerRow>();
+  const srv = await c.env.DB.prepare('SELECT * FROM food_servers WHERE id = ? AND catering_id = ?')
+    .bind(id, cateringId)
+    .first<FoodServerRow>();
   if (!srv) throw new ApiError(404, 'NOT_FOUND', 'Food server not found.');
   const body = await c.req.json<{ name?: string; email?: string; counter_name?: string; is_active?: boolean }>();
   const name = body.name?.trim() || srv.name;
@@ -1206,8 +1252,11 @@ adminRouter.put('/servers/:serverId', async (c) => {
 });
 
 adminRouter.patch('/servers/:serverId/status', async (c) => {
+  const cateringId = requireAdminCateringId(c);
   const id = Number(c.req.param('serverId'));
-  const srv = await c.env.DB.prepare('SELECT * FROM food_servers WHERE id = ?').bind(id).first<FoodServerRow>();
+  const srv = await c.env.DB.prepare('SELECT * FROM food_servers WHERE id = ? AND catering_id = ?')
+    .bind(id, cateringId)
+    .first<FoodServerRow>();
   if (!srv) throw new ApiError(404, 'NOT_FOUND', 'Food server not found.');
   const body = await c.req.json<{ is_active?: boolean }>().catch(() => ({} as { is_active?: boolean }));
   const active = typeof body.is_active === 'boolean' ? (body.is_active ? 1 : 0) : srv.is_active === 1 ? 0 : 1;
@@ -1237,8 +1286,11 @@ async function permanentlyDeleteServer(db: D1Database, srv: FoodServerRow): Prom
 }
 
 adminRouter.delete('/servers/:serverId', async (c) => {
+  const cateringId = requireAdminCateringId(c);
   const id = Number(c.req.param('serverId'));
-  const srv = await c.env.DB.prepare('SELECT * FROM food_servers WHERE id = ?').bind(id).first<FoodServerRow>();
+  const srv = await c.env.DB.prepare('SELECT * FROM food_servers WHERE id = ? AND catering_id = ?')
+    .bind(id, cateringId)
+    .first<FoodServerRow>();
   if (!srv) throw new ApiError(404, 'NOT_FOUND', 'Food server not found.');
   await permanentlyDeleteServer(c.env.DB, srv);
   return c.json({
@@ -1249,7 +1301,10 @@ adminRouter.delete('/servers/:serverId', async (c) => {
 });
 
 adminRouter.get('/servers/export-excel', async (c) => {
-  const rows = await c.env.DB.prepare('SELECT * FROM food_servers ORDER BY server_code ASC').all<FoodServerRow>();
+  const cateringId = requireAdminCateringId(c);
+  const rows = await c.env.DB.prepare('SELECT * FROM food_servers WHERE catering_id = ? ORDER BY server_code ASC')
+    .bind(cateringId)
+    .all<FoodServerRow>();
   const buf = toXlsxBytes(
     'Servers Export',
     ['Server ID', 'Name', 'Email', 'Counter', 'Status', 'Created At'],
@@ -1361,6 +1416,7 @@ adminRouter.post('/servers/bulk-import/preview', async (c) => {
 });
 
 adminRouter.post('/servers/bulk-import/commit', async (c) => {
+  const cateringId = requireAdminCateringId(c);
   const res = await validateServerImport(c.env.DB, c.req.raw);
   const validRows = res.validated.filter((r) => r.status === 'valid');
   const pwHash = await hashPassword('Server@1234');
@@ -1368,16 +1424,16 @@ adminRouter.post('/servers/bulk-import/commit', async (c) => {
 
   for (const r of validRows) {
     const uRes = await c.env.DB.prepare(
-      `INSERT INTO users (username, email, password_hash, role, account_status, first_login_completed, is_active, created_at, updated_at)
-       VALUES (?, ?, ?, 'FOOD_SERVER', 'ACTIVE', 0, 1, ?, ?)`
+      `INSERT INTO users (catering_id, username, email, password_hash, role, account_status, first_login_completed, is_active, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'FOOD_SERVER', 'ACTIVE', 0, 1, ?, ?)`
     )
-      .bind(r.server_code, r.email, pwHash, nowIso, nowIso)
+      .bind(cateringId, r.server_code, r.email, pwHash, nowIso, nowIso)
       .run();
     await c.env.DB.prepare(
-      `INSERT INTO food_servers (user_id, server_code, email, name, counter_name, is_active, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, 1, ?, ?)`
+      `INSERT INTO food_servers (catering_id, user_id, server_code, email, name, counter_name, is_active, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)`
     )
-      .bind(Number(uRes.meta.last_row_id), r.server_code, r.email, r.name, r.counter_name, nowIso, nowIso)
+      .bind(cateringId, Number(uRes.meta.last_row_id), r.server_code, r.email, r.name, r.counter_name, nowIso, nowIso)
       .run();
   }
 
@@ -1404,8 +1460,11 @@ adminRouter.get('/servers/bulk-delete/template', () => {
 });
 
 adminRouter.post('/servers/bulk-delete/preview', async (c) => {
+  const cateringId = requireAdminCateringId(c);
   const { filename, rows } = await readUploadRows(c.req.raw, SERVER_ALIASES, ['server_code']);
-  const all = await c.env.DB.prepare('SELECT * FROM food_servers').all<FoodServerRow>();
+  const all = await c.env.DB.prepare('SELECT * FROM food_servers WHERE catering_id = ?')
+    .bind(cateringId)
+    .all<FoodServerRow>();
   const byCode = new Map(all.results.map((s) => [s.server_code.toLowerCase(), s]));
   const previewRows = rows.map(({ rowNum, data }) => {
     const code = (data.server_code || '').trim().toLowerCase();
@@ -1438,8 +1497,11 @@ adminRouter.post('/servers/bulk-delete/preview', async (c) => {
 });
 
 adminRouter.post('/servers/bulk-delete/commit', async (c) => {
+  const cateringId = requireAdminCateringId(c);
   const { filename, rows } = await readUploadRows(c.req.raw, SERVER_ALIASES, ['server_code']);
-  const all = await c.env.DB.prepare('SELECT * FROM food_servers').all<FoodServerRow>();
+  const all = await c.env.DB.prepare('SELECT * FROM food_servers WHERE catering_id = ?')
+    .bind(cateringId)
+    .all<FoodServerRow>();
   const byCode = new Map(all.results.map((s) => [s.server_code.toLowerCase(), s]));
   let deleted = 0;
   const skipped: Array<Record<string, unknown>> = [];
@@ -1464,11 +1526,14 @@ adminRouter.post('/servers/bulk-delete/commit', async (c) => {
 // Meal Configs & Weekly Timetable
 // ---------------------------------------------------------------------------
 adminRouter.get('/meal-configs', async (c) => {
+  const cateringId = requireAdminCateringId(c);
   const { dateStr, timeStr } = getKolkataDateAndTime();
-  await ensureDefaultConfigs(c.env.DB);
-  const sessions = await ensureSessionsForDate(c.env.DB, dateStr);
+  await ensureDefaultConfigs(c.env.DB, cateringId);
+  const sessions = await ensureSessionsForDate(c.env.DB, dateStr, cateringId);
   const sessionByType = new Map(sessions.map((s) => [s.meal_type, s]));
-  const configs = await c.env.DB.prepare('SELECT * FROM meal_session_configs').all<{
+  const configs = await c.env.DB.prepare('SELECT * FROM meal_session_configs WHERE catering_id = ?')
+    .bind(cateringId)
+    .all<{
     meal_type: string;
     display_name: string;
     start_time: string;
@@ -1505,6 +1570,7 @@ adminRouter.get('/meal-configs', async (c) => {
 });
 
 adminRouter.put('/meal-configs/:mealType', async (c) => {
+  const cateringId = requireAdminCateringId(c);
   const mealType = c.req.param('mealType').toUpperCase().trim();
   if (!MEAL_ORDER.includes(mealType as (typeof MEAL_ORDER)[number])) {
     throw new ApiError(400, 'INVALID_MEAL_TYPE', 'Invalid meal type.');
@@ -1522,9 +1588,9 @@ adminRouter.put('/meal-configs/:mealType', async (c) => {
     throw new ApiError(400, 'INVALID_TIME_RANGE', 'End time must be after start time.');
   }
 
-  await ensureDefaultConfigs(c.env.DB);
-  const cfg = await c.env.DB.prepare('SELECT display_name FROM meal_session_configs WHERE meal_type = ?')
-    .bind(mealType)
+  await ensureDefaultConfigs(c.env.DB, cateringId);
+  const cfg = await c.env.DB.prepare('SELECT display_name FROM meal_session_configs WHERE catering_id = ? AND meal_type = ?')
+    .bind(cateringId, mealType)
     .first<{ display_name: string }>();
   if (!cfg) throw new ApiError(404, 'NOT_FOUND', 'Meal config not found.');
 
@@ -1536,11 +1602,11 @@ adminRouter.put('/meal-configs/:mealType', async (c) => {
 
   await c.env.DB.batch([
     c.env.DB.prepare(
-      'UPDATE meal_session_configs SET start_time = ?, end_time = ?, is_enabled = ?, veg_menu = ?, non_veg_menu = ?, updated_at = ? WHERE meal_type = ?'
-    ).bind(startT, endT, enabled, vegMenu, nonVegMenu, nowIso, mealType),
+      'UPDATE meal_session_configs SET start_time = ?, end_time = ?, is_enabled = ?, veg_menu = ?, non_veg_menu = ?, updated_at = ? WHERE catering_id = ? AND meal_type = ?'
+    ).bind(startT, endT, enabled, vegMenu, nonVegMenu, nowIso, cateringId, mealType),
     c.env.DB.prepare(
-      'UPDATE meal_sessions SET start_time = ?, end_time = ?, is_enabled = ?, veg_menu = ?, non_veg_menu = ? WHERE session_date = ? AND meal_type = ?'
-    ).bind(startT, endT, enabled, vegMenu, nonVegMenu, dateStr, mealType),
+      'UPDATE meal_sessions SET start_time = ?, end_time = ?, is_enabled = ?, veg_menu = ?, non_veg_menu = ? WHERE catering_id = ? AND session_date = ? AND meal_type = ?'
+    ).bind(startT, endT, enabled, vegMenu, nonVegMenu, cateringId, dateStr, mealType),
   ]);
 
   return c.json({
@@ -1560,12 +1626,14 @@ adminRouter.put('/meal-configs/:mealType', async (c) => {
 });
 
 adminRouter.get('/weekly-timetable', async (c) => {
-  const data = await getAdminWeeklyTimetable(c.env.DB);
+  const cateringId = requireAdminCateringId(c);
+  const data = await getAdminWeeklyTimetable(c.env.DB, cateringId);
   return c.json({ success: true, data, message: 'Weekly meal timetable retrieved.' });
 });
 
 adminRouter.put('/weekly-timetable', async (c) => {
   const admin = c.get('user');
+  const cateringId = requireAdminCateringId(c);
   const body = await c.req.json<{
     entries: Array<{
       day_of_week: number;
@@ -1581,7 +1649,7 @@ adminRouter.put('/weekly-timetable', async (c) => {
     }>;
     publish: boolean;
   }>();
-  const data = await saveWeeklyTimetable(c.env.DB, body.entries || [], Boolean(body.publish), admin.id);
+  const data = await saveWeeklyTimetable(c.env.DB, body.entries || [], Boolean(body.publish), admin.id, cateringId);
   return c.json({
     success: true,
     data,
@@ -1592,9 +1660,9 @@ adminRouter.put('/weekly-timetable', async (c) => {
 // ---------------------------------------------------------------------------
 // Collections, Rejected Attempts & Audit Logs
 // ---------------------------------------------------------------------------
-async function queryCollections(db: D1Database, sessionDate?: string, mealType?: string, foodCategory?: string) {
-  const where: string[] = [];
-  const params: unknown[] = [];
+async function queryCollections(db: D1Database, cateringId: number, sessionDate?: string, mealType?: string, foodCategory?: string) {
+  const where: string[] = ['mc.catering_id = ?'];
+  const params: unknown[] = [cateringId];
   if (sessionDate) {
     where.push('ms.session_date = ?');
     params.push(sessionDate);
@@ -1636,8 +1704,10 @@ async function queryCollections(db: D1Database, sessionDate?: string, mealType?:
 }
 
 adminRouter.get('/collections', async (c) => {
+  const cateringId = requireAdminCateringId(c);
   const rows = await queryCollections(
     c.env.DB,
+    cateringId,
     c.req.query('session_date'),
     c.req.query('meal_type'),
     c.req.query('food_category')
@@ -1650,8 +1720,10 @@ adminRouter.get('/collections', async (c) => {
 });
 
 adminRouter.get('/collections/export', async (c) => {
+  const cateringId = requireAdminCateringId(c);
   const rows = await queryCollections(
     c.env.DB,
+    cateringId,
     c.req.query('session_date'),
     c.req.query('meal_type'),
     c.req.query('food_category')
@@ -1674,7 +1746,7 @@ adminRouter.get('/collections/export', async (c) => {
   );
 });
 
-async function queryRejectedAttempts(db: D1Database) {
+async function queryRejectedAttempts(db: D1Database, cateringId: number) {
   return (
     await db
       .prepare(
@@ -1683,9 +1755,11 @@ async function queryRejectedAttempts(db: D1Database) {
          FROM rejected_scan_attempts r
          LEFT JOIN students st ON st.id = r.student_id
          LEFT JOIN food_servers fs ON fs.id = r.server_id
+         WHERE r.catering_id = ?
          ORDER BY r.created_at DESC
          LIMIT 200`
       )
+      .bind(cateringId)
       .all<{
         id: number;
         reason: string;
@@ -1701,12 +1775,14 @@ async function queryRejectedAttempts(db: D1Database) {
 }
 
 adminRouter.get('/rejected-attempts', async (c) => {
-  const rows = await queryRejectedAttempts(c.env.DB);
+  const cateringId = requireAdminCateringId(c);
+  const rows = await queryRejectedAttempts(c.env.DB, cateringId);
   return c.json({ success: true, data: rows, message: 'Rejected scan attempts retrieved.' });
 });
 
 adminRouter.get('/rejected-attempts/export', async (c) => {
-  const rows = await queryRejectedAttempts(c.env.DB);
+  const cateringId = requireAdminCateringId(c);
+  const rows = await queryRejectedAttempts(c.env.DB, cateringId);
   return toCsvResponse(
     ['ID', 'Reason', 'Detail', 'Meal Type', 'Student ID', 'Student Name', 'Server', 'IP', 'Timestamp'],
     rows.map((r) => [r.id, r.reason, r.detail, r.meal_type, r.student_id, r.student_name, r.server_name, r.ip_address, r.created_at]),
@@ -1715,7 +1791,10 @@ adminRouter.get('/rejected-attempts/export', async (c) => {
 });
 
 adminRouter.get('/audit-logs', async (c) => {
-  const rows = await c.env.DB.prepare('SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 200').all<{
+  const cateringId = requireAdminCateringId(c);
+  const rows = await c.env.DB.prepare('SELECT * FROM audit_logs WHERE catering_id = ? ORDER BY created_at DESC LIMIT 200')
+    .bind(cateringId)
+    .all<{
     id: number;
     user_id: number | null;
     action: string;
@@ -1745,12 +1824,13 @@ adminRouter.get('/audit-logs', async (c) => {
 // Date-based Meal Menu Management & Manual Token Generation
 // ---------------------------------------------------------------------------
 adminRouter.get('/meal-menus', async (c) => {
+  const cateringId = requireAdminCateringId(c);
   const mealDate = c.req.query('meal_date')?.trim();
   const sql = mealDate
-    ? 'SELECT * FROM date_meal_menus WHERE meal_date = ? ORDER BY meal_date ASC, meal_type ASC'
-    : 'SELECT * FROM date_meal_menus ORDER BY meal_date ASC, meal_type ASC';
+    ? 'SELECT * FROM date_meal_menus WHERE catering_id = ? AND meal_date = ? ORDER BY meal_date ASC, meal_type ASC'
+    : 'SELECT * FROM date_meal_menus WHERE catering_id = ? ORDER BY meal_date ASC, meal_type ASC';
   const rows = mealDate
-    ? await c.env.DB.prepare(sql).bind(mealDate).all<{
+    ? await c.env.DB.prepare(sql).bind(cateringId, mealDate).all<{
         id: number;
         meal_date: string;
         meal_type: string;
@@ -1759,7 +1839,7 @@ adminRouter.get('/meal-menus', async (c) => {
         description: string;
         updated_at: string;
       }>()
-    : await c.env.DB.prepare(sql).all<{
+    : await c.env.DB.prepare(sql).bind(cateringId).all<{
         id: number;
         meal_date: string;
         meal_type: string;
@@ -1787,6 +1867,7 @@ adminRouter.get('/meal-menus', async (c) => {
 
 adminRouter.post('/meal-menus', async (c) => {
   const admin = c.get('user');
+  const cateringId = requireAdminCateringId(c);
   const body = await c.req.json<{
     meal_date?: string;
     meal_type?: string;
@@ -1800,8 +1881,8 @@ adminRouter.post('/meal-menus', async (c) => {
     throw new ApiError(422, 'VALIDATION_ERROR', 'Valid meal_date (YYYY-MM-DD) and meal_type are required.');
   }
 
-  const existing = await c.env.DB.prepare('SELECT id FROM date_meal_menus WHERE meal_date = ? AND meal_type = ?')
-    .bind(mealDate, mealType)
+  const existing = await c.env.DB.prepare('SELECT id FROM date_meal_menus WHERE catering_id = ? AND meal_date = ? AND meal_type = ?')
+    .bind(cateringId, mealDate, mealType)
     .first<{ id: number }>();
   if (existing) {
     throw new ApiError(
@@ -1817,17 +1898,17 @@ adminRouter.post('/meal-menus', async (c) => {
   const nowIso = nowUtcIso();
 
   const res = await c.env.DB.prepare(
-    `INSERT INTO date_meal_menus (meal_date, meal_type, veg_dish, non_veg_dish, description, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO date_meal_menus (catering_id, meal_date, meal_type, veg_dish, non_veg_dish, description, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
   )
-    .bind(mealDate, mealType, veg, nonVeg, desc, nowIso, nowIso)
+    .bind(cateringId, mealDate, mealType, veg, nonVeg, desc, nowIso, nowIso)
     .run();
 
   await c.env.DB.prepare(
-    `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, metadata_json, created_at)
-     VALUES (?, 'DATE_MEAL_MENU_CREATED', 'DateMealMenu', ?, ?, ?)`
+    `INSERT INTO audit_logs (catering_id, user_id, action, entity_type, entity_id, metadata_json, created_at)
+     VALUES (?, ?, 'DATE_MEAL_MENU_CREATED', 'DateMealMenu', ?, ?, ?)`
   )
-    .bind(admin.id, String(res.meta.last_row_id), JSON.stringify({ meal_date: mealDate, meal_type: mealType }), nowIso)
+    .bind(cateringId, admin.id, String(res.meta.last_row_id), JSON.stringify({ meal_date: mealDate, meal_type: mealType }), nowIso)
     .run();
 
   return c.json(
@@ -1851,8 +1932,11 @@ adminRouter.post('/meal-menus', async (c) => {
 
 adminRouter.put('/meal-menus/:menuId', async (c) => {
   const admin = c.get('user');
+  const cateringId = requireAdminCateringId(c);
   const id = Number(c.req.param('menuId'));
-  const existing = await c.env.DB.prepare('SELECT * FROM date_meal_menus WHERE id = ?').bind(id).first<{ id: number }>();
+  const existing = await c.env.DB.prepare('SELECT * FROM date_meal_menus WHERE id = ? AND catering_id = ?')
+    .bind(id, cateringId)
+    .first<{ id: number }>();
   if (!existing) throw new ApiError(404, 'NOT_FOUND', 'Menu entry not found.');
 
   const body = await c.req.json<{
@@ -1869,9 +1953,9 @@ adminRouter.put('/meal-menus/:menuId', async (c) => {
   }
 
   const conflict = await c.env.DB.prepare(
-    'SELECT id FROM date_meal_menus WHERE meal_date = ? AND meal_type = ? AND id != ?'
+    'SELECT id FROM date_meal_menus WHERE catering_id = ? AND meal_date = ? AND meal_type = ? AND id != ?'
   )
-    .bind(mealDate, mealType, id)
+    .bind(cateringId, mealDate, mealType, id)
     .first<{ id: number }>();
   if (conflict) {
     throw new ApiError(409, 'DUPLICATE_MENU_ENTRY', `Another menu entry for ${mealDate} (${mealType}) already exists.`);
@@ -1883,16 +1967,16 @@ adminRouter.put('/meal-menus/:menuId', async (c) => {
   const nowIso = nowUtcIso();
 
   await c.env.DB.prepare(
-    `UPDATE date_meal_menus SET meal_date = ?, meal_type = ?, veg_dish = ?, non_veg_dish = ?, description = ?, updated_at = ? WHERE id = ?`
+    `UPDATE date_meal_menus SET meal_date = ?, meal_type = ?, veg_dish = ?, non_veg_dish = ?, description = ?, updated_at = ? WHERE id = ? AND catering_id = ?`
   )
-    .bind(mealDate, mealType, veg, nonVeg, desc, nowIso, id)
+    .bind(mealDate, mealType, veg, nonVeg, desc, nowIso, id, cateringId)
     .run();
 
   await c.env.DB.prepare(
-    `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, metadata_json, created_at)
-     VALUES (?, 'DATE_MEAL_MENU_UPDATED', 'DateMealMenu', ?, ?, ?)`
+    `INSERT INTO audit_logs (catering_id, user_id, action, entity_type, entity_id, metadata_json, created_at)
+     VALUES (?, ?, 'DATE_MEAL_MENU_UPDATED', 'DateMealMenu', ?, ?, ?)`
   )
-    .bind(admin.id, String(id), JSON.stringify({ meal_date: mealDate, meal_type: mealType }), nowIso)
+    .bind(cateringId, admin.id, String(id), JSON.stringify({ meal_date: mealDate, meal_type: mealType }), nowIso)
     .run();
 
   return c.json({
@@ -1913,18 +1997,19 @@ adminRouter.put('/meal-menus/:menuId', async (c) => {
 
 adminRouter.delete('/meal-menus/:menuId', async (c) => {
   const admin = c.get('user');
+  const cateringId = requireAdminCateringId(c);
   const id = Number(c.req.param('menuId'));
-  const existing = await c.env.DB.prepare('SELECT id, meal_date, meal_type FROM date_meal_menus WHERE id = ?')
-    .bind(id)
+  const existing = await c.env.DB.prepare('SELECT id, meal_date, meal_type FROM date_meal_menus WHERE id = ? AND catering_id = ?')
+    .bind(id, cateringId)
     .first<{ id: number; meal_date: string; meal_type: string }>();
   if (!existing) throw new ApiError(404, 'NOT_FOUND', 'Menu entry not found.');
 
-  await c.env.DB.prepare('DELETE FROM date_meal_menus WHERE id = ?').bind(id).run();
+  await c.env.DB.prepare('DELETE FROM date_meal_menus WHERE id = ? AND catering_id = ?').bind(id, cateringId).run();
   await c.env.DB.prepare(
-    `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, metadata_json, created_at)
-     VALUES (?, 'DATE_MEAL_MENU_DELETED', 'DateMealMenu', ?, ?, ?)`
+    `INSERT INTO audit_logs (catering_id, user_id, action, entity_type, entity_id, metadata_json, created_at)
+     VALUES (?, ?, 'DATE_MEAL_MENU_DELETED', 'DateMealMenu', ?, ?, ?)`
   )
-    .bind(admin.id, String(id), JSON.stringify(existing), nowUtcIso())
+    .bind(cateringId, admin.id, String(id), JSON.stringify(existing), nowUtcIso())
     .run();
 
   return c.json({ success: true, data: existing, message: 'Meal menu entry deleted.' });
@@ -1932,6 +2017,7 @@ adminRouter.delete('/meal-menus/:menuId', async (c) => {
 
 adminRouter.post('/tokens/generate', async (c) => {
   const admin = c.get('user');
+  const cateringId = requireAdminCateringId(c);
   const body = await c.req.json<{ meal_date?: string; meal_type?: string }>();
   const mealDate = body.meal_date?.trim() || '';
   const mealType = (body.meal_type || '').toUpperCase().trim();
@@ -1939,16 +2025,16 @@ adminRouter.post('/tokens/generate', async (c) => {
     throw new ApiError(422, 'VALIDATION_ERROR', 'Valid meal_date (YYYY-MM-DD) and meal_type are required.');
   }
 
-  const sessions = await ensureSessionsForDate(c.env.DB, mealDate);
+  const sessions = await ensureSessionsForDate(c.env.DB, mealDate, cateringId);
   const session = sessions.find((s) => s.meal_type === mealType);
   if (!session) throw new ApiError(404, 'SESSION_NOT_FOUND', 'Meal session not found.');
 
   const utcDate = new Date(`${mealDate}T12:00:00Z`);
   const weekday = (utcDate.getUTCDay() + 6) % 7;
   const weeklyEntry = await c.env.DB.prepare(
-    'SELECT * FROM weekly_menu_entries WHERE day_of_week = ? AND meal_type = ?'
+    'SELECT * FROM weekly_menu_entries WHERE catering_id = ? AND day_of_week = ? AND meal_type = ?'
   )
-    .bind(weekday, mealType)
+    .bind(cateringId, weekday, mealType)
     .first<WeeklyMenuRow>();
 
   const { vegSpecialDish, nonVegSpecialDish } = resolveCategorySpecialDishes(weeklyEntry ?? undefined);
@@ -1961,8 +2047,10 @@ adminRouter.post('/tokens/generate', async (c) => {
   }
 
   const activeStudents = await c.env.DB.prepare(
-    "SELECT id, food_category FROM students WHERE is_active = 1 AND account_status = 'ACTIVE'"
-  ).all<{ id: number; food_category: string }>();
+    "SELECT id, food_category FROM students WHERE catering_id = ? AND is_active = 1 AND account_status = 'ACTIVE'"
+  )
+    .bind(cateringId)
+    .all<{ id: number; food_category: string }>();
 
   const existingTokens = await c.env.DB.prepare(
     "SELECT student_id, special_dish_name FROM meal_tokens WHERE meal_session_id = ? AND status IN ('ACTIVE', 'USED')"
@@ -1990,10 +2078,10 @@ adminRouter.post('/tokens/generate', async (c) => {
     }
 
     await c.env.DB.prepare(
-      `INSERT OR IGNORE INTO meal_transactions (student_id, meal_id, meal_type, meal_date, collection_status)
-       VALUES (?, ?, ?, ?, 'Not Received')`
+      `INSERT OR IGNORE INTO meal_transactions (catering_id, student_id, meal_id, meal_type, meal_date, collection_status)
+       VALUES (?, ?, ?, ?, ?, 'Not Received')`
     )
-      .bind(st.id, session.id, mealType, mealDate)
+      .bind(cateringId, st.id, session.id, mealType, mealDate)
       .run();
 
     if (tokenPairs.has(`${st.id}:${targetSpecial}`) || colStudentIds.has(st.id)) {
@@ -2004,10 +2092,10 @@ adminRouter.post('/tokens/generate', async (c) => {
     const rawToken = `FST-${crypto.randomUUID().replace(/-/g, '')}`;
     const tokenHash = await sha256Hex(rawToken);
     await c.env.DB.prepare(
-      `INSERT INTO meal_tokens (student_id, meal_session_id, token_hash, raw_token, special_dish_name, status, expires_at, generated_at)
-       VALUES (?, ?, ?, ?, ?, 'ACTIVE', ?, ?)`
+      `INSERT INTO meal_tokens (catering_id, student_id, meal_session_id, token_hash, raw_token, special_dish_name, status, expires_at, generated_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)`
     )
-      .bind(st.id, session.id, tokenHash, rawToken, targetSpecial, expiresAt, nowIso)
+      .bind(cateringId, st.id, session.id, tokenHash, rawToken, targetSpecial, expiresAt, nowIso)
       .run();
     generatedCount++;
     if (st.food_category === 'NON_VEG') {
@@ -2018,10 +2106,11 @@ adminRouter.post('/tokens/generate', async (c) => {
   }
 
   await c.env.DB.prepare(
-    `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, metadata_json, created_at)
-     VALUES (?, 'ADMIN_TOKENS_GENERATED', 'MealSession', ?, ?, ?)`
+    `INSERT INTO audit_logs (catering_id, user_id, action, entity_type, entity_id, metadata_json, created_at)
+     VALUES (?, ?, 'ADMIN_TOKENS_GENERATED', 'MealSession', ?, ?, ?)`
   )
     .bind(
+      cateringId,
       admin.id,
       String(session.id),
       JSON.stringify({
@@ -2112,16 +2201,19 @@ function generateLinkToken(): string {
 
 adminRouter.post('/photo-collection/links', async (c) => {
   const admin = c.get('user');
+  const cateringId = requireAdminCateringId(c);
   const body = await c.req.json<{ class_name?: string; expires_in_days?: number | null }>().catch(() => ({} as { class_name?: string; expires_in_days?: number | null }));
   const className = (body.class_name || 'All Students').trim().replace(/\s+/g, ' ') || 'All Students';
   if (className.length < 2 || className.length > 120) {
     throw new ApiError(422, 'VALIDATION_ERROR', 'Class name must be 2–120 characters.');
   }
 
-  // Reuse existing active non-expired link instead of creating duplicate links
+  // Reuse existing active non-expired link for this catering instead of creating duplicate links
   const existingLinks = await c.env.DB.prepare(
-    'SELECT * FROM photo_collection_links WHERE is_active = 1 ORDER BY created_at DESC'
-  ).all<PhotoLinkRow>();
+    'SELECT * FROM photo_collection_links WHERE catering_id = ? AND is_active = 1 ORDER BY created_at DESC'
+  )
+    .bind(cateringId)
+    .all<PhotoLinkRow>();
   for (const existing of existingLinks.results) {
     if (!existing.expires_at || new Date(existing.expires_at).getTime() >= Date.now()) {
       const cnts = await c.env.DB.prepare(
@@ -2160,10 +2252,10 @@ adminRouter.post('/photo-collection/links', async (c) => {
   const token = generateLinkToken();
   const nowIso = nowUtcIso();
   const ins = await c.env.DB.prepare(
-    `INSERT INTO photo_collection_links (token, class_name, is_active, expires_at, created_by_user_id, created_at)
-     VALUES (?, ?, 1, ?, ?, ?)`
+    `INSERT INTO photo_collection_links (catering_id, token, class_name, is_active, expires_at, created_by_user_id, created_at)
+     VALUES (?, ?, ?, 1, ?, ?, ?)`
   )
-    .bind(token, className, expiresAt, admin.id, nowIso)
+    .bind(cateringId, token, className, expiresAt, admin.id, nowIso)
     .run();
 
   return c.json({
@@ -2183,10 +2275,15 @@ adminRouter.post('/photo-collection/links', async (c) => {
 });
 
 adminRouter.get('/photo-collection/links', async (c) => {
-  const links = await c.env.DB.prepare('SELECT * FROM photo_collection_links ORDER BY created_at DESC').all<PhotoLinkRow>();
+  const cateringId = requireAdminCateringId(c);
+  const links = await c.env.DB.prepare('SELECT * FROM photo_collection_links WHERE catering_id = ? ORDER BY created_at DESC')
+    .bind(cateringId)
+    .all<PhotoLinkRow>();
   const counts = await c.env.DB.prepare(
-    'SELECT collection_link_id, status, COUNT(*) AS cnt FROM pending_student_photos GROUP BY collection_link_id, status'
-  ).all<{ collection_link_id: number; status: string; cnt: number }>();
+    'SELECT collection_link_id, status, COUNT(*) AS cnt FROM pending_student_photos WHERE catering_id = ? GROUP BY collection_link_id, status'
+  )
+    .bind(cateringId)
+    .all<{ collection_link_id: number; status: string; cnt: number }>();
 
   const countMap = new Map<string, number>();
   for (const row of counts.results) {
@@ -2210,13 +2307,16 @@ adminRouter.get('/photo-collection/links', async (c) => {
 });
 
 adminRouter.patch('/photo-collection/links/:linkId/toggle', async (c) => {
+  const cateringId = requireAdminCateringId(c);
   const linkId = Number(c.req.param('linkId'));
-  const link = await c.env.DB.prepare('SELECT * FROM photo_collection_links WHERE id = ?')
-    .bind(linkId)
+  const link = await c.env.DB.prepare('SELECT * FROM photo_collection_links WHERE id = ? AND catering_id = ?')
+    .bind(linkId, cateringId)
     .first<PhotoLinkRow>();
   if (!link) throw new ApiError(404, 'NOT_FOUND', 'Photo collection link not found.');
   const nextActive = link.is_active === 1 ? 0 : 1;
-  await c.env.DB.prepare('UPDATE photo_collection_links SET is_active = ? WHERE id = ?').bind(nextActive, linkId).run();
+  await c.env.DB.prepare('UPDATE photo_collection_links SET is_active = ? WHERE id = ? AND catering_id = ?')
+    .bind(nextActive, linkId, cateringId)
+    .run();
   return c.json({
     success: true,
     data: { id: linkId, is_active: nextActive === 1 },
@@ -2225,10 +2325,11 @@ adminRouter.patch('/photo-collection/links/:linkId/toggle', async (c) => {
 });
 
 adminRouter.get('/photo-collection/pending', async (c) => {
+  const cateringId = requireAdminCateringId(c);
   const statusFilter = (c.req.query('status') || 'PENDING').toUpperCase();
   const linkIdParam = c.req.query('link_id');
-  const clauses: string[] = [];
-  const binds: Array<string | number> = [];
+  const clauses: string[] = ['p.catering_id = ?'];
+  const binds: Array<string | number> = [cateringId];
   if (statusFilter !== 'ALL') {
     clauses.push('p.status = ?');
     binds.push(statusFilter);
@@ -2248,7 +2349,9 @@ adminRouter.get('/photo-collection/pending', async (c) => {
     .bind(...binds)
     .all<PendingPhotoRow>();
 
-  const studentsRes = await c.env.DB.prepare('SELECT id, student_id, name, profile_photo_url FROM students').all<{
+  const studentsRes = await c.env.DB.prepare('SELECT id, student_id, name, profile_photo_url FROM students WHERE catering_id = ?')
+    .bind(cateringId)
+    .all<{
     id: number;
     student_id: string;
     name: string;
@@ -2307,8 +2410,11 @@ adminRouter.get('/photo-collection/pending', async (c) => {
 });
 
 adminRouter.delete('/photo-collection/pending/:photoId', async (c) => {
+  const cateringId = requireAdminCateringId(c);
   const photoId = Number(c.req.param('photoId'));
-  const res = await c.env.DB.prepare('DELETE FROM pending_student_photos WHERE id = ?').bind(photoId).run();
+  const res = await c.env.DB.prepare('DELETE FROM pending_student_photos WHERE id = ? AND catering_id = ?')
+    .bind(photoId, cateringId)
+    .run();
   if ((res.meta.changes ?? 0) === 0) {
     throw new ApiError(404, 'NOT_FOUND', 'Pending photo not found.');
   }
@@ -2320,6 +2426,7 @@ adminRouter.delete('/photo-collection/pending/:photoId', async (c) => {
 });
 
 adminRouter.post('/photo-collection/pending/bulk-delete', async (c) => {
+  const cateringId = requireAdminCateringId(c);
   const body = await c.req.json<{ pending_photo_ids?: number[] }>();
   const ids = Array.isArray(body.pending_photo_ids)
     ? body.pending_photo_ids.map((n) => Number(n)).filter((n) => Number.isFinite(n))
@@ -2328,8 +2435,8 @@ adminRouter.post('/photo-collection/pending/bulk-delete', async (c) => {
     throw new ApiError(422, 'VALIDATION_ERROR', 'At least one pending photo ID is required.');
   }
   const placeholders = ids.map(() => '?').join(',');
-  const res = await c.env.DB.prepare(`DELETE FROM pending_student_photos WHERE id IN (${placeholders})`)
-    .bind(...ids)
+  const res = await c.env.DB.prepare(`DELETE FROM pending_student_photos WHERE catering_id = ? AND id IN (${placeholders})`)
+    .bind(cateringId, ...ids)
     .run();
   const deletedCount = res.meta.changes ?? 0;
   return c.json({
@@ -2341,14 +2448,15 @@ adminRouter.post('/photo-collection/pending/bulk-delete', async (c) => {
 
 async function buildPendingPhotoImportPlan(
   db: D1Database,
+  cateringId: number,
   pendingPhotoIds: number[] | undefined,
   overwriteExisting: boolean
 ) {
   let sql = `SELECT p.*, l.class_name
              FROM pending_student_photos p
              JOIN photo_collection_links l ON l.id = p.collection_link_id
-             WHERE p.status = 'PENDING'`;
-  const binds: number[] = [];
+             WHERE p.catering_id = ? AND p.status = 'PENDING'`;
+  const binds: number[] = [cateringId];
   if (pendingPhotoIds && pendingPhotoIds.length > 0) {
     const placeholders = pendingPhotoIds.map(() => '?').join(',');
     sql += ` AND p.id IN (${placeholders})`;
@@ -2358,7 +2466,8 @@ async function buildPendingPhotoImportPlan(
 
   const pendingRes = await db.prepare(sql).bind(...binds).all<PendingPhotoRow>();
   const studentsRes = await db
-    .prepare('SELECT id, student_id, name, profile_photo_url FROM students')
+    .prepare('SELECT id, student_id, name, profile_photo_url FROM students WHERE catering_id = ?')
+    .bind(cateringId)
     .all<{ id: number; student_id: string; name: string; profile_photo_url: string | null }>();
 
   const studentsBySid = new Map(studentsRes.results.map((s) => [s.student_id.trim().toUpperCase(), s]));
@@ -2438,11 +2547,12 @@ async function buildPendingPhotoImportPlan(
 }
 
 adminRouter.post('/photo-collection/import/preview', async (c) => {
+  const cateringId = requireAdminCateringId(c);
   const body = await c.req.json<{ pending_photo_ids?: number[]; overwrite_existing?: boolean }>();
   const ids = Array.isArray(body.pending_photo_ids)
     ? body.pending_photo_ids.map((n) => Number(n)).filter((n) => Number.isFinite(n))
     : undefined;
-  const plan = await buildPendingPhotoImportPlan(c.env.DB, ids, Boolean(body.overwrite_existing));
+  const plan = await buildPendingPhotoImportPlan(c.env.DB, cateringId, ids, Boolean(body.overwrite_existing));
   return c.json({
     success: true,
     data: plan,
@@ -2451,11 +2561,12 @@ adminRouter.post('/photo-collection/import/preview', async (c) => {
 });
 
 adminRouter.post('/photo-collection/import/commit', async (c) => {
+  const cateringId = requireAdminCateringId(c);
   const body = await c.req.json<{ pending_photo_ids?: number[]; overwrite_existing?: boolean }>();
   const ids = Array.isArray(body.pending_photo_ids)
     ? body.pending_photo_ids.map((n) => Number(n)).filter((n) => Number.isFinite(n))
     : undefined;
-  const plan = await buildPendingPhotoImportPlan(c.env.DB, ids, Boolean(body.overwrite_existing));
+  const plan = await buildPendingPhotoImportPlan(c.env.DB, cateringId, ids, Boolean(body.overwrite_existing));
   const importable = plan.items.filter((i) => i.can_import && i.student_db_id !== null);
   const nowIso = nowUtcIso();
 
@@ -2548,23 +2659,30 @@ function serializeRegistration(r: PendingRegRow) {
 }
 
 adminRouter.get('/registrations/options', async (c) => {
+  const cateringId = requireAdminCateringId(c);
   const [depts, years, hostels] = await Promise.all([
-    c.env.DB.prepare('SELECT id, name, is_active FROM departments ORDER BY name ASC').all<{
-      id: number;
-      name: string;
-      is_active: number;
-    }>(),
-    c.env.DB.prepare('SELECT id, name, sort_order, is_active FROM academic_years ORDER BY sort_order ASC, name ASC').all<{
-      id: number;
-      name: string;
-      sort_order: number;
-      is_active: number;
-    }>(),
-    c.env.DB.prepare('SELECT id, name, is_active FROM hostels ORDER BY name ASC').all<{
-      id: number;
-      name: string;
-      is_active: number;
-    }>(),
+    c.env.DB.prepare('SELECT id, name, is_active FROM departments WHERE catering_id = ? ORDER BY name ASC')
+      .bind(cateringId)
+      .all<{
+        id: number;
+        name: string;
+        is_active: number;
+      }>(),
+    c.env.DB.prepare('SELECT id, name, sort_order, is_active FROM academic_years WHERE catering_id = ? ORDER BY sort_order ASC, name ASC')
+      .bind(cateringId)
+      .all<{
+        id: number;
+        name: string;
+        sort_order: number;
+        is_active: number;
+      }>(),
+    c.env.DB.prepare('SELECT id, name, is_active FROM hostels WHERE catering_id = ? ORDER BY name ASC')
+      .bind(cateringId)
+      .all<{
+        id: number;
+        name: string;
+        is_active: number;
+      }>(),
   ]);
   return c.json({
     success: true,
@@ -2583,6 +2701,7 @@ adminRouter.get('/registrations/options', async (c) => {
 });
 
 adminRouter.post('/registrations/options/:kind', async (c) => {
+  const cateringId = requireAdminCateringId(c);
   const kind = c.req.param('kind');
   const table = optionTable(kind);
   const body = await c.req.json<{ name?: string; sort_order?: number }>();
@@ -2590,19 +2709,19 @@ adminRouter.post('/registrations/options/:kind', async (c) => {
   if (!cleanName || cleanName.length > 100) {
     throw new ApiError(422, 'VALIDATION_ERROR', 'Option name is required (max 100 chars).');
   }
-  const dup = await c.env.DB.prepare(`SELECT id FROM ${table} WHERE LOWER(name) = LOWER(?)`)
-    .bind(cleanName)
+  const dup = await c.env.DB.prepare(`SELECT id FROM ${table} WHERE catering_id = ? AND LOWER(name) = LOWER(?)`)
+    .bind(cateringId, cleanName)
     .first<{ id: number }>();
   if (dup) throw new ApiError(409, 'DUPLICATE_OPTION', `'${cleanName}' already exists.`);
 
   const nowIso = nowUtcIso();
   const ins =
     table === 'academic_years'
-      ? await c.env.DB.prepare(`INSERT INTO academic_years (name, sort_order, is_active, created_at) VALUES (?, ?, 1, ?)`)
-          .bind(cleanName, Number(body.sort_order ?? 0), nowIso)
+      ? await c.env.DB.prepare(`INSERT INTO academic_years (catering_id, name, sort_order, is_active, created_at) VALUES (?, ?, ?, 1, ?)`)
+          .bind(cateringId, cleanName, Number(body.sort_order ?? 0), nowIso)
           .run()
-      : await c.env.DB.prepare(`INSERT INTO ${table} (name, is_active, created_at) VALUES (?, 1, ?)`)
-          .bind(cleanName, nowIso)
+      : await c.env.DB.prepare(`INSERT INTO ${table} (catering_id, name, is_active, created_at) VALUES (?, ?, 1, ?)`)
+          .bind(cateringId, cleanName, nowIso)
           .run();
 
   return c.json({
@@ -2613,11 +2732,12 @@ adminRouter.post('/registrations/options/:kind', async (c) => {
 });
 
 adminRouter.put('/registrations/options/:kind/:optionId', async (c) => {
+  const cateringId = requireAdminCateringId(c);
   const kind = c.req.param('kind');
   const table = optionTable(kind);
   const optionId = Number(c.req.param('optionId'));
-  const existing = await c.env.DB.prepare(`SELECT * FROM ${table} WHERE id = ?`)
-    .bind(optionId)
+  const existing = await c.env.DB.prepare(`SELECT * FROM ${table} WHERE id = ? AND catering_id = ?`)
+    .bind(optionId, cateringId)
     .first<{ id: number; name: string; is_active: number; sort_order?: number }>();
   if (!existing) throw new ApiError(404, 'NOT_FOUND', 'Option not found.');
 
@@ -2627,8 +2747,8 @@ adminRouter.put('/registrations/options/:kind/:optionId', async (c) => {
     throw new ApiError(422, 'VALIDATION_ERROR', 'Option name must be 1–100 chars.');
   }
   if (body.name !== undefined) {
-    const dup = await c.env.DB.prepare(`SELECT id FROM ${table} WHERE LOWER(name) = LOWER(?) AND id != ?`)
-      .bind(nextName, optionId)
+    const dup = await c.env.DB.prepare(`SELECT id FROM ${table} WHERE catering_id = ? AND LOWER(name) = LOWER(?) AND id != ?`)
+      .bind(cateringId, nextName, optionId)
       .first<{ id: number }>();
     if (dup) throw new ApiError(409, 'DUPLICATE_OPTION', `'${nextName}' already exists.`);
   }
@@ -2636,12 +2756,12 @@ adminRouter.put('/registrations/options/:kind/:optionId', async (c) => {
 
   if (table === 'academic_years') {
     const nextOrder = body.sort_order !== undefined ? Number(body.sort_order) : existing.sort_order ?? 0;
-    await c.env.DB.prepare('UPDATE academic_years SET name = ?, is_active = ?, sort_order = ? WHERE id = ?')
-      .bind(nextName, nextActive, nextOrder, optionId)
+    await c.env.DB.prepare('UPDATE academic_years SET name = ?, is_active = ?, sort_order = ? WHERE id = ? AND catering_id = ?')
+      .bind(nextName, nextActive, nextOrder, optionId, cateringId)
       .run();
   } else {
-    await c.env.DB.prepare(`UPDATE ${table} SET name = ?, is_active = ? WHERE id = ?`)
-      .bind(nextName, nextActive, optionId)
+    await c.env.DB.prepare(`UPDATE ${table} SET name = ?, is_active = ? WHERE id = ? AND catering_id = ?`)
+      .bind(nextName, nextActive, optionId, cateringId)
       .run();
   }
 
@@ -2653,21 +2773,23 @@ adminRouter.put('/registrations/options/:kind/:optionId', async (c) => {
 });
 
 adminRouter.delete('/registrations/options/:kind/:optionId', async (c) => {
+  const cateringId = requireAdminCateringId(c);
   const table = optionTable(c.req.param('kind'));
   const optionId = Number(c.req.param('optionId'));
-  const res = await c.env.DB.prepare(`DELETE FROM ${table} WHERE id = ?`).bind(optionId).run();
+  const res = await c.env.DB.prepare(`DELETE FROM ${table} WHERE id = ? AND catering_id = ?`).bind(optionId, cateringId).run();
   if ((res.meta.changes ?? 0) === 0) throw new ApiError(404, 'NOT_FOUND', 'Option not found.');
   return c.json({ success: true, data: { id: optionId }, message: 'Option deleted.' });
 });
 
 adminRouter.get('/registrations', async (c) => {
+  const cateringId = requireAdminCateringId(c);
   const search = (c.req.query('search') || '').trim().toLowerCase();
   const department = (c.req.query('department') || '').trim();
   const year = (c.req.query('year') || '').trim();
   const statusFilter = (c.req.query('status') || 'ALL').trim().toUpperCase();
 
-  const clauses: string[] = [];
-  const binds: string[] = [];
+  const clauses: string[] = ['catering_id = ?'];
+  const binds: Array<string | number> = [cateringId];
   if (statusFilter && statusFilter !== 'ALL') {
     clauses.push('status = ?');
     binds.push(statusFilter);
@@ -2702,7 +2824,8 @@ adminRouter.get('/registrations', async (c) => {
 async function approveSingleRegistrationD1(
   db: D1Database,
   reg: PendingRegRow,
-  adminId: number
+  adminId: number,
+  cateringId: number
 ): Promise<{ ok: boolean; reason?: string }> {
   if (reg.status !== 'PENDING') {
     return { ok: false, reason: `Registration ${reg.student_id} is already ${reg.status}.` };
@@ -2732,19 +2855,20 @@ async function approveSingleRegistrationD1(
   const nowIso = nowUtcIso();
   const uRes = await db
     .prepare(
-      `INSERT INTO users (username, email, password_hash, role, account_status, first_login_completed, is_active, created_at, updated_at)
-       VALUES (?, ?, ?, 'STUDENT', 'ACTIVE', 0, 1, ?, ?)`
+      `INSERT INTO users (catering_id, username, email, password_hash, role, account_status, first_login_completed, is_active, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'STUDENT', 'ACTIVE', 0, 1, ?, ?)`
     )
-    .bind(reg.student_id, reg.email.toLowerCase(), pwHash, nowIso, nowIso)
+    .bind(cateringId, reg.student_id, reg.email.toLowerCase(), pwHash, nowIso, nowIso)
     .run();
 
   await db.batch([
     db
       .prepare(
-        `INSERT INTO students (user_id, student_id, email, password_hash, name, department, year, hostel_name, food_category, profile_photo_url, first_login_completed, account_status, is_active, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'ACTIVE', 1, ?, ?)`
+        `INSERT INTO students (catering_id, user_id, student_id, email, password_hash, name, department, year, hostel_name, food_category, profile_photo_url, first_login_completed, account_status, is_active, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'ACTIVE', 1, ?, ?)`
       )
       .bind(
+        cateringId,
         Number(uRes.meta.last_row_id),
         reg.student_id,
         reg.email.toLowerCase(),
@@ -2760,15 +2884,16 @@ async function approveSingleRegistrationD1(
       ),
     db
       .prepare(
-        "UPDATE pending_student_registrations SET status = 'APPROVED', rejection_reason = NULL, reviewed_by_user_id = ?, reviewed_at = ? WHERE id = ?"
+        "UPDATE pending_student_registrations SET status = 'APPROVED', rejection_reason = NULL, reviewed_by_user_id = ?, reviewed_at = ? WHERE id = ? AND catering_id = ?"
       )
-      .bind(adminId, nowIso, reg.id),
+      .bind(adminId, nowIso, reg.id, cateringId),
   ]);
   return { ok: true };
 }
 
 adminRouter.post('/registrations/bulk-approve', async (c) => {
   const admin = c.get('user');
+  const cateringId = requireAdminCateringId(c);
   const body = await c.req.json<{ registration_ids?: number[] }>();
   const ids = Array.isArray(body.registration_ids)
     ? body.registration_ids.map((n) => Number(n)).filter((n) => Number.isFinite(n))
@@ -2777,16 +2902,16 @@ adminRouter.post('/registrations/bulk-approve', async (c) => {
 
   const placeholders = ids.map(() => '?').join(',');
   const regs = await c.env.DB.prepare(
-    `SELECT * FROM pending_student_registrations WHERE id IN (${placeholders}) ORDER BY id ASC`
+    `SELECT * FROM pending_student_registrations WHERE catering_id = ? AND id IN (${placeholders}) ORDER BY id ASC`
   )
-    .bind(...ids)
+    .bind(cateringId, ...ids)
     .all<PendingRegRow>();
 
   const approvedIds: number[] = [];
   const conflicts: Array<{ id: number; student_id: string; reason: string }> = [];
 
   for (const reg of regs.results) {
-    const res = await approveSingleRegistrationD1(c.env.DB, reg, admin.id);
+    const res = await approveSingleRegistrationD1(c.env.DB, reg, admin.id, cateringId);
     if (res.ok) approvedIds.push(reg.id);
     else conflicts.push({ id: reg.id, student_id: reg.student_id, reason: res.reason || 'Conflict' });
   }
@@ -2805,13 +2930,14 @@ adminRouter.post('/registrations/bulk-approve', async (c) => {
 
 adminRouter.post('/registrations/:regId/approve', async (c) => {
   const admin = c.get('user');
+  const cateringId = requireAdminCateringId(c);
   const regId = Number(c.req.param('regId'));
-  const reg = await c.env.DB.prepare('SELECT * FROM pending_student_registrations WHERE id = ?')
-    .bind(regId)
+  const reg = await c.env.DB.prepare('SELECT * FROM pending_student_registrations WHERE id = ? AND catering_id = ?')
+    .bind(regId, cateringId)
     .first<PendingRegRow>();
   if (!reg) throw new ApiError(404, 'NOT_FOUND', 'Registration not found.');
 
-  const res = await approveSingleRegistrationD1(c.env.DB, reg, admin.id);
+  const res = await approveSingleRegistrationD1(c.env.DB, reg, admin.id, cateringId);
   if (!res.ok) throw new ApiError(409, 'REGISTRATION_CONFLICT', res.reason || 'Unable to approve registration.');
 
   const updated = await c.env.DB.prepare('SELECT * FROM pending_student_registrations WHERE id = ?')
@@ -2826,9 +2952,10 @@ adminRouter.post('/registrations/:regId/approve', async (c) => {
 
 adminRouter.post('/registrations/:regId/reject', async (c) => {
   const admin = c.get('user');
+  const cateringId = requireAdminCateringId(c);
   const regId = Number(c.req.param('regId'));
-  const reg = await c.env.DB.prepare('SELECT * FROM pending_student_registrations WHERE id = ?')
-    .bind(regId)
+  const reg = await c.env.DB.prepare('SELECT * FROM pending_student_registrations WHERE id = ? AND catering_id = ?')
+    .bind(regId, cateringId)
     .first<PendingRegRow>();
   if (!reg) throw new ApiError(404, 'NOT_FOUND', 'Registration not found.');
   if (reg.status !== 'PENDING') throw new ApiError(409, 'INVALID_STATE', `Registration is already ${reg.status}.`);
@@ -2837,9 +2964,9 @@ adminRouter.post('/registrations/:regId/reject', async (c) => {
   const reason = (body.reason || '').trim() || 'Rejected by Admin';
   const nowIso = nowUtcIso();
   await c.env.DB.prepare(
-    "UPDATE pending_student_registrations SET status = 'REJECTED', rejection_reason = ?, reviewed_by_user_id = ?, reviewed_at = ? WHERE id = ?"
+    "UPDATE pending_student_registrations SET status = 'REJECTED', rejection_reason = ?, reviewed_by_user_id = ?, reviewed_at = ? WHERE id = ? AND catering_id = ?"
   )
-    .bind(reason, admin.id, nowIso, regId)
+    .bind(reason, admin.id, nowIso, regId, cateringId)
     .run();
 
   const updated = await c.env.DB.prepare('SELECT * FROM pending_student_registrations WHERE id = ?')
@@ -2853,10 +2980,114 @@ adminRouter.post('/registrations/:regId/reject', async (c) => {
 });
 
 adminRouter.delete('/registrations/:regId', async (c) => {
+  const cateringId = requireAdminCateringId(c);
   const regId = Number(c.req.param('regId'));
-  const res = await c.env.DB.prepare('DELETE FROM pending_student_registrations WHERE id = ?').bind(regId).run();
+  const res = await c.env.DB.prepare('DELETE FROM pending_student_registrations WHERE id = ? AND catering_id = ?')
+    .bind(regId, cateringId)
+    .run();
   if ((res.meta.changes ?? 0) === 0) throw new ApiError(404, 'NOT_FOUND', 'Registration not found.');
   return c.json({ success: true, data: { id: regId }, message: 'Registration deleted.' });
+});
+
+// ---------------------------------------------------------------------------
+// Catering Profile & Settings (for Catering Admin)
+// ---------------------------------------------------------------------------
+adminRouter.get('/catering-profile', async (c) => {
+  const cateringId = requireAdminCateringId(c);
+  const cat = await c.env.DB.prepare('SELECT * FROM caterings WHERE id = ?')
+    .bind(cateringId)
+    .first<{
+      id: number;
+      code: string;
+      name: string;
+      contact_email: string | null;
+      contact_phone: string | null;
+      address: string | null;
+      status: string;
+      is_active: number;
+      created_at: string;
+      updated_at: string;
+    }>();
+  if (!cat) throw new ApiError(404, 'NOT_FOUND', 'Catering not found.');
+  return c.json({
+    success: true,
+    data: {
+      id: cat.id,
+      code: cat.code,
+      name: cat.name,
+      contact_email: cat.contact_email,
+      contact_phone: cat.contact_phone,
+      address: cat.address,
+      status: cat.status,
+      is_active: cat.is_active === 1,
+      created_at: cat.created_at,
+      updated_at: cat.updated_at,
+    },
+    message: 'Catering profile retrieved.',
+  });
+});
+
+adminRouter.put('/catering-profile', async (c) => {
+  const admin = c.get('user');
+  const cateringId = requireAdminCateringId(c);
+  const body = await c.req.json<{
+    name?: string;
+    contact_email?: string | null;
+    contact_phone?: string | null;
+    address?: string | null;
+  }>();
+  const cat = await c.env.DB.prepare('SELECT * FROM caterings WHERE id = ?')
+    .bind(cateringId)
+    .first<{
+      id: number;
+      code: string;
+      name: string;
+      contact_email: string | null;
+      contact_phone: string | null;
+      address: string | null;
+      status: string;
+      is_active: number;
+      created_at: string;
+      updated_at: string;
+    }>();
+  if (!cat) throw new ApiError(404, 'NOT_FOUND', 'Catering not found.');
+
+  const name = body.name !== undefined ? body.name.trim() : cat.name;
+  if (name.length < 2) throw new ApiError(422, 'VALIDATION_ERROR', 'Catering name must be at least 2 characters.');
+  const contactEmail = body.contact_email !== undefined ? body.contact_email?.trim().toLowerCase() || null : cat.contact_email;
+  const contactPhone = body.contact_phone !== undefined ? body.contact_phone?.trim() || null : cat.contact_phone;
+  const address = body.address !== undefined ? body.address?.trim() || null : cat.address;
+  const nowIso = nowUtcIso();
+
+  await c.env.DB.prepare(
+    'UPDATE caterings SET name = ?, contact_email = ?, contact_phone = ?, address = ?, updated_at = ? WHERE id = ?'
+  )
+    .bind(name, contactEmail, contactPhone, address, nowIso, cateringId)
+    .run();
+
+  await c.env.DB.prepare(
+    `INSERT INTO audit_logs (catering_id, user_id, action, entity_type, entity_id, metadata_json, created_at)
+     VALUES (?, ?, 'CATERING_PROFILE_UPDATED', 'Catering', ?, ?, ?)`
+  )
+    .bind(cateringId, admin.id, String(cateringId), JSON.stringify({ name }), nowIso)
+    .run();
+
+  return c.json({
+    success: true,
+    data: {
+      id: cateringId,
+      code: cat.code,
+      name,
+      contact_email: contactEmail,
+      contact_phone: contactPhone,
+      address,
+      status: cat.status,
+      is_active: cat.is_active === 1,
+      created_at: cat.created_at,
+      updated_at: nowIso,
+    },
+    message: 'Catering profile updated.',
+  });
 });
 
 export default adminRouter;

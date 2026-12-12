@@ -38,9 +38,12 @@ def _normalize_food_pref(raw: str) -> str | None:
 
 class RegistrationService:
     @staticmethod
-    def ensure_default_options(db: Session) -> None:
+    def ensure_default_options(db: Session, catering_id: int = 1) -> None:
         changed = False
-        if (db.scalar(select(func.count(DepartmentOption.id))) or 0) == 0:
+        if (
+            db.scalar(select(func.count(DepartmentOption.id)).where(DepartmentOption.catering_id == catering_id))
+            or 0
+        ) == 0:
             for name in [
                 "Computer Science and Engineering",
                 "Information Technology",
@@ -48,33 +51,44 @@ class RegistrationService:
                 "Electrical and Electronics Engineering",
                 "Mechanical Engineering",
             ]:
-                db.add(DepartmentOption(name=name, is_active=True))
+                db.add(DepartmentOption(catering_id=catering_id, name=name, is_active=True))
             changed = True
-        if (db.scalar(select(func.count(AcademicYearOption.id))) or 0) == 0:
+        if (
+            db.scalar(select(func.count(AcademicYearOption.id)).where(AcademicYearOption.catering_id == catering_id))
+            or 0
+        ) == 0:
             for idx, name in enumerate(["1st Year", "2nd Year", "3rd Year", "4th Year"], start=1):
-                db.add(AcademicYearOption(name=name, sort_order=idx, is_active=True))
+                db.add(AcademicYearOption(catering_id=catering_id, name=name, sort_order=idx, is_active=True))
             changed = True
-        if (db.scalar(select(func.count(HostelOption.id))) or 0) == 0:
+        if (
+            db.scalar(select(func.count(HostelOption.id)).where(HostelOption.catering_id == catering_id))
+            or 0
+        ) == 0:
             for name in ["H BLOCK", "J BLOCK", "K BLOCK"]:
-                db.add(HostelOption(name=name, is_active=True))
+                db.add(HostelOption(catering_id=catering_id, name=name, is_active=True))
             changed = True
         if changed:
             db.commit()
 
     @staticmethod
     def get_public_options(db: Session, token: str) -> dict:
-        PhotoCollectionService.get_active_link_or_raise(db, token)
-        RegistrationService.ensure_default_options(db)
+        link = PhotoCollectionService.get_active_link_or_raise(db, token)
+        catering_id = link.catering_id
+        RegistrationService.ensure_default_options(db, catering_id=catering_id)
         depts = db.scalars(
-            select(DepartmentOption).where(DepartmentOption.is_active.is_(True)).order_by(DepartmentOption.name.asc())
+            select(DepartmentOption)
+            .where(DepartmentOption.catering_id == catering_id, DepartmentOption.is_active.is_(True))
+            .order_by(DepartmentOption.name.asc())
         ).all()
         years = db.scalars(
             select(AcademicYearOption)
-            .where(AcademicYearOption.is_active.is_(True))
+            .where(AcademicYearOption.catering_id == catering_id, AcademicYearOption.is_active.is_(True))
             .order_by(AcademicYearOption.sort_order.asc(), AcademicYearOption.name.asc())
         ).all()
         hostels = db.scalars(
-            select(HostelOption).where(HostelOption.is_active.is_(True)).order_by(HostelOption.name.asc())
+            select(HostelOption)
+            .where(HostelOption.catering_id == catering_id, HostelOption.is_active.is_(True))
+            .order_by(HostelOption.name.asc())
         ).all()
         return {
             "is_active": True,
@@ -84,13 +98,23 @@ class RegistrationService:
         }
 
     @staticmethod
-    def get_admin_options(db: Session) -> dict:
-        RegistrationService.ensure_default_options(db)
-        depts = db.scalars(select(DepartmentOption).order_by(DepartmentOption.name.asc())).all()
-        years = db.scalars(
-            select(AcademicYearOption).order_by(AcademicYearOption.sort_order.asc(), AcademicYearOption.name.asc())
+    def get_admin_options(db: Session, catering_id: int = 1) -> dict:
+        RegistrationService.ensure_default_options(db, catering_id=catering_id)
+        depts = db.scalars(
+            select(DepartmentOption)
+            .where(DepartmentOption.catering_id == catering_id)
+            .order_by(DepartmentOption.name.asc())
         ).all()
-        hostels = db.scalars(select(HostelOption).order_by(HostelOption.name.asc())).all()
+        years = db.scalars(
+            select(AcademicYearOption)
+            .where(AcademicYearOption.catering_id == catering_id)
+            .order_by(AcademicYearOption.sort_order.asc(), AcademicYearOption.name.asc())
+        ).all()
+        hostels = db.scalars(
+            select(HostelOption)
+            .where(HostelOption.catering_id == catering_id)
+            .order_by(HostelOption.name.asc())
+        ).all()
         return {
             "departments": [{"id": d.id, "name": d.name, "is_active": d.is_active} for d in depts],
             "years": [
@@ -114,7 +138,8 @@ class RegistrationService:
         filename: str | None = None,
     ) -> dict:
         link = PhotoCollectionService.get_active_link_or_raise(db, token)
-        RegistrationService.ensure_default_options(db)
+        catering_id = link.catering_id
+        RegistrationService.ensure_default_options(db, catering_id=catering_id)
 
         clean_sid = (student_id or "").strip().upper()
         clean_name = " ".join((name or "").strip().split())
@@ -148,6 +173,7 @@ class RegistrationService:
         # Validate active Department, Year, Hostel from DB
         dept_row = db.scalar(
             select(DepartmentOption).where(
+                DepartmentOption.catering_id == catering_id,
                 func.lower(DepartmentOption.name) == clean_dept.lower(),
                 DepartmentOption.is_active.is_(True),
             )
@@ -159,6 +185,7 @@ class RegistrationService:
             )
         year_row = db.scalar(
             select(AcademicYearOption).where(
+                AcademicYearOption.catering_id == catering_id,
                 func.lower(AcademicYearOption.name) == clean_year.lower(),
                 AcademicYearOption.is_active.is_(True),
             )
@@ -170,6 +197,7 @@ class RegistrationService:
             )
         hostel_row = db.scalar(
             select(HostelOption).where(
+                HostelOption.catering_id == catering_id,
                 func.lower(HostelOption.name) == clean_hostel.lower(),
                 HostelOption.is_active.is_(True),
             )
@@ -251,6 +279,7 @@ class RegistrationService:
             )
 
         reg = PendingStudentRegistration(
+            catering_id=catering_id,
             collection_link_id=link.id,
             student_id=clean_sid,
             name=clean_name,
@@ -308,9 +337,12 @@ class RegistrationService:
         department: str | None = None,
         year: str | None = None,
         status_filter: str | None = None,
+        catering_id: int = 1,
     ) -> list[dict]:
-        q = select(PendingStudentRegistration).order_by(
-            PendingStudentRegistration.created_at.desc(), PendingStudentRegistration.id.desc()
+        q = (
+            select(PendingStudentRegistration)
+            .where(PendingStudentRegistration.catering_id == catering_id)
+            .order_by(PendingStudentRegistration.created_at.desc(), PendingStudentRegistration.id.desc())
         )
         if status_filter and status_filter.upper() != "ALL":
             q = q.where(PendingStudentRegistration.status == status_filter.upper())
@@ -353,7 +385,9 @@ class RegistrationService:
             )
 
         pw_hash = hash_password(reg.student_id[-6:])
+        catering_id = admin.catering_id or reg.catering_id
         user = User(
+            catering_id=catering_id,
             username=reg.student_id,
             email=reg.email.lower(),
             password_hash=pw_hash,
@@ -366,6 +400,7 @@ class RegistrationService:
         db.flush()
 
         student = Student(
+            catering_id=catering_id,
             user_id=user.id,
             student_id=reg.student_id,
             email=reg.email.lower(),
@@ -389,7 +424,13 @@ class RegistrationService:
 
     @staticmethod
     def approve_registration(db: Session, reg_id: int, admin: User) -> dict:
-        reg = db.scalar(select(PendingStudentRegistration).where(PendingStudentRegistration.id == reg_id))
+        catering_id = admin.catering_id or 1
+        reg = db.scalar(
+            select(PendingStudentRegistration).where(
+                PendingStudentRegistration.id == reg_id,
+                PendingStudentRegistration.catering_id == catering_id,
+            )
+        )
         if not reg:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -422,9 +463,13 @@ class RegistrationService:
 
     @staticmethod
     def bulk_approve_registrations(db: Session, registration_ids: list[int], admin: User) -> dict:
+        catering_id = admin.catering_id or 1
         regs = db.scalars(
             select(PendingStudentRegistration)
-            .where(PendingStudentRegistration.id.in_(registration_ids))
+            .where(
+                PendingStudentRegistration.catering_id == catering_id,
+                PendingStudentRegistration.id.in_(registration_ids),
+            )
             .order_by(PendingStudentRegistration.id.asc())
         ).all()
         approved_ids: list[int] = []

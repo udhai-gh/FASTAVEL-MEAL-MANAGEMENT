@@ -9,6 +9,7 @@ interface ProtectedRouteProps {
 }
 
 const roleHome: Record<UserRole, string> = {
+  SUPER_ADMIN: '/super-admin/dashboard',
   STUDENT: '/student/dashboard',
   FOOD_SERVER: '/server/dashboard',
   ADMIN: '/admin/dashboard',

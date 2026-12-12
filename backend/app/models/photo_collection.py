@@ -11,6 +11,9 @@ class PhotoCollectionLink(Base):
     __tablename__ = "photo_collection_links"
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    catering_id: Mapped[int] = mapped_column(
+        ForeignKey("caterings.id", ondelete="CASCADE"), default=1, index=True, nullable=False
+    )
     token: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
     class_name: Mapped[str] = mapped_column(String(120), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
@@ -33,6 +36,9 @@ class PendingStudentPhoto(Base):
     )
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    catering_id: Mapped[int] = mapped_column(
+        ForeignKey("caterings.id", ondelete="CASCADE"), default=1, index=True, nullable=False
+    )
     collection_link_id: Mapped[int] = mapped_column(
         ForeignKey("photo_collection_links.id", ondelete="CASCADE"), nullable=False
     )

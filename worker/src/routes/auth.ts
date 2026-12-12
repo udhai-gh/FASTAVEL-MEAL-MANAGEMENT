@@ -28,6 +28,7 @@ import { addMinutesIso, nowUtcIso } from '../utils/time';
 const authRouter = new Hono<{ Bindings: Env; Variables: AppVariables }>();
 
 function redirectForRole(role: UserRole): string {
+  if (role === 'SUPER_ADMIN') return '/super-admin/dashboard';
   if (role === 'STUDENT') return '/student/dashboard';
   if (role === 'FOOD_SERVER') return '/server/dashboard';
   return '/admin/dashboard';
@@ -81,6 +82,22 @@ async function resolveDisplayNameAndValidate(db: D1Database, user: UserRow | nul
   if (!user || user.is_active !== 1 || user.account_status !== 'ACTIVE') {
     throw new ApiError(403, 'ACCOUNT_INACTIVE', 'Your account is inactive. Please contact the administrator.');
   }
+  if (user.role !== 'SUPER_ADMIN') {
+    if (!user.catering_id) {
+      throw new ApiError(403, 'NO_CATERING_ASSIGNED', 'No Catering company is assigned to this account.');
+    }
+    const catering = await db
+      .prepare('SELECT is_active, status FROM caterings WHERE id = ?')
+      .bind(user.catering_id)
+      .first<{ is_active: number; status: string }>();
+    if (!catering || catering.is_active !== 1 || catering.status !== 'ACTIVE') {
+      throw new ApiError(
+        403,
+        'CATERING_SUSPENDED',
+        'Your Catering company account is currently suspended or inactive.'
+      );
+    }
+  }
   if (user.role === 'STUDENT') {
     const st = await db.prepare('SELECT * FROM students WHERE user_id = ?').bind(user.id).first<StudentRow>();
     if (!st || st.is_active !== 1 || st.account_status !== 'ACTIVE') {
@@ -108,6 +125,14 @@ async function issueTokens(
   const refreshToken = await createRefreshToken(env, user.id, user.role, user.username);
   const expireMinutes = Number(env.ACCESS_TOKEN_EXPIRE_MINUTES || '30');
 
+  let cateringName: string | null = null;
+  if (user.catering_id) {
+    const cat = await env.DB.prepare('SELECT name FROM caterings WHERE id = ?')
+      .bind(user.catering_id)
+      .first<{ name: string }>();
+    cateringName = cat?.name ?? null;
+  }
+
   const data: Record<string, unknown> = {
     otp_required: false,
     access_token: accessToken,
@@ -115,6 +140,8 @@ async function issueTokens(
     token_type: 'bearer',
     user_id: user.id,
     role: user.role,
+    catering_id: user.catering_id ?? null,
+    catering_name: cateringName,
     username: user.username,
     email: user.email,
     name: displayName,
@@ -676,11 +703,20 @@ authRouter.post('/logout', requireAuth(), async (c) => {
 
 authRouter.get('/me', requireAuth(), async (c) => {
   const user = c.get('user');
+  let cateringName: string | null = null;
+  if (user.catering_id) {
+    const cat = await c.env.DB.prepare('SELECT name FROM caterings WHERE id = ?')
+      .bind(user.catering_id)
+      .first<{ name: string }>();
+    cateringName = cat?.name ?? null;
+  }
   const profile: Record<string, unknown> = {
     user_id: user.id,
     username: user.username,
     email: user.email,
     role: user.role,
+    catering_id: user.catering_id ?? null,
+    catering_name: cateringName,
     account_status: user.account_status,
     first_login_completed: user.first_login_completed === 1,
     is_active: user.is_active === 1,

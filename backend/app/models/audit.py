@@ -20,6 +20,9 @@ class RejectedScanAttempt(Base):
     __tablename__ = "rejected_scan_attempts"
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    catering_id: Mapped[int | None] = mapped_column(
+        ForeignKey("caterings.id", ondelete="SET NULL"), index=True, nullable=True
+    )
     token_id: Mapped[int | None] = mapped_column(ForeignKey("meal_tokens.id", ondelete="SET NULL"), nullable=True)
     student_id: Mapped[int | None] = mapped_column(ForeignKey("students.id", ondelete="SET NULL"), nullable=True)
     server_id: Mapped[int | None] = mapped_column(ForeignKey("food_servers.id", ondelete="SET NULL"), nullable=True)
@@ -34,6 +37,9 @@ class AuditLog(Base):
     __tablename__ = "audit_logs"
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    catering_id: Mapped[int | None] = mapped_column(
+        ForeignKey("caterings.id", ondelete="SET NULL"), index=True, nullable=True
+    )
     user_id: Mapped[int | None] = mapped_column(Integer, index=True, nullable=True)
     action: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
     entity_type: Mapped[str | None] = mapped_column(String(40), nullable=True)

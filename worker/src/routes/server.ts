@@ -9,8 +9,9 @@ const serverRouter = new Hono<{ Bindings: Env; Variables: AppVariables }>();
 
 serverRouter.get('/dashboard', async (c) => {
   const server = await getCurrentServer(c);
+  const cateringId = server.catering_id || 1;
   const { dateStr, timeStr, istIso } = getKolkataDateAndTime();
-  const sessions = await ensureSessionsForDate(c.env.DB, dateStr);
+  const sessions = await ensureSessionsForDate(c.env.DB, dateStr, cateringId);
 
   const currentSession =
     sessions.find((s) => s.is_enabled === 1 && timeStr >= s.start_time && timeStr <= s.end_time) || null;
@@ -21,8 +22,10 @@ serverRouter.get('/dashboard', async (c) => {
        COUNT(*) AS total,
        SUM(CASE WHEN food_category = 'VEG' THEN 1 ELSE 0 END) AS veg,
        SUM(CASE WHEN food_category = 'NON_VEG' THEN 1 ELSE 0 END) AS non_veg
-     FROM students WHERE is_active = 1`
-  ).first<{ total: number; veg: number | null; non_veg: number | null }>();
+     FROM students WHERE catering_id = ? AND is_active = 1`
+  )
+    .bind(cateringId)
+    .first<{ total: number; veg: number | null; non_veg: number | null }>();
 
   const eligibleTotal = eligibleRow?.total ?? 0;
   const eligibleVeg = eligibleRow?.veg ?? 0;
@@ -108,8 +111,10 @@ serverRouter.get('/dashboard', async (c) => {
   let studentStatuses: Array<Record<string, unknown>> = [];
   if (currentSession) {
     const activeStudents = await c.env.DB.prepare(
-      'SELECT id, student_id, name, department, hostel_name, food_category FROM students WHERE is_active = 1 ORDER BY student_id ASC'
-    ).all<{
+      'SELECT id, student_id, name, department, hostel_name, food_category FROM students WHERE catering_id = ? AND is_active = 1 ORDER BY student_id ASC'
+    )
+      .bind(cateringId)
+      .all<{
       id: number;
       student_id: string;
       name: string;
@@ -224,7 +229,7 @@ serverRouter.post('/scan/approve', async (c) => {
 serverRouter.get('/recent-collections', async (c) => {
   const server = await getCurrentServer(c);
   const { dateStr } = getKolkataDateAndTime();
-  const sessions = await ensureSessionsForDate(c.env.DB, dateStr);
+  const sessions = await ensureSessionsForDate(c.env.DB, dateStr, server.catering_id || 1);
   const sessionIds = sessions.map((s) => s.id);
   const placeholders = sessionIds.map(() => '?').join(',');
 

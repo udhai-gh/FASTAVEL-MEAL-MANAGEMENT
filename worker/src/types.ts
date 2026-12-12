@@ -1,4 +1,4 @@
-export type UserRole = 'STUDENT' | 'FOOD_SERVER' | 'ADMIN';
+export type UserRole = 'SUPER_ADMIN' | 'STUDENT' | 'FOOD_SERVER' | 'ADMIN';
 
 export interface Env {
   DB: D1Database;
@@ -19,12 +19,27 @@ export interface Env {
   EMAIL_FROM_NAME?: string;
 }
 
+export interface CateringRow {
+  id: number;
+  code: string;
+  name: string;
+  contact_email: string;
+  contact_phone: string;
+  address: string;
+  status: string;
+  is_active: number;
+  settings_json: string;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface UserRow {
   id: number;
   username: string;
   email: string;
   password_hash: string;
   role: UserRole;
+  catering_id: number | null;
   account_status: string;
   first_login_completed: number;
   is_active: number;
@@ -35,6 +50,7 @@ export interface UserRow {
 
 export interface StudentRow {
   id: number;
+  catering_id: number;
   user_id: number;
   student_id: string;
   email: string;
@@ -53,6 +69,7 @@ export interface StudentRow {
 
 export interface FoodServerRow {
   id: number;
+  catering_id: number;
   user_id: number;
   server_code: string;
   email: string;

@@ -11,7 +11,17 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.core.database import Base, get_db
 from app.core.security import hash_password
 from app.main import app
-from app.models import FoodCategory, FoodServer, OTPVerification, Student, User, UserRole, WeeklyMenuEntry
+from app.models import (
+    Catering,
+    CateringAdmin,
+    FoodCategory,
+    FoodServer,
+    OTPVerification,
+    Student,
+    User,
+    UserRole,
+    WeeklyMenuEntry,
+)
 from app.repositories.meal_repo import MealRepository
 
 IST = pytz.timezone("Asia/Kolkata")
@@ -22,8 +32,32 @@ def _ist_dt(hour: int, minute: int = 0) -> datetime:
 
 
 def _seed_entities(db: Session) -> dict:
-    MealRepository.ensure_default_configs(db)
-    MealRepository.ensure_sessions_for_date(db, _ist_dt(10, 0).date())
+    default_catering = Catering(
+        id=1,
+        code="DEFAULT",
+        name="Fastavel Default Catering",
+        contact_email="admin@fastavel.edu",
+        status="ACTIVE",
+        is_active=True,
+    )
+    db.add(default_catering)
+    db.flush()
+
+    MealRepository.ensure_default_configs(db, catering_id=1)
+    MealRepository.ensure_sessions_for_date(db, _ist_dt(10, 0).date(), catering_id=1)
+
+    # Super Admin (Platform Owner)
+    u_super = User(
+        username="superadmin",
+        email="superadmin@fastavel.edu",
+        password_hash=hash_password("SuperAdmin@1234"),
+        role=UserRole.SUPER_ADMIN.value,
+        catering_id=None,
+        account_status="ACTIVE",
+        first_login_completed=False,
+        is_active=True,
+    )
+    db.add(u_super)
 
     # Admin
     u_admin = User(
@@ -31,11 +65,14 @@ def _seed_entities(db: Session) -> dict:
         email="admin@fastavel.edu",
         password_hash=hash_password("Admin@1234"),
         role=UserRole.ADMIN.value,
+        catering_id=1,
         account_status="ACTIVE",
         first_login_completed=False,
         is_active=True,
     )
     db.add(u_admin)
+    db.flush()
+    db.add(CateringAdmin(catering_id=1, user_id=u_admin.id, name="Default Admin", is_active=True))
 
     # 2 Food Servers
     u_srv1 = User(
@@ -43,6 +80,7 @@ def _seed_entities(db: Session) -> dict:
         email="server01@server.fastavel.edu",
         password_hash=hash_password("Server@1234"),
         role=UserRole.FOOD_SERVER.value,
+        catering_id=1,
         account_status="ACTIVE",
         first_login_completed=False,
         is_active=True,
@@ -52,6 +90,7 @@ def _seed_entities(db: Session) -> dict:
         email="server02@server.fastavel.edu",
         password_hash=hash_password("Server@1234"),
         role=UserRole.FOOD_SERVER.value,
+        catering_id=1,
         account_status="ACTIVE",
         first_login_completed=False,
         is_active=True,
@@ -60,6 +99,7 @@ def _seed_entities(db: Session) -> dict:
     db.flush()
 
     srv1 = FoodServer(
+        catering_id=1,
         user_id=u_srv1.id,
         server_code="server01",
         email="server01@server.fastavel.edu",
@@ -68,6 +108,7 @@ def _seed_entities(db: Session) -> dict:
         is_active=True,
     )
     srv2 = FoodServer(
+        catering_id=1,
         user_id=u_srv2.id,
         server_code="server02",
         email="server02@server.fastavel.edu",
@@ -84,6 +125,7 @@ def _seed_entities(db: Session) -> dict:
         email="23it101@fastavel.edu",
         password_hash=st_pw_hash,
         role=UserRole.STUDENT.value,
+        catering_id=1,
         account_status="ACTIVE",
         first_login_completed=False,
         is_active=True,
@@ -91,6 +133,7 @@ def _seed_entities(db: Session) -> dict:
     db.add(u_st)
     db.flush()
     st = Student(
+        catering_id=1,
         user_id=u_st.id,
         student_id="23IT101",
         email="23it101@fastavel.edu",
@@ -426,6 +469,7 @@ def test_student_wise_independent_collection_statuses(client: TestClient, db_ses
     ]:
         pw_hash = hash_password("Student@1234")
         u = User(
+            catering_id=1,
             username=sid,
             email=f"{sid.lower()}@fastavel.edu",
             password_hash=pw_hash,
@@ -438,6 +482,7 @@ def test_student_wise_independent_collection_statuses(client: TestClient, db_ses
         db_session.flush()
         db_session.add(
             Student(
+                catering_id=1,
                 user_id=u.id,
                 student_id=sid,
                 email=f"{sid.lower()}@fastavel.edu",
@@ -835,10 +880,9 @@ def test_duplicate_student_prevention_and_email_failure(client: TestClient, db_s
 def test_unified_login_rbac_and_all_role_otp(client: TestClient, db_session: Session):
     _seed_entities(db_session)
 
-    # Req 10: Direct access to protected Student & Admin portal APIs without authentication is rejected;
-    # Server portal is directly accessible without authentication
+    # Req 10: Direct access to protected Student, Server & Admin portal APIs without authentication is rejected
     assert client.get("/api/v1/student/meals/today").status_code == 401
-    assert client.get("/api/v1/server/dashboard").status_code == 200
+    assert client.get("/api/v1/server/dashboard").status_code == 401
     assert client.get("/api/v1/admin/dashboard").status_code == 401
 
     # Req 4: Invalid credentials rejected on unified login (including Admin)
@@ -882,10 +926,10 @@ def test_unified_login_rbac_and_all_role_otp(client: TestClient, db_session: Ses
     assert adm_data["role"] == "ADMIN"
     assert adm_data["redirect_to"] == "/admin/dashboard"
 
-    # Req 8: Students cannot access Admin portal
+    # Req 8: Students cannot access Server or Admin portals
     st_headers = {"Authorization": f"Bearer {st_data['access_token']}"}
     assert client.get("/api/v1/student/meals/today", headers=st_headers).status_code == 200
-    assert client.get("/api/v1/server/dashboard", headers=st_headers).status_code == 200
+    assert client.get("/api/v1/server/dashboard", headers=st_headers).status_code == 403
     assert client.get("/api/v1/admin/dashboard", headers=st_headers).status_code == 403
 
     # Req 9: Food Servers cannot access Student or Admin portals
@@ -894,11 +938,11 @@ def test_unified_login_rbac_and_all_role_otp(client: TestClient, db_session: Ses
     assert client.get("/api/v1/student/meals/today", headers=srv_headers).status_code == 403
     assert client.get("/api/v1/admin/dashboard", headers=srv_headers).status_code == 403
 
-    # Admin can access Admin portal (and not Student portal)
+    # Admin can access Admin portal (and not Student or Server portals)
     adm_headers = {"Authorization": f"Bearer {adm_data['access_token']}"}
     assert client.get("/api/v1/admin/dashboard", headers=adm_headers).status_code == 200
     assert client.get("/api/v1/student/meals/today", headers=adm_headers).status_code == 403
-    assert client.get("/api/v1/server/dashboard", headers=adm_headers).status_code == 200
+    assert client.get("/api/v1/server/dashboard", headers=adm_headers).status_code == 403
 
     # Unique username enforced across all three roles (e.g. server cannot use existing student_id)
     dup_srv_code = client.post(
@@ -1743,25 +1787,32 @@ def test_change_password_student_and_server(client: TestClient, db_session: Sess
         "/api/v1/auth/login",
         json={"username": "23IT101", "password": "Student@1234"},
     ).status_code == 401
-    assert client.post(
-        "/api/v1/auth/login",
-        json={"username": "23IT101", "password": "NewStudent@123"},
-    ).status_code == 200
+    with patch("app.services.auth_service.EmailService.send_otp_email", return_value=None):
+        assert client.post(
+            "/api/v1/auth/login",
+            json={"username": "23IT101", "password": "NewStudent@123"},
+        ).status_code == 200
 
-    # Server profile & change password (works in direct server portal mode)
-    srv_profile = client.get("/api/v1/server/profile")
+    # Server profile & change password (authenticated Food Server)
+    srv_login = client.post("/api/v1/auth/login", json={"username": "server01", "password": "Server@1234"})
+    assert srv_login.status_code == 200
+    srv_headers = {"Authorization": f"Bearer {srv_login.json()['data']['access_token']}"}
+
+    srv_profile = client.get("/api/v1/server/profile", headers=srv_headers)
     assert srv_profile.status_code == 200
     assert srv_profile.json()["data"]["server_code"] == "server01"
 
     bad_srv = client.post(
         "/api/v1/server/change-password",
         json={"current_password": "WrongPassword", "new_password": "NewServer@123"},
+        headers=srv_headers,
     )
     assert bad_srv.status_code == 401
 
     ok_srv = client.post(
         "/api/v1/server/change-password",
         json={"current_password": "Server@1234", "new_password": "NewServer@123"},
+        headers=srv_headers,
     )
     assert ok_srv.status_code == 200
     assert ok_srv.json()["data"]["changed"] is True
@@ -1770,10 +1821,11 @@ def test_change_password_student_and_server(client: TestClient, db_session: Sess
         "/api/v1/auth/server/login",
         json={"username": "server01", "password": "Server@1234"},
     ).status_code == 401
-    assert client.post(
-        "/api/v1/auth/server/login",
-        json={"username": "server01", "password": "NewServer@123"},
-    ).status_code == 200
+    with patch("app.services.auth_service.EmailService.send_otp_email", return_value=None):
+        assert client.post(
+            "/api/v1/auth/server/login",
+            json={"username": "server01", "password": "NewServer@123"},
+        ).status_code == 200
 
 
 def test_admin_date_menus_manual_tokens_and_student_isolation(client: TestClient, db_session: Session):
@@ -2928,6 +2980,139 @@ def test_student_self_registration_and_admin_approval(client: TestClient, db_ses
         },
     )
     assert no_photo_reg.status_code == 422
+
+
+def test_multi_catering_saas_roles_and_strict_isolation(client: TestClient, db_session: Session):
+    _seed_entities(db_session)
+
+    # 1. Super Admin logs in via unified /auth/login
+    sa_login = client.post("/api/v1/auth/login", json={"username": "superadmin", "password": "SuperAdmin@1234"})
+    assert sa_login.status_code == 200
+    sa_data = sa_login.json()["data"]
+    assert sa_data["role"] == "SUPER_ADMIN"
+    assert sa_data["redirect_to"] == "/super-admin/dashboard"
+    sa_headers = {"Authorization": f"Bearer {sa_data['access_token']}"}
+
+    # Regular admin cannot access Super Admin endpoints
+    adm1_login = client.post("/api/v1/auth/login", json={"username": "admin@fastavel.edu", "password": "Admin@1234"})
+    assert adm1_login.status_code == 200
+    adm1_headers = {"Authorization": f"Bearer {adm1_login.json()['data']['access_token']}"}
+    assert client.get("/api/v1/super-admin/caterings", headers=adm1_headers).status_code == 403
+
+    # 2. Super Admin creates Catering 2 and assigns Catering Admin 2
+    cat2_res = client.post(
+        "/api/v1/super-admin/caterings",
+        json={"code": "NORTH_MESS", "name": "North Block Catering", "contact_email": "north@fastavel.edu"},
+        headers=sa_headers,
+    )
+    assert cat2_res.status_code == 200
+    cat2_id = cat2_res.json()["data"]["id"]
+    assert cat2_id != 1
+
+    adm2_create = client.post(
+        "/api/v1/super-admin/catering-admins",
+        json={
+            "catering_id": cat2_id,
+            "username": "north_admin",
+            "email": "north_admin@fastavel.edu",
+            "name": "North Admin",
+            "password": "NorthAdmin@123",
+        },
+        headers=sa_headers,
+    )
+    assert adm2_create.status_code == 200
+
+    adm2_login = client.post("/api/v1/auth/login", json={"username": "north_admin", "password": "NorthAdmin@123"})
+    assert adm2_login.status_code == 200
+    assert adm2_login.json()["data"]["catering_id"] == cat2_id
+    adm2_headers = {"Authorization": f"Bearer {adm2_login.json()['data']['access_token']}"}
+
+    # 3. Strict Admin Tenant Isolation: Admin 2 sees 0 students/servers from Catering 1
+    assert len(client.get("/api/v1/admin/students", headers=adm1_headers).json()["data"]) >= 1
+    assert len(client.get("/api/v1/admin/students", headers=adm2_headers).json()["data"]) == 0
+    assert len(client.get("/api/v1/admin/servers", headers=adm2_headers).json()["data"]) == 0
+
+    # Admin 2 creates a student and server in Catering 2
+    st2_res = client.post(
+        "/api/v1/admin/students",
+        json={
+            "student_id": "24NORTH01",
+            "name": "North Student",
+            "email": "24north01@kce.ac.in",
+            "department": "CSE",
+            "hostel_name": "K BLOCK",
+            "food_category": "VEG",
+        },
+        headers=adm2_headers,
+    )
+    assert st2_res.status_code == 201
+    st2_db_id = st2_res.json()["data"]["id"]
+
+    # Admin 1 cannot view, update, or delete Catering 2's student by ID
+    assert client.put(f"/api/v1/admin/students/{st2_db_id}", json={"name": "Hijack"}, headers=adm1_headers).status_code == 404
+    assert client.delete(f"/api/v1/admin/students/{st2_db_id}", headers=adm1_headers).status_code == 404
+
+    # 4. Cross-catering QR scan rejection: Server 1 (Catering 1) cannot verify Catering 2's student QR
+    srv1_login = client.post("/api/v1/auth/login", json={"username": "server01", "password": "Server@1234"})
+    assert srv1_login.status_code == 200
+    srv1_headers = {"Authorization": f"Bearer {srv1_login.json()['data']['access_token']}"}
+
+    st2_login = client.post("/api/v1/auth/login", json={"username": "24NORTH01", "password": "ORTH01"})
+    assert st2_login.status_code == 200
+    st2_headers = {"Authorization": f"Bearer {st2_login.json()['data']['access_token']}"}
+
+    fixed_now = _ist_dt(12, 30)
+    with (
+        patch("app.services.meal_service.now_kolkata", return_value=fixed_now),
+        patch("app.services.meal_service.today_kolkata", return_value=fixed_now.date()),
+        patch("app.repositories.meal_repo.now_kolkata", return_value=fixed_now),
+        patch("app.repositories.meal_repo.today_kolkata", return_value=fixed_now.date()),
+    ):
+        # Publish Catering 2's Lunch special dish so Student 2 gets a QR
+        client.put(
+            "/api/v1/admin/weekly-timetable",
+            json={
+                "publish": True,
+                "entries": [
+                    {
+                        "day_of_week": fixed_now.date().weekday(),
+                        "meal_type": "LUNCH",
+                        "regular_dish": "Rice, Dal",
+                        "veg_special_dish": "Paneer Biryani",
+                    }
+                ],
+            },
+            headers=adm2_headers,
+        )
+        qr_res = client.post("/api/v1/student/meals/LUNCH/qr", headers=st2_headers)
+        assert qr_res.status_code == 200
+        raw_tok = qr_res.json()["data"]["raw_token"]
+
+        # Server 1 tries to verify Catering 2's token -> 403 CATERING_MISMATCH
+        cross_scan = client.post("/api/v1/server/scan/verify", json={"token": raw_tok}, headers=srv1_headers)
+        assert cross_scan.status_code == 403
+        assert cross_scan.json()["error"]["code"] == "CATERING_MISMATCH"
+
+    # 5. Suspending Catering 2 blocks login for its Admin and Student
+    susp = client.patch(f"/api/v1/super-admin/caterings/{cat2_id}/status", json={"status": "SUSPENDED"}, headers=sa_headers)
+    assert susp.status_code == 200
+    assert susp.json()["data"]["is_active"] is False
+
+    blocked_adm2 = client.post("/api/v1/auth/login", json={"username": "north_admin", "password": "NorthAdmin@123"})
+    assert blocked_adm2.status_code == 403
+    assert blocked_adm2.json()["error"]["code"] == "CATERING_SUSPENDED"
+
+    # Reactivating Catering 2 restores access
+    react = client.patch(f"/api/v1/super-admin/caterings/{cat2_id}/status", json={"status": "ACTIVE"}, headers=sa_headers)
+    assert react.status_code == 200
+    assert client.post("/api/v1/auth/login", json={"username": "north_admin", "password": "NorthAdmin@123"}).status_code == 200
+
+    # Super Admin dashboard and audit logs reflect both caterings
+    sa_dash = client.get("/api/v1/super-admin/dashboard", headers=sa_headers)
+    assert sa_dash.status_code == 200
+    assert sa_dash.json()["data"]["total_caterings"] >= 2
+    assert len(client.get("/api/v1/super-admin/audit-logs", headers=sa_headers).json()["data"]) >= 1
+
 
 
 

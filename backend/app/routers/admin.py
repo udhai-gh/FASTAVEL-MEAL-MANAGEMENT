@@ -12,9 +12,10 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import hash_password
-from app.dependencies.auth import get_current_admin
+from app.dependencies.auth import get_current_admin, get_current_admin_catering_id
 from app.models.audit import AuditLog, RejectedScanAttempt
 from app.models.auth_otp import OTPVerification
+from app.models.catering import Catering
 from app.models.photo_collection import PendingStudentPhoto, PhotoCollectionLink
 from app.models.registration import (
     AcademicYearOption,
@@ -75,19 +76,29 @@ def _parse_hhmm(value: str) -> time:
 @router.get("/dashboard", response_model=APIResponse[dict])
 def get_admin_dashboard(
     admin: User = Depends(get_current_admin),
+    catering_id: int = Depends(get_current_admin_catering_id),
     db: Session = Depends(get_db),
 ):
     today = today_kolkata()
     now_dt = now_kolkata()
     now_t = now_dt.timetz().replace(tzinfo=None)
-    sessions = MealRepository.ensure_sessions_for_date(db, today)
+    sessions = MealRepository.ensure_sessions_for_date(db, today, catering_id=catering_id)
 
-    total_students = db.scalar(select(func.count(Student.id))) or 0
-    active_students = db.scalar(select(func.count(Student.id)).where(Student.is_active.is_(True))) or 0
+    total_students = db.scalar(select(func.count(Student.id)).where(Student.catering_id == catering_id)) or 0
+    active_students = (
+        db.scalar(
+            select(func.count(Student.id)).where(
+                Student.catering_id == catering_id, Student.is_active.is_(True)
+            )
+        )
+        or 0
+    )
     veg_students = (
         db.scalar(
             select(func.count(Student.id)).where(
-                Student.is_active.is_(True), Student.food_category == FoodCategory.VEG.value
+                Student.catering_id == catering_id,
+                Student.is_active.is_(True),
+                Student.food_category == FoodCategory.VEG.value,
             )
         )
         or 0
@@ -95,7 +106,9 @@ def get_admin_dashboard(
     non_veg_students = (
         db.scalar(
             select(func.count(Student.id)).where(
-                Student.is_active.is_(True), Student.food_category == FoodCategory.NON_VEG.value
+                Student.catering_id == catering_id,
+                Student.is_active.is_(True),
+                Student.food_category == FoodCategory.NON_VEG.value,
             )
         )
         or 0
@@ -133,7 +146,8 @@ def get_admin_dashboard(
     rejected_today = (
         db.scalar(
             select(func.count(RejectedScanAttempt.id)).where(
-                func.date(RejectedScanAttempt.created_at) == today
+                RejectedScanAttempt.catering_id == catering_id,
+                func.date(RejectedScanAttempt.created_at) == today,
             )
         )
         or 0
@@ -163,9 +177,10 @@ def list_students(
     search: str | None = Query(default=None),
     food_category: str | None = Query(default=None),
     admin: User = Depends(get_current_admin),
+    catering_id: int = Depends(get_current_admin_catering_id),
     db: Session = Depends(get_db),
 ):
-    stmt = select(Student).order_by(Student.student_id.asc())
+    stmt = select(Student).where(Student.catering_id == catering_id).order_by(Student.student_id.asc())
     if food_category in (FoodCategory.VEG.value, FoodCategory.NON_VEG.value):
         stmt = stmt.where(Student.food_category == food_category)
     students = db.scalars(stmt).all()
@@ -206,6 +221,7 @@ def list_students(
 def create_student(
     req: StudentCreateRequest,
     admin: User = Depends(get_current_admin),
+    catering_id: int = Depends(get_current_admin_catering_id),
     db: Session = Depends(get_db),
 ):
     sid = req.student_id.strip().upper()
@@ -228,6 +244,7 @@ def create_student(
     pw_hash = hash_password(initial_password)
     try:
         user = User(
+            catering_id=catering_id,
             username=sid,
             email=clean_email,
             password_hash=pw_hash,
@@ -240,6 +257,7 @@ def create_student(
         db.flush()
 
         student = Student(
+            catering_id=catering_id,
             user_id=user.id,
             student_id=sid,
             email=clean_email,
@@ -297,9 +315,12 @@ def update_student(
     student_db_id: int,
     req: StudentUpdateRequest,
     admin: User = Depends(get_current_admin),
+    catering_id: int = Depends(get_current_admin_catering_id),
     db: Session = Depends(get_db),
 ):
-    student = db.scalar(select(Student).where(Student.id == student_db_id))
+    student = db.scalar(
+        select(Student).where(Student.id == student_db_id, Student.catering_id == catering_id)
+    )
     if not student:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -402,9 +423,12 @@ def update_student(
 def toggle_student_status(
     student_db_id: int,
     admin: User = Depends(get_current_admin),
+    catering_id: int = Depends(get_current_admin_catering_id),
     db: Session = Depends(get_db),
 ):
-    student = db.scalar(select(Student).where(Student.id == student_db_id))
+    student = db.scalar(
+        select(Student).where(Student.id == student_db_id, Student.catering_id == catering_id)
+    )
     if not student:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -462,6 +486,7 @@ def _is_valid_photo_data_url(data_url: str) -> bool:
 def bulk_upload_student_photos(
     req: BulkPhotoUploadRequest,
     admin: User = Depends(get_current_admin),
+    catering_id: int = Depends(get_current_admin_catering_id),
     db: Session = Depends(get_db),
 ):
     updated_count = 0
@@ -470,7 +495,7 @@ def bulk_upload_student_photos(
 
     students_by_sid = {
         s.student_id.upper(): s
-        for s in db.scalars(select(Student)).all()
+        for s in db.scalars(select(Student).where(Student.catering_id == catering_id)).all()
     }
 
     for item in req.items:
@@ -542,10 +567,13 @@ def _purge_student_records(db: Session, student: Student) -> None:
 def bulk_delete_students(
     req: StudentBulkDeleteRequest,
     admin: User = Depends(get_current_admin),
+    catering_id: int = Depends(get_current_admin_catering_id),
     db: Session = Depends(get_db),
 ):
     unique_ids = req.student_ids
-    students = db.scalars(select(Student).where(Student.id.in_(unique_ids))).all()
+    students = db.scalars(
+        select(Student).where(Student.catering_id == catering_id, Student.id.in_(unique_ids))
+    ).all()
     if not students:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -637,9 +665,12 @@ def bulk_delete_students(
 def delete_student(
     student_db_id: int,
     admin: User = Depends(get_current_admin),
+    catering_id: int = Depends(get_current_admin_catering_id),
     db: Session = Depends(get_db),
 ):
-    student = db.scalar(select(Student).where(Student.id == student_db_id))
+    student = db.scalar(
+        select(Student).where(Student.id == student_db_id, Student.catering_id == catering_id)
+    )
     if not student:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -778,8 +809,16 @@ async def commit_student_excel_delete(
 # ─── FOOD SERVER MANAGEMENT ────────────────────────────────────────────────────
 
 @router.get("/servers", response_model=APIResponse[list])
-def list_servers(admin: User = Depends(get_current_admin), db: Session = Depends(get_db)):
-    servers = db.scalars(select(FoodServer).order_by(FoodServer.server_code.asc())).all()
+def list_servers(
+    admin: User = Depends(get_current_admin),
+    catering_id: int = Depends(get_current_admin_catering_id),
+    db: Session = Depends(get_db),
+):
+    servers = db.scalars(
+        select(FoodServer)
+        .where(FoodServer.catering_id == catering_id)
+        .order_by(FoodServer.server_code.asc())
+    ).all()
     data = [
         {
             "id": s.id,
@@ -799,6 +838,7 @@ def list_servers(admin: User = Depends(get_current_admin), db: Session = Depends
 def create_server(
     req: ServerCreateRequest,
     admin: User = Depends(get_current_admin),
+    catering_id: int = Depends(get_current_admin_catering_id),
     db: Session = Depends(get_db),
 ):
     code = req.server_code.strip().lower()
@@ -820,6 +860,7 @@ def create_server(
         )
 
     user = User(
+        catering_id=catering_id,
         username=code,
         email=clean_email,
         password_hash=hash_password(req.password),
@@ -832,6 +873,7 @@ def create_server(
     db.flush()
 
     server = FoodServer(
+        catering_id=catering_id,
         user_id=user.id,
         server_code=code,
         email=clean_email,
@@ -861,9 +903,12 @@ def update_server(
     server_id: int,
     req: ServerUpdateRequest,
     admin: User = Depends(get_current_admin),
+    catering_id: int = Depends(get_current_admin_catering_id),
     db: Session = Depends(get_db),
 ):
-    server = db.scalar(select(FoodServer).where(FoodServer.id == server_id))
+    server = db.scalar(
+        select(FoodServer).where(FoodServer.id == server_id, FoodServer.catering_id == catering_id)
+    )
     if not server:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -908,9 +953,12 @@ def update_server(
 def toggle_server_status(
     server_id: int,
     admin: User = Depends(get_current_admin),
+    catering_id: int = Depends(get_current_admin_catering_id),
     db: Session = Depends(get_db),
 ):
-    server = db.scalar(select(FoodServer).where(FoodServer.id == server_id))
+    server = db.scalar(
+        select(FoodServer).where(FoodServer.id == server_id, FoodServer.catering_id == catering_id)
+    )
     if not server:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -931,9 +979,12 @@ def toggle_server_status(
 def delete_server(
     server_id: int,
     admin: User = Depends(get_current_admin),
+    catering_id: int = Depends(get_current_admin_catering_id),
     db: Session = Depends(get_db),
 ):
-    server = db.scalar(select(FoodServer).where(FoodServer.id == server_id))
+    server = db.scalar(
+        select(FoodServer).where(FoodServer.id == server_id, FoodServer.catering_id == catering_id)
+    )
     if not server:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -1075,11 +1126,18 @@ async def commit_server_excel_delete(
 # ─── MEAL SESSION & MENU CONFIGURATION ────────────────────────────────────────
 
 @router.get("/meal-configs", response_model=APIResponse[list])
-def list_meal_configs(admin: User = Depends(get_current_admin), db: Session = Depends(get_db)):
+def list_meal_configs(
+    admin: User = Depends(get_current_admin),
+    catering_id: int = Depends(get_current_admin_catering_id),
+    db: Session = Depends(get_db),
+):
     today = today_kolkata()
     now_t = current_time_kolkata()
-    configs = MealRepository.ensure_default_configs(db)
-    sessions = {s.meal_type: s for s in MealRepository.ensure_sessions_for_date(db, today)}
+    configs = MealRepository.ensure_default_configs(db, catering_id=catering_id)
+    sessions = {
+        s.meal_type: s
+        for s in MealRepository.ensure_sessions_for_date(db, today, catering_id=catering_id)
+    }
 
     result = []
     for cfg in configs:
@@ -1108,6 +1166,7 @@ def update_meal_config(
     meal_type: str,
     req: MealConfigUpdateRequest,
     admin: User = Depends(get_current_admin),
+    catering_id: int = Depends(get_current_admin_catering_id),
     db: Session = Depends(get_db),
 ):
     meal_type = meal_type.upper().strip()
@@ -1125,8 +1184,13 @@ def update_meal_config(
             detail={"code": "INVALID_TIME_RANGE", "message": "End time must be after start time."},
         )
 
-    MealRepository.ensure_default_configs(db)
-    cfg = db.scalar(select(MealSessionConfig).where(MealSessionConfig.meal_type == meal_type))
+    MealRepository.ensure_default_configs(db, catering_id=catering_id)
+    cfg = db.scalar(
+        select(MealSessionConfig).where(
+            MealSessionConfig.catering_id == catering_id,
+            MealSessionConfig.meal_type == meal_type,
+        )
+    )
     if not cfg:
         raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "Meal config not found."})
 
@@ -1138,7 +1202,7 @@ def update_meal_config(
 
     # Sync today's live MealSession immediately
     today = today_kolkata()
-    session = MealRepository.get_session(db, today, meal_type)
+    session = MealRepository.get_session(db, today, meal_type, catering_id=catering_id)
     if session:
         session.start_time = start_t
         session.end_time = end_t
@@ -1177,8 +1241,12 @@ def update_meal_config(
 
 
 @router.get("/weekly-timetable", response_model=APIResponse[dict])
-def get_weekly_timetable(admin: User = Depends(get_current_admin), db: Session = Depends(get_db)):
-    data = MealService.get_admin_weekly_timetable(db)
+def get_weekly_timetable(
+    admin: User = Depends(get_current_admin),
+    catering_id: int = Depends(get_current_admin_catering_id),
+    db: Session = Depends(get_db),
+):
+    data = MealService.get_admin_weekly_timetable(db, catering_id=catering_id)
     return APIResponse(data=data, message="Weekly meal timetable retrieved.")
 
 
@@ -1186,9 +1254,10 @@ def get_weekly_timetable(admin: User = Depends(get_current_admin), db: Session =
 def save_weekly_timetable(
     req: WeeklyTimetableSaveRequest,
     admin: User = Depends(get_current_admin),
+    catering_id: int = Depends(get_current_admin_catering_id),
     db: Session = Depends(get_db),
 ):
-    data = MealService.save_weekly_timetable(db, req.entries, req.publish, admin.id)
+    data = MealService.save_weekly_timetable(db, req.entries, req.publish, admin.id, catering_id=catering_id)
     msg = (
         "Weekly meal timetable saved and published."
         if req.publish
@@ -1204,9 +1273,15 @@ def list_collections(
     meal_type: str | None = Query(default=None),
     session_date: date | None = Query(default=None),
     admin: User = Depends(get_current_admin),
+    catering_id: int = Depends(get_current_admin_catering_id),
     db: Session = Depends(get_db),
 ):
-    stmt = select(MealCollection).join(MealSession).order_by(MealCollection.collected_at.desc())
+    stmt = (
+        select(MealCollection)
+        .join(MealSession)
+        .where(MealCollection.catering_id == catering_id)
+        .order_by(MealCollection.collected_at.desc())
+    )
     if meal_type and meal_type.upper() in MEAL_ORDER:
         stmt = stmt.where(MealCollection.meal_type == meal_type.upper())
     if session_date:
@@ -1237,9 +1312,15 @@ def export_collections_csv(
     meal_type: str | None = Query(default=None),
     session_date: date | None = Query(default=None),
     admin: User = Depends(get_current_admin),
+    catering_id: int = Depends(get_current_admin_catering_id),
     db: Session = Depends(get_db),
 ):
-    stmt = select(MealCollection).join(MealSession).order_by(MealCollection.collected_at.desc())
+    stmt = (
+        select(MealCollection)
+        .join(MealSession)
+        .where(MealCollection.catering_id == catering_id)
+        .order_by(MealCollection.collected_at.desc())
+    )
     if meal_type and meal_type.upper() in MEAL_ORDER:
         stmt = stmt.where(MealCollection.meal_type == meal_type.upper())
     if session_date:
@@ -1272,9 +1353,12 @@ def export_collections_csv(
     )
 
 
-def _build_rejected_rows(db: Session, limit: int = 200) -> list[dict]:
+def _build_rejected_rows(db: Session, catering_id: int, limit: int = 200) -> list[dict]:
     rows = db.scalars(
-        select(RejectedScanAttempt).order_by(RejectedScanAttempt.created_at.desc()).limit(limit)
+        select(RejectedScanAttempt)
+        .where(RejectedScanAttempt.catering_id == catering_id)
+        .order_by(RejectedScanAttempt.created_at.desc())
+        .limit(limit)
     ).all()
     student_ids = {r.student_id for r in rows if r.student_id is not None}
     server_ids = {r.server_id for r in rows if r.server_id is not None}
@@ -1316,14 +1400,22 @@ def _build_rejected_rows(db: Session, limit: int = 200) -> list[dict]:
 
 
 @router.get("/rejected-attempts", response_model=APIResponse[list])
-def list_rejected_attempts(admin: User = Depends(get_current_admin), db: Session = Depends(get_db)):
-    data = _build_rejected_rows(db, limit=150)
+def list_rejected_attempts(
+    admin: User = Depends(get_current_admin),
+    catering_id: int = Depends(get_current_admin_catering_id),
+    db: Session = Depends(get_db),
+):
+    data = _build_rejected_rows(db, catering_id, limit=150)
     return APIResponse(data=data, message="Rejected attempts retrieved.")
 
 
 @router.get("/rejected-attempts/export")
-def export_rejected_attempts_csv(admin: User = Depends(get_current_admin), db: Session = Depends(get_db)):
-    rows = _build_rejected_rows(db, limit=2000)
+def export_rejected_attempts_csv(
+    admin: User = Depends(get_current_admin),
+    catering_id: int = Depends(get_current_admin_catering_id),
+    db: Session = Depends(get_db),
+):
+    rows = _build_rejected_rows(db, catering_id, limit=2000)
 
     output = io.StringIO()
     writer = csv.writer(output)
@@ -1351,8 +1443,17 @@ def export_rejected_attempts_csv(admin: User = Depends(get_current_admin), db: S
 
 
 @router.get("/audit-logs", response_model=APIResponse[list])
-def list_audit_logs(admin: User = Depends(get_current_admin), db: Session = Depends(get_db)):
-    rows = db.scalars(select(AuditLog).order_by(AuditLog.created_at.desc()).limit(150)).all()
+def list_audit_logs(
+    admin: User = Depends(get_current_admin),
+    catering_id: int = Depends(get_current_admin_catering_id),
+    db: Session = Depends(get_db),
+):
+    rows = db.scalars(
+        select(AuditLog)
+        .where(AuditLog.catering_id == catering_id)
+        .order_by(AuditLog.created_at.desc())
+        .limit(150)
+    ).all()
     data = [
         {
             "id": r.id,
@@ -1373,9 +1474,10 @@ def list_audit_logs(admin: User = Depends(get_current_admin), db: Session = Depe
 def list_date_meal_menus(
     meal_date: str | None = Query(default=None),
     admin: User = Depends(get_current_admin),
+    catering_id: int = Depends(get_current_admin_catering_id),
     db: Session = Depends(get_db),
 ):
-    data = MealService.list_date_meal_menus(db, meal_date)
+    data = MealService.list_date_meal_menus(db, meal_date, catering_id=catering_id)
     return APIResponse(data=data, message="Meal menu entries retrieved.")
 
 
@@ -1383,6 +1485,7 @@ def list_date_meal_menus(
 def create_date_meal_menu(
     req: DateMealMenuRequest,
     admin: User = Depends(get_current_admin),
+    catering_id: int = Depends(get_current_admin_catering_id),
     db: Session = Depends(get_db),
 ):
     data = MealService.create_date_meal_menu(
@@ -1393,6 +1496,7 @@ def create_date_meal_menu(
         non_veg_dish=req.non_veg_dish,
         description=req.description,
         admin_user_id=admin.id,
+        catering_id=catering_id,
     )
     return APIResponse(data=data, message="Meal menu entry saved.")
 
@@ -1402,6 +1506,7 @@ def update_date_meal_menu(
     menu_id: int,
     req: DateMealMenuRequest,
     admin: User = Depends(get_current_admin),
+    catering_id: int = Depends(get_current_admin_catering_id),
     db: Session = Depends(get_db),
 ):
     data = MealService.update_date_meal_menu(
@@ -1413,6 +1518,7 @@ def update_date_meal_menu(
         non_veg_dish=req.non_veg_dish,
         description=req.description,
         admin_user_id=admin.id,
+        catering_id=catering_id,
     )
     return APIResponse(data=data, message="Meal menu entry updated.")
 
@@ -1421,9 +1527,12 @@ def update_date_meal_menu(
 def delete_date_meal_menu(
     menu_id: int,
     admin: User = Depends(get_current_admin),
+    catering_id: int = Depends(get_current_admin_catering_id),
     db: Session = Depends(get_db),
 ):
-    data = MealService.delete_date_meal_menu(db=db, menu_id=menu_id, admin_user_id=admin.id)
+    data = MealService.delete_date_meal_menu(
+        db=db, menu_id=menu_id, admin_user_id=admin.id, catering_id=catering_id
+    )
     return APIResponse(data=data, message="Meal menu entry deleted.")
 
 
@@ -1431,6 +1540,7 @@ def delete_date_meal_menu(
 def generate_meal_tokens(
     req: GenerateMealTokensRequest,
     admin: User = Depends(get_current_admin),
+    catering_id: int = Depends(get_current_admin_catering_id),
     db: Session = Depends(get_db),
 ):
     data = MealService.generate_tokens_for_date_meal(
@@ -1438,6 +1548,7 @@ def generate_meal_tokens(
         meal_date_str=req.meal_date,
         meal_type=req.meal_type,
         admin_user_id=admin.id,
+        catering_id=catering_id,
     )
     return APIResponse(
         data=data,
@@ -1474,9 +1585,13 @@ def create_photo_collection_link(
 @router.get("/photo-collection/links", response_model=APIResponse[list[dict]])
 def list_photo_collection_links(
     admin: User = Depends(get_current_admin),
+    catering_id: int = Depends(get_current_admin_catering_id),
     db: Session = Depends(get_db),
 ):
-    return APIResponse(data=PhotoCollectionService.list_links(db), message="Photo collection links loaded.")
+    return APIResponse(
+        data=PhotoCollectionService.list_links(db, catering_id=catering_id),
+        message="Photo collection links loaded.",
+    )
 
 
 @router.patch("/photo-collection/links/{link_id}/toggle", response_model=APIResponse[dict])
@@ -1607,9 +1722,13 @@ def _get_option_model(kind: str):
 @router.get("/registrations/options", response_model=APIResponse[dict])
 def get_admin_registration_options(
     admin: User = Depends(get_current_admin),
+    catering_id: int = Depends(get_current_admin_catering_id),
     db: Session = Depends(get_db),
 ):
-    return APIResponse(data=RegistrationService.get_admin_options(db), message="Registration options loaded.")
+    return APIResponse(
+        data=RegistrationService.get_admin_options(db, catering_id=catering_id),
+        message="Registration options loaded.",
+    )
 
 
 @router.post("/registrations/options/{kind}", response_model=APIResponse[dict])
@@ -1617,20 +1736,23 @@ def create_registration_option(
     kind: str,
     req: RegistrationOptionCreateRequest,
     admin: User = Depends(get_current_admin),
+    catering_id: int = Depends(get_current_admin_catering_id),
     db: Session = Depends(get_db),
 ):
     model = _get_option_model(kind)
     clean_name = " ".join(req.name.strip().split())
-    existing = db.scalar(select(model).where(func.lower(model.name) == clean_name.lower()))
+    existing = db.scalar(
+        select(model).where(model.catering_id == catering_id, func.lower(model.name) == clean_name.lower())
+    )
     if existing:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail={"code": "DUPLICATE_OPTION", "message": f"'{clean_name}' already exists."},
         )
     if kind == "years":
-        row = AcademicYearOption(name=clean_name, sort_order=req.sort_order, is_active=True)
+        row = AcademicYearOption(catering_id=catering_id, name=clean_name, sort_order=req.sort_order, is_active=True)
     else:
-        row = model(name=clean_name, is_active=True)
+        row = model(catering_id=catering_id, name=clean_name, is_active=True)
     db.add(row)
     db.commit()
     db.refresh(row)
@@ -1646,10 +1768,11 @@ def update_registration_option(
     option_id: int,
     req: RegistrationOptionUpdateRequest,
     admin: User = Depends(get_current_admin),
+    catering_id: int = Depends(get_current_admin_catering_id),
     db: Session = Depends(get_db),
 ):
     model = _get_option_model(kind)
-    row = db.scalar(select(model).where(model.id == option_id))
+    row = db.scalar(select(model).where(model.id == option_id, model.catering_id == catering_id))
     if not row:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -1657,7 +1780,13 @@ def update_registration_option(
         )
     if req.name is not None:
         clean_name = " ".join(req.name.strip().split())
-        dup = db.scalar(select(model).where(func.lower(model.name) == clean_name.lower(), model.id != option_id))
+        dup = db.scalar(
+            select(model).where(
+                model.catering_id == catering_id,
+                func.lower(model.name) == clean_name.lower(),
+                model.id != option_id,
+            )
+        )
         if dup:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -1681,10 +1810,11 @@ def delete_registration_option(
     kind: str,
     option_id: int,
     admin: User = Depends(get_current_admin),
+    catering_id: int = Depends(get_current_admin_catering_id),
     db: Session = Depends(get_db),
 ):
     model = _get_option_model(kind)
-    row = db.scalar(select(model).where(model.id == option_id))
+    row = db.scalar(select(model).where(model.id == option_id, model.catering_id == catering_id))
     if not row:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -1702,10 +1832,11 @@ def list_student_registrations(
     year: str | None = Query(default=None),
     status_filter: str | None = Query(default="ALL", alias="status"),
     admin: User = Depends(get_current_admin),
+    catering_id: int = Depends(get_current_admin_catering_id),
     db: Session = Depends(get_db),
 ):
     data = RegistrationService.list_registrations(
-        db=db, search=search, department=department, year=year, status_filter=status_filter
+        db=db, search=search, department=department, year=year, status_filter=status_filter, catering_id=catering_id
     )
     return APIResponse(data=data, message="Student registrations loaded.")
 
@@ -1738,9 +1869,15 @@ def reject_student_registration(
     reg_id: int,
     req: RejectRegistrationRequest,
     admin: User = Depends(get_current_admin),
+    catering_id: int = Depends(get_current_admin_catering_id),
     db: Session = Depends(get_db),
 ):
-    reg = db.scalar(select(PendingStudentRegistration).where(PendingStudentRegistration.id == reg_id))
+    reg = db.scalar(
+        select(PendingStudentRegistration).where(
+            PendingStudentRegistration.id == reg_id,
+            PendingStudentRegistration.catering_id == catering_id,
+        )
+    )
     if not reg:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -1775,9 +1912,15 @@ def reject_student_registration(
 def delete_student_registration(
     reg_id: int,
     admin: User = Depends(get_current_admin),
+    catering_id: int = Depends(get_current_admin_catering_id),
     db: Session = Depends(get_db),
 ):
-    reg = db.scalar(select(PendingStudentRegistration).where(PendingStudentRegistration.id == reg_id))
+    reg = db.scalar(
+        select(PendingStudentRegistration).where(
+            PendingStudentRegistration.id == reg_id,
+            PendingStudentRegistration.catering_id == catering_id,
+        )
+    )
     if not reg:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -1786,5 +1929,82 @@ def delete_student_registration(
     db.delete(reg)
     db.commit()
     return APIResponse(data={"id": reg_id}, message="Registration deleted.")
+
+
+class CateringProfileUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=160)
+    contact_email: str | None = Field(default=None, max_length=160)
+    contact_phone: str | None = Field(default=None, max_length=40)
+    address: str | None = Field(default=None, max_length=500)
+
+
+@router.get("/catering-profile", response_model=APIResponse[dict])
+def get_catering_profile(
+    catering_id: int = Depends(get_current_admin_catering_id),
+    db: Session = Depends(get_db),
+):
+    cat = db.scalar(select(Catering).where(Catering.id == catering_id))
+    if not cat:
+        raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "Catering not found."})
+    return APIResponse(
+        data={
+            "id": cat.id,
+            "code": cat.code,
+            "name": cat.name,
+            "contact_email": cat.contact_email,
+            "contact_phone": cat.contact_phone,
+            "address": cat.address,
+            "status": cat.status,
+            "is_active": cat.is_active,
+            "created_at": cat.created_at.isoformat() if cat.created_at else None,
+            "updated_at": cat.updated_at.isoformat() if cat.updated_at else None,
+        },
+        message="Catering profile retrieved.",
+    )
+
+
+@router.put("/catering-profile", response_model=APIResponse[dict])
+def update_catering_profile(
+    req: CateringProfileUpdateRequest,
+    admin: User = Depends(get_current_admin),
+    catering_id: int = Depends(get_current_admin_catering_id),
+    db: Session = Depends(get_db),
+):
+    cat = db.scalar(select(Catering).where(Catering.id == catering_id))
+    if not cat:
+        raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "Catering not found."})
+    if req.name is not None:
+        cat.name = req.name.strip()
+    if req.contact_email is not None:
+        cat.contact_email = req.contact_email.strip().lower() or None
+    if req.contact_phone is not None:
+        cat.contact_phone = req.contact_phone.strip() or None
+    if req.address is not None:
+        cat.address = req.address.strip() or None
+    db.commit()
+    db.refresh(cat)
+    AuditRepository.log(
+        db=db,
+        action="CATERING_PROFILE_UPDATED",
+        user_id=admin.id,
+        entity_type="Catering",
+        entity_id=str(cat.id),
+        metadata={"name": cat.name},
+    )
+    return APIResponse(
+        data={
+            "id": cat.id,
+            "code": cat.code,
+            "name": cat.name,
+            "contact_email": cat.contact_email,
+            "contact_phone": cat.contact_phone,
+            "address": cat.address,
+            "status": cat.status,
+            "is_active": cat.is_active,
+            "created_at": cat.created_at.isoformat() if cat.created_at else None,
+            "updated_at": cat.updated_at.isoformat() if cat.updated_at else None,
+        },
+        message="Catering profile updated.",
+    )
 
 

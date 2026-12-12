@@ -246,8 +246,10 @@ studentRouter.get('/meal-menus', async (c) => {
   const user = c.get('user');
   const student = await loadActiveStudent(c.env.DB, user.id);
   const rows = await c.env.DB.prepare(
-    'SELECT id, meal_date, meal_type, veg_dish, non_veg_dish, description FROM date_meal_menus ORDER BY meal_date ASC, meal_type ASC'
-  ).all<{
+    'SELECT id, meal_date, meal_type, veg_dish, non_veg_dish, description FROM date_meal_menus WHERE catering_id = ? ORDER BY meal_date ASC, meal_type ASC'
+  )
+    .bind(student.catering_id)
+    .all<{
     id: number;
     meal_date: string;
     meal_type: string;

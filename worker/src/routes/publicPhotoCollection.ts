@@ -10,6 +10,7 @@ const MAX_PENDING_PHOTO_BYTES = 512 * 1024;
 
 interface LinkRow {
   id: number;
+  catering_id: number;
   token: string;
   class_name: string;
   is_active: number;
@@ -97,8 +98,8 @@ publicPhotoRouter.post('/:token/submit', async (c) => {
     throw new ApiError(422, 'VALIDATION_ERROR', 'Photo file upload is required.');
   }
 
-  const student = await c.env.DB.prepare('SELECT id, student_id FROM students WHERE UPPER(student_id) = ?')
-    .bind(rawRoll)
+  const student = await c.env.DB.prepare('SELECT id, student_id FROM students WHERE catering_id = ? AND UPPER(student_id) = ?')
+    .bind(link.catering_id || 1, rawRoll)
     .first<{ id: number; student_id: string }>();
   if (!student) {
     throw new ApiError(404, 'ROLL_NUMBER_NOT_FOUND', `Roll Number '${rawRoll}' was not found in student records.`);
@@ -137,10 +138,10 @@ publicPhotoRouter.post('/:token/submit', async (c) => {
   const dataUrl = `data:${mime};base64,${bytesToBase64(bytes)}`;
   const nowIso = nowUtcIso();
   const ins = await c.env.DB.prepare(
-    `INSERT INTO pending_student_photos (collection_link_id, roll_number, submitted_name, photo_data_url, original_filename, mime_type, file_size_bytes, status, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', ?)`
+    `INSERT INTO pending_student_photos (catering_id, collection_link_id, roll_number, submitted_name, photo_data_url, original_filename, mime_type, file_size_bytes, status, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?)`
   )
-    .bind(link.id, rawRoll, rawName, dataUrl, safeName.slice(0, 255), mime, bytes.length, nowIso)
+    .bind(link.catering_id || 1, link.id, rawRoll, rawName, dataUrl, safeName.slice(0, 255), mime, bytes.length, nowIso)
     .run();
 
   return c.json({
@@ -158,20 +159,18 @@ publicPhotoRouter.post('/:token/submit', async (c) => {
 });
 
 publicPhotoRouter.get('/:token/registration-options', async (c) => {
-  await getActiveLinkOrThrow(c.env.DB, c.req.param('token'));
+  const link = await getActiveLinkOrThrow(c.env.DB, c.req.param('token'));
+  const cateringId = link.catering_id || 1;
   const [depts, years, hostels] = await Promise.all([
-    c.env.DB.prepare('SELECT id, name FROM departments WHERE is_active = 1 ORDER BY name ASC').all<{
-      id: number;
-      name: string;
-    }>(),
-    c.env.DB.prepare('SELECT id, name FROM academic_years WHERE is_active = 1 ORDER BY sort_order ASC, name ASC').all<{
-      id: number;
-      name: string;
-    }>(),
-    c.env.DB.prepare('SELECT id, name FROM hostels WHERE is_active = 1 ORDER BY name ASC').all<{
-      id: number;
-      name: string;
-    }>(),
+    c.env.DB.prepare('SELECT id, name FROM departments WHERE catering_id = ? AND is_active = 1 ORDER BY name ASC')
+      .bind(cateringId)
+      .all<{ id: number; name: string }>(),
+    c.env.DB.prepare('SELECT id, name FROM academic_years WHERE catering_id = ? AND is_active = 1 ORDER BY sort_order ASC, name ASC')
+      .bind(cateringId)
+      .all<{ id: number; name: string }>(),
+    c.env.DB.prepare('SELECT id, name FROM hostels WHERE catering_id = ? AND is_active = 1 ORDER BY name ASC')
+      .bind(cateringId)
+      .all<{ id: number; name: string }>(),
   ]);
   return c.json({
     success: true,
@@ -218,15 +217,16 @@ publicPhotoRouter.post('/:token/register', async (c) => {
     throw new ApiError(422, 'INVALID_FOOD_PREFERENCE', 'Food Preference must be Veg or Non-Veg.');
   }
 
+  const cateringId = link.catering_id || 1;
   const [deptRow, yearRow, hostelRow] = await Promise.all([
-    c.env.DB.prepare('SELECT id, name FROM departments WHERE LOWER(name) = LOWER(?) AND is_active = 1')
-      .bind(department)
+    c.env.DB.prepare('SELECT id, name FROM departments WHERE catering_id = ? AND LOWER(name) = LOWER(?) AND is_active = 1')
+      .bind(cateringId, department)
       .first<{ id: number; name: string }>(),
-    c.env.DB.prepare('SELECT id, name FROM academic_years WHERE LOWER(name) = LOWER(?) AND is_active = 1')
-      .bind(year)
+    c.env.DB.prepare('SELECT id, name FROM academic_years WHERE catering_id = ? AND LOWER(name) = LOWER(?) AND is_active = 1')
+      .bind(cateringId, year)
       .first<{ id: number; name: string }>(),
-    c.env.DB.prepare('SELECT id, name FROM hostels WHERE LOWER(name) = LOWER(?) AND is_active = 1')
-      .bind(hostelName)
+    c.env.DB.prepare('SELECT id, name FROM hostels WHERE catering_id = ? AND LOWER(name) = LOWER(?) AND is_active = 1')
+      .bind(cateringId, hostelName)
       .first<{ id: number; name: string }>(),
   ]);
   if (!deptRow) throw new ApiError(422, 'INVALID_DEPARTMENT', 'Please select an active Department.');
@@ -293,10 +293,11 @@ publicPhotoRouter.post('/:token/register', async (c) => {
   const nowIso = nowUtcIso();
   const ins = await c.env.DB.prepare(
     `INSERT INTO pending_student_registrations
-       (collection_link_id, student_id, name, email, department, year, food_category, hostel_name, photo_data_url, original_filename, mime_type, file_size_bytes, status, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?)`
+       (catering_id, collection_link_id, student_id, name, email, department, year, food_category, hostel_name, photo_data_url, original_filename, mime_type, file_size_bytes, status, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?)`
   )
     .bind(
+      cateringId,
       link.id,
       studentId,
       name,

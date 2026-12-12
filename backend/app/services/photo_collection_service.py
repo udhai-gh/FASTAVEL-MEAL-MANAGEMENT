@@ -68,11 +68,12 @@ class PhotoCollectionService:
                 detail={"code": "VALIDATION_ERROR", "message": "Class name must be 2–120 characters."},
             )
 
-        # Reuse existing active non-expired link instead of creating duplicate links
+        # Reuse existing active non-expired link for this catering instead of creating duplicate links
+        catering_id = admin.catering_id or 1
         now = now_kolkata()
         active_links = db.scalars(
             select(PhotoCollectionLink)
-            .where(PhotoCollectionLink.is_active.is_(True))
+            .where(PhotoCollectionLink.catering_id == catering_id, PhotoCollectionLink.is_active.is_(True))
             .order_by(PhotoCollectionLink.created_at.desc())
         ).all()
         for existing in active_links:
@@ -117,6 +118,7 @@ class PhotoCollectionService:
             expires_at = now + timedelta(days=expires_in_days)
 
         link = PhotoCollectionLink(
+            catering_id=catering_id,
             token=secrets.token_urlsafe(18),
             class_name=clean_class,
             is_active=True,
@@ -146,8 +148,12 @@ class PhotoCollectionService:
         }
 
     @staticmethod
-    def list_links(db: Session) -> list[dict]:
-        links = db.scalars(select(PhotoCollectionLink).order_by(PhotoCollectionLink.created_at.desc())).all()
+    def list_links(db: Session, catering_id: int = 1) -> list[dict]:
+        links = db.scalars(
+            select(PhotoCollectionLink)
+            .where(PhotoCollectionLink.catering_id == catering_id)
+            .order_by(PhotoCollectionLink.created_at.desc())
+        ).all()
         counts_rows = db.execute(
             select(
                 PendingStudentPhoto.collection_link_id,
@@ -194,8 +200,13 @@ class PhotoCollectionService:
                 detail={"code": "INVALID_NAME", "message": "Student Name must be 2–120 characters."},
             )
 
-        # Stage 1 validation: Roll Number must exist in student records
-        student = db.scalar(select(Student).where(func.upper(Student.student_id) == clean_roll))
+        # Stage 1 validation: Roll Number must exist in student records of this catering
+        student = db.scalar(
+            select(Student).where(
+                Student.catering_id == link.catering_id,
+                func.upper(Student.student_id) == clean_roll,
+            )
+        )
         if not student:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -244,6 +255,7 @@ class PhotoCollectionService:
 
         data_url = f"data:{mime};base64,{base64.b64encode(photo_bytes).decode('ascii')}"
         pending = PendingStudentPhoto(
+            catering_id=link.catering_id,
             collection_link_id=link.id,
             roll_number=clean_roll,
             submitted_name=clean_name,

@@ -1,8 +1,10 @@
 from fastapi import APIRouter, Depends, Request, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.dependencies.auth import get_current_user
+from app.models.catering import Catering, CateringAdmin
 from app.models.user import User, UserRole
 from app.schemas.auth import (
     ChangePasswordRequest,
@@ -150,16 +152,28 @@ def logout(req: LogoutRequest, db: Session = Depends(get_db), user: User = Depen
 
 
 @router.get("/me", response_model=APIResponse[dict])
-def get_me(user: User = Depends(get_current_user)):
+def get_me(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    catering_name = (
+        db.scalar(select(Catering.name).where(Catering.id == user.catering_id))
+        if user.catering_id
+        else None
+    )
+    display_name = user.username
+    if user.role == UserRole.ADMIN.value:
+        ca_name = db.scalar(select(CateringAdmin.name).where(CateringAdmin.user_id == user.id))
+        if ca_name:
+            display_name = ca_name
     profile: dict = {
         "user_id": user.id,
         "username": user.username,
         "email": user.email,
         "role": user.role,
+        "catering_id": user.catering_id,
+        "catering_name": catering_name,
         "account_status": user.account_status,
         "first_login_completed": user.first_login_completed,
         "is_active": user.is_active,
-        "name": user.username,
+        "name": display_name,
         "redirect_to": _redirect_for_role(user.role),
     }
     if user.role == UserRole.STUDENT.value and user.student:
