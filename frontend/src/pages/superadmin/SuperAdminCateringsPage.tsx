@@ -1,31 +1,74 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, CheckCircle2, Edit3, PauseCircle, PlayCircle, Plus, UserPlus, X } from 'lucide-react';
+import {
+  Building2,
+  CheckCircle2,
+  Edit3,
+  PauseCircle,
+  PlayCircle,
+  Plus,
+  Search,
+  UserPlus,
+  X,
+} from 'lucide-react';
 import { superAdminService } from '../../services';
+import { ConfirmDialog, EmptyState, PageHeader, TableSkeleton } from '../../components/ui';
 import type { CateringAdminItem, CateringItem } from '../../types';
 
 const SuperAdminCateringsPage: React.FC = () => {
   const qc = useQueryClient();
   const [msg, setMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [search, setSearch] = useState('');
 
   const [showCreateCat, setShowCreateCat] = useState(false);
-  const [catForm, setCatForm] = useState({ code: '', name: '', contact_email: '', contact_phone: '', address: '' });
+  const [catForm, setCatForm] = useState({
+    code: '',
+    name: '',
+    contact_email: '',
+    contact_phone: '',
+    address: '',
+  });
 
   const [editCat, setEditCat] = useState<CateringItem | null>(null);
-  const [editForm, setEditForm] = useState({ code: '', name: '', contact_email: '', contact_phone: '', address: '' });
+  const [editForm, setEditForm] = useState({
+    code: '',
+    name: '',
+    contact_email: '',
+    contact_phone: '',
+    address: '',
+  });
 
   const [showCreateAdmin, setShowCreateAdmin] = useState(false);
-  const [adminForm, setAdminForm] = useState({ catering_id: 0, username: '', email: '', name: '', password: '' });
+  const [adminForm, setAdminForm] = useState({
+    catering_id: 0,
+    username: '',
+    email: '',
+    name: '',
+    password: '',
+  });
+
+  const [confirmToggleCat, setConfirmToggleCat] = useState<CateringItem | null>(null);
 
   const { data: caterings = [], isLoading } = useQuery<CateringItem[]>({
     queryKey: ['super-admin-caterings'],
     queryFn: async () => (await superAdminService.listCaterings()).data.data,
   });
 
-  const { data: admins = [] } = useQuery<CateringAdminItem[]>({
+  const { data: admins = [], isLoading: adminsLoading } = useQuery<CateringAdminItem[]>({
     queryKey: ['super-admin-catering-admins'],
     queryFn: async () => (await superAdminService.listCateringAdmins()).data.data,
   });
+
+  const filteredCaterings = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return caterings;
+    return caterings.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        c.code.toLowerCase().includes(q) ||
+        (c.contact_email || '').toLowerCase().includes(q)
+    );
+  }, [caterings, search]);
 
   const createCatMut = useMutation({
     mutationFn: () => superAdminService.createCatering(catForm),
@@ -36,7 +79,7 @@ const SuperAdminCateringsPage: React.FC = () => {
       qc.invalidateQueries({ queryKey: ['super-admin-caterings'] });
       qc.invalidateQueries({ queryKey: ['super-admin-dashboard'] });
     },
-    onError: (err: any) => {
+    onError: (err: { response?: { data?: { error?: { message?: string } } } }) => {
       setMsg({ type: 'err', text: err?.response?.data?.error?.message || 'Failed to create catering.' });
     },
   });
@@ -48,7 +91,7 @@ const SuperAdminCateringsPage: React.FC = () => {
       setEditCat(null);
       qc.invalidateQueries({ queryKey: ['super-admin-caterings'] });
     },
-    onError: (err: any) => {
+    onError: (err: { response?: { data?: { error?: { message?: string } } } }) => {
       setMsg({ type: 'err', text: err?.response?.data?.error?.message || 'Failed to update catering.' });
     },
   });
@@ -57,11 +100,13 @@ const SuperAdminCateringsPage: React.FC = () => {
     mutationFn: (id: number) => superAdminService.toggleCateringStatus(id),
     onSuccess: (res) => {
       setMsg({ type: 'ok', text: res.data.message || 'Catering status updated.' });
+      setConfirmToggleCat(null);
       qc.invalidateQueries({ queryKey: ['super-admin-caterings'] });
       qc.invalidateQueries({ queryKey: ['super-admin-dashboard'] });
     },
-    onError: (err: any) => {
+    onError: (err: { response?: { data?: { error?: { message?: string } } } }) => {
       setMsg({ type: 'err', text: err?.response?.data?.error?.message || 'Failed to update status.' });
+      setConfirmToggleCat(null);
     },
   });
 
@@ -74,7 +119,7 @@ const SuperAdminCateringsPage: React.FC = () => {
       qc.invalidateQueries({ queryKey: ['super-admin-catering-admins'] });
       qc.invalidateQueries({ queryKey: ['super-admin-caterings'] });
     },
-    onError: (err: any) => {
+    onError: (err: { response?: { data?: { error?: { message?: string } } } }) => {
       setMsg({ type: 'err', text: err?.response?.data?.error?.message || 'Failed to assign Catering Admin.' });
     },
   });
@@ -89,247 +134,305 @@ const SuperAdminCateringsPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold text-[#F9FAFB] tracking-tight">Catering Companies</h1>
-          <p className="text-sm text-[#9CA3AF] mt-1">
-            Create and manage catering companies, suspend/activate tenants, and assign Catering Admins.
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => {
-              setAdminForm((f) => ({ ...f, catering_id: caterings[0]?.id || 1 }));
-              setShowCreateAdmin(true);
-            }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#1B2633] border border-[#263442] text-[#F9FAFB] font-semibold text-sm hover:bg-[#223041] transition"
-          >
-            <UserPlus className="w-4 h-4 text-[#34D399]" />
-            Assign Admin
-          </button>
-          <button
-            onClick={() => setShowCreateCat(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] text-slate-950 font-bold text-sm hover:opacity-95 transition"
-          >
-            <Plus className="w-4 h-4" />
-            New Catering
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        title="Catering Companies"
+        description="Create and manage catering tenants, suspend or activate accounts, and assign Catering Admins."
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                setAdminForm((f) => ({ ...f, catering_id: caterings[0]?.id || 1 }));
+                setShowCreateAdmin(true);
+              }}
+              className="fv-btn-secondary"
+            >
+              <UserPlus className="w-4 h-4 text-[#172B25]" />
+              Assign Admin
+            </button>
+            <button type="button" onClick={() => setShowCreateCat(true)} className="fv-btn-primary">
+              <Plus className="w-4 h-4" />
+              New Catering
+            </button>
+          </>
+        }
+      />
 
       {msg && (
         <div
-          className={`px-4 py-3 rounded-xl border text-sm flex items-center justify-between ${
+          className={`px-4 py-3 rounded-lg border text-sm flex items-center justify-between ${
             msg.type === 'ok'
-              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-              : 'bg-red-500/10 border-red-500/30 text-red-300'
+              ? 'bg-[#DCE8DF]/60 border-[#C1D5C6] text-[#172B25]'
+              : 'bg-red-50 border-red-200 text-red-700'
           }`}
         >
           <span>{msg.text}</span>
-          <button onClick={() => setMsg(null)} className="text-xs opacity-75 hover:opacity-100">
+          <button type="button" onClick={() => setMsg(null)} className="p-1 opacity-75 hover:opacity-100">
             <X className="w-4 h-4" />
           </button>
         </div>
       )}
 
       {/* Caterings Table */}
-      <div className="rounded-2xl bg-[#151D27] border border-[#263442] overflow-hidden">
-        <div className="px-6 py-4 border-b border-[#263442] flex items-center gap-2">
-          <Building2 className="w-4 h-4 text-[#34D399]" />
-          <h2 className="text-base font-bold text-[#F9FAFB]">Registered Caterings</h2>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm text-left">
-            <thead className="bg-[#111820] text-[#9CA3AF] text-xs uppercase">
-              <tr>
-                <th className="px-6 py-3">Code</th>
-                <th className="px-6 py-3">Company</th>
-                <th className="px-6 py-3">Contact</th>
-                <th className="px-6 py-3">Counts</th>
-                <th className="px-6 py-3">Status</th>
-                <th className="px-6 py-3 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#263442]">
-              {isLoading ? (
-                <tr>
-                  <td colSpan={6} className="px-6 py-8 text-center text-[#9CA3AF]">
-                    Loading caterings...
-                  </td>
-                </tr>
-              ) : (
-                caterings.map((c) => (
-                  <tr key={c.id} className="hover:bg-[#1B2633]/40">
-                    <td className="px-6 py-4 font-mono text-xs text-[#34D399] font-bold">{c.code}</td>
-                    <td className="px-6 py-4">
-                      <p className="font-semibold text-[#F9FAFB]">{c.name}</p>
-                      {c.address && <p className="text-xs text-[#9CA3AF] mt-0.5">{c.address}</p>}
-                    </td>
-                    <td className="px-6 py-4 text-xs text-[#9CA3AF]">
-                      <div>{c.contact_email || '—'}</div>
-                      <div>{c.contact_phone || ''}</div>
-                    </td>
-                    <td className="px-6 py-4 text-xs text-[#F9FAFB]">
-                      {c.student_count ?? 0} students • {c.server_count ?? 0} servers • {c.admin_count ?? 0} admins
-                    </td>
-                    <td className="px-6 py-4">
-                      {c.is_active && c.status === 'ACTIVE' ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                          <CheckCircle2 className="w-3.5 h-3.5" /> ACTIVE
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-500/15 text-red-300 border border-red-500/30">
-                          <PauseCircle className="w-3.5 h-3.5" /> SUSPENDED
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-6 py-4 text-right space-x-2">
-                      <button
-                        onClick={() => {
-                          setEditCat(c);
-                          setEditForm({
-                            code: c.code,
-                            name: c.name,
-                            contact_email: c.contact_email || '',
-                            contact_phone: c.contact_phone || '',
-                            address: c.address || '',
-                          });
-                        }}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#1B2633] border border-[#263442] text-xs font-semibold text-[#F9FAFB] hover:bg-[#263442]"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" /> Edit
-                      </button>
-                      <button
-                        onClick={() => toggleCatMut.mutate(c.id)}
-                        className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold border ${
-                          c.is_active && c.status === 'ACTIVE'
-                            ? 'bg-red-500/10 border-red-500/30 text-red-300 hover:bg-red-500/20'
-                            : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20'
-                        }`}
-                      >
-                        {c.is_active && c.status === 'ACTIVE' ? (
-                          <>
-                            <PauseCircle className="w-3.5 h-3.5" /> Suspend
-                          </>
-                        ) : (
-                          <>
-                            <PlayCircle className="w-3.5 h-3.5" /> Activate
-                          </>
-                        )}
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      {isLoading ? (
+        <TableSkeleton rows={3} cols={6} />
+      ) : (
+        <div className="fv-card overflow-hidden">
+          <div className="px-5 py-4 border-b border-[#E4E2DC] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Building2 className="w-4 h-4 text-[#172B25]" />
+              <h2 className="text-sm font-semibold text-[#1A1D1B]">Registered Caterings</h2>
+            </div>
+            <div className="relative w-full sm:w-64">
+              <Search className="w-4 h-4 text-[#7B837E] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search code or name..."
+                className="fv-input pl-9 py-1.5 text-xs"
+              />
+            </div>
+          </div>
 
-      {/* Catering Admins Table */}
-      <div className="rounded-2xl bg-[#151D27] border border-[#263442] overflow-hidden">
-        <div className="px-6 py-4 border-b border-[#263442] flex items-center gap-2">
-          <UserPlus className="w-4 h-4 text-[#34D399]" />
-          <h2 className="text-base font-bold text-[#F9FAFB]">Assigned Catering Admins</h2>
+          {filteredCaterings.length === 0 ? (
+            <EmptyState
+              icon={<Building2 className="w-5 h-5" />}
+              title="No matching catering companies"
+              description="Try clearing your search filter or create a new catering company."
+            />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead className="fv-table-head">
+                  <tr>
+                    <th className="px-5 py-3">Code</th>
+                    <th className="px-5 py-3">Company</th>
+                    <th className="px-5 py-3">Contact</th>
+                    <th className="px-5 py-3">Capacity</th>
+                    <th className="px-5 py-3">Status</th>
+                    <th className="px-5 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E4E2DC]">
+                  {filteredCaterings.map((c) => {
+                    const active = c.is_active && c.status === 'ACTIVE';
+                    return (
+                      <tr key={c.id} className="hover:bg-[#FAFAF7] transition-colors">
+                        <td className="px-5 py-3.5 font-mono text-xs text-[#172B25] font-semibold">
+                          {c.code}
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <p className="font-medium text-[#1A1D1B]">{c.name}</p>
+                          {c.address && <p className="text-xs text-[#5A625D] mt-0.5">{c.address}</p>}
+                        </td>
+                        <td className="px-5 py-3.5 text-xs text-[#5A625D]">
+                          <div>{c.contact_email || '—'}</div>
+                          <div>{c.contact_phone || ''}</div>
+                        </td>
+                        <td className="px-5 py-3.5 text-xs text-[#1A1D1B] tabular-nums">
+                          {c.student_count ?? 0} students • {c.server_count ?? 0} servers •{' '}
+                          {c.admin_count ?? 0} admins
+                        </td>
+                        <td className="px-5 py-3.5">
+                          {active ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-[#DCE8DF] text-[#172B25]">
+                              <CheckCircle2 className="w-3.5 h-3.5" /> Active
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-red-50 text-red-700 border border-red-200">
+                              <PauseCircle className="w-3.5 h-3.5" /> Suspended
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-5 py-3.5 text-right space-x-2 whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditCat(c);
+                              setEditForm({
+                                code: c.code,
+                                name: c.name,
+                                contact_email: c.contact_email || '',
+                                contact_phone: c.contact_phone || '',
+                                address: c.address || '',
+                              });
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-[#D2CFC7] bg-white text-xs font-medium text-[#1A1D1B] hover:bg-[#F6F5F0]"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" /> Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmToggleCat(c)}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-medium border ${
+                              active
+                                ? 'bg-red-50 border-red-200 text-red-700 hover:bg-red-100'
+                                : 'bg-[#DCE8DF] border-[#C1D5C6] text-[#172B25] hover:bg-[#CEE0D3]'
+                            }`}
+                          >
+                            {active ? (
+                              <>
+                                <PauseCircle className="w-3.5 h-3.5" /> Suspend
+                              </>
+                            ) : (
+                              <>
+                                <PlayCircle className="w-3.5 h-3.5" /> Activate
+                              </>
+                            )}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm text-left">
-            <thead className="bg-[#111820] text-[#9CA3AF] text-xs uppercase">
-              <tr>
-                <th className="px-6 py-3">Admin Name</th>
-                <th className="px-6 py-3">Username</th>
-                <th className="px-6 py-3">Email</th>
-                <th className="px-6 py-3">Assigned Catering</th>
-                <th className="px-6 py-3">Status</th>
-                <th className="px-6 py-3 text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#263442]">
-              {admins.map((a) => (
-                <tr key={a.id} className="hover:bg-[#1B2633]/40">
-                  <td className="px-6 py-3.5 font-semibold text-[#F9FAFB]">{a.name}</td>
-                  <td className="px-6 py-3.5 font-mono text-xs text-[#34D399]">{a.username}</td>
-                  <td className="px-6 py-3.5 text-xs text-[#9CA3AF]">{a.email}</td>
-                  <td className="px-6 py-3.5 text-xs text-[#F9FAFB]">
-                    {a.catering_name} <span className="text-[#9CA3AF]">({a.catering_code})</span>
-                  </td>
-                  <td className="px-6 py-3.5">
-                    <span
-                      className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                        a.is_active ? 'bg-emerald-500/15 text-emerald-300' : 'bg-red-500/15 text-red-300'
-                      }`}
-                    >
-                      {a.is_active ? 'ACTIVE' : 'INACTIVE'}
-                    </span>
-                  </td>
-                  <td className="px-6 py-3.5 text-right">
-                    <button
-                      onClick={() => toggleAdminMut.mutate(a.id)}
-                      className="px-3 py-1.5 rounded-lg bg-[#1B2633] border border-[#263442] text-xs font-semibold text-[#F9FAFB] hover:bg-[#263442]"
-                    >
-                      {a.is_active ? 'Deactivate' : 'Activate'}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      )}
+
+      {/* Assigned Catering Admins Table */}
+      {adminsLoading ? (
+        <TableSkeleton rows={3} cols={6} />
+      ) : (
+        <div className="fv-card overflow-hidden">
+          <div className="px-5 py-4 border-b border-[#E4E2DC] flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <UserPlus className="w-4 h-4 text-[#172B25]" />
+              <h2 className="text-sm font-semibold text-[#1A1D1B]">Assigned Catering Admins</h2>
+            </div>
+            <span className="text-xs text-[#5A625D] tabular-nums">{admins.length} admins</span>
+          </div>
+          {admins.length === 0 ? (
+            <EmptyState
+              icon={<UserPlus className="w-5 h-5" />}
+              title="No catering admins assigned"
+              description="Use Assign Admin to create a tenant administrator account."
+            />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead className="fv-table-head">
+                  <tr>
+                    <th className="px-5 py-3">Admin Name</th>
+                    <th className="px-5 py-3">Username</th>
+                    <th className="px-5 py-3">Email</th>
+                    <th className="px-5 py-3">Assigned Catering</th>
+                    <th className="px-5 py-3">Status</th>
+                    <th className="px-5 py-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E4E2DC]">
+                  {admins.map((a) => (
+                    <tr key={a.id} className="hover:bg-[#FAFAF7] transition-colors">
+                      <td className="px-5 py-3.5 font-medium text-[#1A1D1B]">{a.name}</td>
+                      <td className="px-5 py-3.5 font-mono text-xs text-[#172B25] font-semibold">
+                        {a.username}
+                      </td>
+                      <td className="px-5 py-3.5 text-xs text-[#5A625D]">{a.email}</td>
+                      <td className="px-5 py-3.5 text-xs text-[#1A1D1B]">
+                        {a.catering_name}{' '}
+                        <span className="text-[#5A625D] font-mono">({a.catering_code})</span>
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <span
+                          className={`px-2 py-0.5 rounded-md text-xs font-medium ${
+                            a.is_active
+                              ? 'bg-[#DCE8DF] text-[#172B25]'
+                              : 'bg-red-50 text-red-700 border border-red-200'
+                          }`}
+                        >
+                          {a.is_active ? 'Active' : 'Inactive'}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3.5 text-right">
+                        <button
+                          type="button"
+                          onClick={() => toggleAdminMut.mutate(a.id)}
+                          className="px-2.5 py-1.5 rounded-md border border-[#D2CFC7] bg-white text-xs font-medium text-[#1A1D1B] hover:bg-[#F6F5F0]"
+                        >
+                          {a.is_active ? 'Deactivate' : 'Activate'}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
-      </div>
+      )}
 
       {/* Create Catering Modal */}
       {showCreateCat && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-2xl bg-[#151D27] border border-[#263442] p-6 space-y-4">
+        <div className="fixed inset-0 z-50 bg-[#172B25]/40 backdrop-blur-[1px] flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-xl bg-white border border-[#E4E2DC] shadow-xl p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-[#F9FAFB]">Create Catering Company</h3>
-              <button onClick={() => setShowCreateCat(false)} className="text-[#9CA3AF] hover:text-white">
-                <X className="w-5 h-5" />
+              <h3 className="text-base font-semibold text-[#1A1D1B]">Create Catering Company</h3>
+              <button
+                type="button"
+                onClick={() => setShowCreateCat(false)}
+                className="text-[#7B837E] hover:text-[#1A1D1B]"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
             <div className="space-y-3">
-              <input
-                placeholder="Catering Code (e.g. KCE_NORTH)"
-                value={catForm.code}
-                onChange={(e) => setCatForm({ ...catForm, code: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#0B0F14] border border-[#263442] text-sm text-[#F9FAFB]"
-              />
-              <input
-                placeholder="Company Name"
-                value={catForm.name}
-                onChange={(e) => setCatForm({ ...catForm, name: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#0B0F14] border border-[#263442] text-sm text-[#F9FAFB]"
-              />
-              <input
-                placeholder="Contact Email"
-                value={catForm.contact_email}
-                onChange={(e) => setCatForm({ ...catForm, contact_email: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#0B0F14] border border-[#263442] text-sm text-[#F9FAFB]"
-              />
-              <input
-                placeholder="Contact Phone"
-                value={catForm.contact_phone}
-                onChange={(e) => setCatForm({ ...catForm, contact_phone: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#0B0F14] border border-[#263442] text-sm text-[#F9FAFB]"
-              />
-              <input
-                placeholder="Address"
-                value={catForm.address}
-                onChange={(e) => setCatForm({ ...catForm, address: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#0B0F14] border border-[#263442] text-sm text-[#F9FAFB]"
-              />
+              <div>
+                <label className="fv-label">Catering Code</label>
+                <input
+                  placeholder="e.g. KCE_NORTH"
+                  value={catForm.code}
+                  onChange={(e) => setCatForm({ ...catForm, code: e.target.value })}
+                  className="fv-input font-mono"
+                />
+              </div>
+              <div>
+                <label className="fv-label">Company Name</label>
+                <input
+                  placeholder="Company Name"
+                  value={catForm.name}
+                  onChange={(e) => setCatForm({ ...catForm, name: e.target.value })}
+                  className="fv-input"
+                />
+              </div>
+              <div>
+                <label className="fv-label">Contact Email</label>
+                <input
+                  placeholder="Contact Email"
+                  value={catForm.contact_email}
+                  onChange={(e) => setCatForm({ ...catForm, contact_email: e.target.value })}
+                  className="fv-input"
+                />
+              </div>
+              <div>
+                <label className="fv-label">Contact Phone</label>
+                <input
+                  placeholder="Contact Phone"
+                  value={catForm.contact_phone}
+                  onChange={(e) => setCatForm({ ...catForm, contact_phone: e.target.value })}
+                  className="fv-input"
+                />
+              </div>
+              <div>
+                <label className="fv-label">Address</label>
+                <input
+                  placeholder="Address"
+                  value={catForm.address}
+                  onChange={(e) => setCatForm({ ...catForm, address: e.target.value })}
+                  className="fv-input"
+                />
+              </div>
             </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                onClick={() => setShowCreateCat(false)}
-                className="px-4 py-2 rounded-xl bg-[#1B2633] text-sm text-[#9CA3AF]"
-              >
+            <div className="flex justify-end gap-2 pt-2 border-t border-[#E4E2DC]">
+              <button type="button" onClick={() => setShowCreateCat(false)} className="fv-btn-secondary">
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={() => createCatMut.mutate()}
                 disabled={createCatMut.isPending}
-                className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] text-slate-950 font-bold text-sm"
+                className="fv-btn-primary"
               >
                 {createCatMut.isPending ? 'Creating...' : 'Create Catering'}
               </button>
@@ -340,62 +443,76 @@ const SuperAdminCateringsPage: React.FC = () => {
 
       {/* Edit Catering Modal */}
       {editCat && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-2xl bg-[#151D27] border border-[#263442] p-6 space-y-4">
+        <div className="fixed inset-0 z-50 bg-[#172B25]/40 backdrop-blur-[1px] flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-xl bg-white border border-[#E4E2DC] shadow-xl p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-[#F9FAFB]">Edit {editCat.code}</h3>
-              <button onClick={() => setEditCat(null)} className="text-[#9CA3AF] hover:text-white">
-                <X className="w-5 h-5" />
+              <h3 className="text-base font-semibold text-[#1A1D1B]">Edit {editCat.code}</h3>
+              <button
+                type="button"
+                onClick={() => setEditCat(null)}
+                className="text-[#7B837E] hover:text-[#1A1D1B]"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
             <div className="space-y-3">
               <div>
-                <label className="text-xs font-semibold text-[#9CA3AF]">Catering Code</label>
+                <label className="fv-label">Catering Code</label>
                 <input
                   placeholder="Catering Code (e.g. KCE_NORTH)"
                   value={editForm.code}
                   onChange={(e) => setEditForm({ ...editForm, code: e.target.value })}
-                  className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-[#0B0F14] border border-[#263442] text-sm font-mono text-[#34D399]"
+                  className="fv-input font-mono"
                 />
               </div>
               <div>
-                <label className="text-xs font-semibold text-[#9CA3AF]">Company Name</label>
+                <label className="fv-label">Company Name</label>
                 <input
                   placeholder="Company Name"
                   value={editForm.name}
                   onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                  className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-[#0B0F14] border border-[#263442] text-sm text-[#F9FAFB]"
+                  className="fv-input"
                 />
               </div>
-              <input
-                placeholder="Contact Email"
-                value={editForm.contact_email}
-                onChange={(e) => setEditForm({ ...editForm, contact_email: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#0B0F14] border border-[#263442] text-sm text-[#F9FAFB]"
-              />
-              <input
-                placeholder="Contact Phone"
-                value={editForm.contact_phone}
-                onChange={(e) => setEditForm({ ...editForm, contact_phone: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#0B0F14] border border-[#263442] text-sm text-[#F9FAFB]"
-              />
-              <input
-                placeholder="Address"
-                value={editForm.address}
-                onChange={(e) => setEditForm({ ...editForm, address: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#0B0F14] border border-[#263442] text-sm text-[#F9FAFB]"
-              />
+              <div>
+                <label className="fv-label">Contact Email</label>
+                <input
+                  placeholder="Contact Email"
+                  value={editForm.contact_email}
+                  onChange={(e) => setEditForm({ ...editForm, contact_email: e.target.value })}
+                  className="fv-input"
+                />
+              </div>
+              <div>
+                <label className="fv-label">Contact Phone</label>
+                <input
+                  placeholder="Contact Phone"
+                  value={editForm.contact_phone}
+                  onChange={(e) => setEditForm({ ...editForm, contact_phone: e.target.value })}
+                  className="fv-input"
+                />
+              </div>
+              <div>
+                <label className="fv-label">Address</label>
+                <input
+                  placeholder="Address"
+                  value={editForm.address}
+                  onChange={(e) => setEditForm({ ...editForm, address: e.target.value })}
+                  className="fv-input"
+                />
+              </div>
             </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button onClick={() => setEditCat(null)} className="px-4 py-2 rounded-xl bg-[#1B2633] text-sm text-[#9CA3AF]">
+            <div className="flex justify-end gap-2 pt-2 border-t border-[#E4E2DC]">
+              <button type="button" onClick={() => setEditCat(null)} className="fv-btn-secondary">
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={() => updateCatMut.mutate()}
                 disabled={updateCatMut.isPending}
-                className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] text-slate-950 font-bold text-sm"
+                className="fv-btn-primary"
               >
-                Save Changes
+                {updateCatMut.isPending ? 'Saving...' : 'Save Changes'}
               </button>
             </div>
           </div>
@@ -404,64 +521,85 @@ const SuperAdminCateringsPage: React.FC = () => {
 
       {/* Assign Catering Admin Modal */}
       {showCreateAdmin && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-2xl bg-[#151D27] border border-[#263442] p-6 space-y-4">
+        <div className="fixed inset-0 z-50 bg-[#172B25]/40 backdrop-blur-[1px] flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-xl bg-white border border-[#E4E2DC] shadow-xl p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-[#F9FAFB]">Assign Catering Admin</h3>
-              <button onClick={() => setShowCreateAdmin(false)} className="text-[#9CA3AF] hover:text-white">
-                <X className="w-5 h-5" />
+              <h3 className="text-base font-semibold text-[#1A1D1B]">Assign Catering Admin</h3>
+              <button
+                type="button"
+                onClick={() => setShowCreateAdmin(false)}
+                className="text-[#7B837E] hover:text-[#1A1D1B]"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
             <div className="space-y-3">
-              <select
-                value={adminForm.catering_id}
-                onChange={(e) => setAdminForm({ ...adminForm, catering_id: Number(e.target.value) })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#0B0F14] border border-[#263442] text-sm text-[#F9FAFB]"
-              >
-                {caterings.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} ({c.code})
-                  </option>
-                ))}
-              </select>
-              <input
-                placeholder="Admin Full Name"
-                value={adminForm.name}
-                onChange={(e) => setAdminForm({ ...adminForm, name: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#0B0F14] border border-[#263442] text-sm text-[#F9FAFB]"
-              />
-              <input
-                placeholder="Username"
-                value={adminForm.username}
-                onChange={(e) => setAdminForm({ ...adminForm, username: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#0B0F14] border border-[#263442] text-sm text-[#F9FAFB]"
-              />
-              <input
-                placeholder="Email"
-                type="email"
-                value={adminForm.email}
-                onChange={(e) => setAdminForm({ ...adminForm, email: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#0B0F14] border border-[#263442] text-sm text-[#F9FAFB]"
-              />
-              <input
-                placeholder="Initial Password (min 6 chars)"
-                type="password"
-                value={adminForm.password}
-                onChange={(e) => setAdminForm({ ...adminForm, password: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#0B0F14] border border-[#263442] text-sm text-[#F9FAFB]"
-              />
+              <div>
+                <label className="fv-label">Catering Company</label>
+                <select
+                  value={adminForm.catering_id}
+                  onChange={(e) => setAdminForm({ ...adminForm, catering_id: Number(e.target.value) })}
+                  className="fv-input"
+                >
+                  {caterings.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({c.code})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="fv-label">Admin Full Name</label>
+                <input
+                  placeholder="Admin Full Name"
+                  value={adminForm.name}
+                  onChange={(e) => setAdminForm({ ...adminForm, name: e.target.value })}
+                  className="fv-input"
+                />
+              </div>
+              <div>
+                <label className="fv-label">Username</label>
+                <input
+                  placeholder="Username"
+                  value={adminForm.username}
+                  onChange={(e) => setAdminForm({ ...adminForm, username: e.target.value })}
+                  className="fv-input"
+                />
+              </div>
+              <div>
+                <label className="fv-label">Email</label>
+                <input
+                  placeholder="Email"
+                  type="email"
+                  value={adminForm.email}
+                  onChange={(e) => setAdminForm({ ...adminForm, email: e.target.value })}
+                  className="fv-input"
+                />
+              </div>
+              <div>
+                <label className="fv-label">Initial Password (min 6 chars)</label>
+                <input
+                  placeholder="Initial Password"
+                  type="password"
+                  value={adminForm.password}
+                  onChange={(e) => setAdminForm({ ...adminForm, password: e.target.value })}
+                  className="fv-input"
+                />
+              </div>
             </div>
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex justify-end gap-2 pt-2 border-t border-[#E4E2DC]">
               <button
+                type="button"
                 onClick={() => setShowCreateAdmin(false)}
-                className="px-4 py-2 rounded-xl bg-[#1B2633] text-sm text-[#9CA3AF]"
+                className="fv-btn-secondary"
               >
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={() => createAdminMut.mutate()}
                 disabled={createAdminMut.isPending}
-                className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] text-slate-950 font-bold text-sm"
+                className="fv-btn-primary"
               >
                 {createAdminMut.isPending ? 'Assigning...' : 'Assign Admin'}
               </button>
@@ -469,6 +607,31 @@ const SuperAdminCateringsPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={!!confirmToggleCat}
+        title={
+          confirmToggleCat?.is_active && confirmToggleCat?.status === 'ACTIVE'
+            ? `Suspend ${confirmToggleCat.name}?`
+            : `Activate ${confirmToggleCat?.name}?`
+        }
+        description={
+          confirmToggleCat?.is_active && confirmToggleCat?.status === 'ACTIVE'
+            ? 'Suspending this catering company will temporarily block logins for its students, servers, and admins.'
+            : 'Activating this catering company will restore portal access for its users.'
+        }
+        confirmLabel={
+          confirmToggleCat?.is_active && confirmToggleCat?.status === 'ACTIVE'
+            ? 'Suspend Catering'
+            : 'Activate Catering'
+        }
+        variant={
+          confirmToggleCat?.is_active && confirmToggleCat?.status === 'ACTIVE' ? 'danger' : 'primary'
+        }
+        loading={toggleCatMut.isPending}
+        onConfirm={() => confirmToggleCat && toggleCatMut.mutate(confirmToggleCat.id)}
+        onCancel={() => setConfirmToggleCat(null)}
+      />
     </div>
   );
 };

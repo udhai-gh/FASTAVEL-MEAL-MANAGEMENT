@@ -35,19 +35,19 @@ const StudentWeeklyMenuPage: React.FC = () => {
   const isNonVeg = activeCategory === 'NON_VEG';
 
   return (
-    <div className="space-y-6 animate-fade-slide-up">
+    <div className="space-y-6 ">
       {/* Header */}
-      <div className="bg-[#151D27] rounded-3xl border border-[#263442] shadow-lg p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white rounded-xl border border-[#E4E2DC] shadow-lg p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/35 text-[#34D399] flex items-center justify-center flex-shrink-0">
+          <div className="w-12 h-12 rounded-lg bg-[#DCE8DF] border border-[#C1D5C6] text-[#172B25] flex items-center justify-center flex-shrink-0">
             <CalendarDays className="w-6 h-6" />
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-xl sm:text-2xl font-extrabold text-[#F9FAFB]">Weekly Mess Menu</h1>
+              <h1 className="text-xl sm:text-2xl font-extrabold text-[#1A1D1B]">Weekly Mess Menu</h1>
               <FoodCategoryBadge category={activeCategory} size="md" />
             </div>
-            <p className="text-xs text-[#9CA3AF] mt-1">
+            <p className="text-xs text-[#5A625D] mt-1">
               Read-only weekly timetable (Monday – Sunday) • Regular dishes for all students &amp; {isNonVeg ? 'Non-Veg' : 'Veg'} Special Dishes
             </p>
           </div>
@@ -55,12 +55,12 @@ const StudentWeeklyMenuPage: React.FC = () => {
 
         <div className="flex items-center gap-2 text-xs">
           {data?.is_published ? (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#22C55E]/15 border border-[#22C55E]/35 text-[#22C55E] font-bold">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#DCE8DF] border border-[#C1D5C6] text-[#172B25] font-bold">
               <CheckCircle2 className="w-3.5 h-3.5" />
               Published Timetable
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[#F59E0B] font-bold">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F7EAE3] border border-[#E7C8B7] text-[#9A5533] font-bold">
               <Clock className="w-3.5 h-3.5" />
               Awaiting Publication
             </span>
@@ -69,42 +69,42 @@ const StudentWeeklyMenuPage: React.FC = () => {
       </div>
 
       {/* Timetable Table */}
-      <div className="bg-[#151D27] rounded-3xl border border-[#263442] shadow-lg overflow-hidden">
+      <div className="bg-white rounded-xl border border-[#E4E2DC] shadow-lg overflow-hidden">
         {isLoading || !data ? (
-          <div className="p-10 text-center text-sm text-[#9CA3AF]">Loading your weekly meal timetable...</div>
+          <div className="p-10 text-center text-sm text-[#5A625D]">Loading your weekly meal timetable...</div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm border-collapse">
               <thead>
-                <tr className="bg-[#111820] border-b border-[#263442]">
-                  <th className="text-left px-5 py-4 text-[11px] font-bold text-[#9CA3AF] uppercase tracking-wider w-40">
+                <tr className="bg-[#FAFAF7] border-b border-[#E4E2DC]">
+                  <th className="text-left px-5 py-4 text-[11px] font-bold text-[#5A625D] uppercase tracking-wider w-40">
                     Days
                   </th>
                   {MEAL_COLUMNS.map((col) => (
                     <th
                       key={col.key}
-                      className="text-left px-5 py-4 text-[11px] font-bold text-[#9CA3AF] uppercase tracking-wider min-w-[200px]"
+                      className="text-left px-5 py-4 text-[11px] font-bold text-[#5A625D] uppercase tracking-wider min-w-[200px]"
                     >
                       {col.label}
                     </th>
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#263442]">
+              <tbody className="divide-y divide-[#E4E2DC]">
                 {data.days.map((day) => (
                   <tr
                     key={day.day_of_week}
                     className={`transition-colors ${
-                      day.is_today ? 'bg-emerald-500/10' : 'hover:bg-[#1B2633]/50'
+                      day.is_today ? 'bg-[#DCE8DF]/40' : 'hover:bg-[#FAFAF7]'
                     }`}
                   >
                     <td className="px-5 py-4 align-top">
                       <div className="flex items-center gap-2">
-                        <span className={`font-bold ${day.is_today ? 'text-[#34D399]' : 'text-[#F9FAFB]'}`}>
+                        <span className={`font-bold ${day.is_today ? 'text-[#172B25]' : 'text-[#1A1D1B]'}`}>
                           {day.day_name}
                         </span>
                         {day.is_today && (
-                          <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-[#34D399] text-[10px] font-extrabold uppercase">
+                          <span className="px-2 py-0.5 rounded-full bg-[#DCE8DF] border border-[#C1D5C6] text-[#172B25] text-[10px] font-extrabold uppercase">
                             Today
                           </span>
                         )}
@@ -123,35 +123,35 @@ const StudentWeeklyMenuPage: React.FC = () => {
                               {dishes.map((d, dIdx) => (
                                 <li
                                   key={dIdx}
-                                  className="flex items-start gap-2 text-xs sm:text-sm font-medium text-[#F9FAFB] leading-relaxed"
+                                  className="flex items-start gap-2 text-xs sm:text-sm font-medium text-[#1A1D1B] leading-relaxed"
                                 >
-                                  <UtensilsCrossed className="w-3.5 h-3.5 text-[#10B981] flex-shrink-0 mt-0.5" />
+                                  <UtensilsCrossed className="w-3.5 h-3.5 text-[#172B25] flex-shrink-0 mt-0.5" />
                                   <span>{d}</span>
                                 </li>
                               ))}
                             </ul>
                           ) : (
-                            <span className="text-xs italic text-[#9CA3AF]/60">Not scheduled</span>
+                            <span className="text-xs italic text-[#5A625D]/60">Not scheduled</span>
                           )}
 
                           {col.key !== 'SNACKS' && specialDish && (
-                            <div className="mt-2.5 pt-2 border-t border-[#263442]/70">
+                            <div className="mt-2.5 pt-2 border-t border-[#E4E2DC]/70">
                               <div className="flex items-center justify-between gap-2">
-                                <span className="text-[10px] font-bold uppercase text-amber-400 flex items-center gap-1">
+                                <span className="text-[10px] font-bold uppercase text-[#9A5533] flex items-center gap-1">
                                   <Sparkles className="w-3 h-3" />
                                   Special Dish
                                 </span>
                                 <span
                                   className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                                     specialAvail
-                                      ? 'bg-emerald-500/15 text-[#34D399] border-emerald-500/35'
-                                      : 'bg-[#1B2633] text-[#9CA3AF] border-[#263442]'
+                                      ? 'bg-[#DCE8DF] text-[#172B25] border-[#C1D5C6]'
+                                      : 'bg-[#F6F5F0] text-[#5A625D] border-[#E4E2DC]'
                                   }`}
                                 >
                                   {specialAvail ? 'Available' : 'Not Available'}
                                 </span>
                               </div>
-                              <p className="text-xs font-semibold text-[#F9FAFB] mt-1">{specialDish}</p>
+                              <p className="text-xs font-semibold text-[#1A1D1B] mt-1">{specialDish}</p>
                             </div>
                           )}
                         </td>

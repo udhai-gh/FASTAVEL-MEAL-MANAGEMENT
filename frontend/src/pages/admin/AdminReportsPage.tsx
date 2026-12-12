@@ -1,12 +1,18 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { adminService } from '../../services';
 import { FoodCategoryBadge } from '../../components/FoodCategoryBadge';
-import { Download, ShieldAlert, ClipboardList } from 'lucide-react';
+import { EmptyState, PageHeader, Pagination, TableSkeleton } from '../../components/ui';
+import { ClipboardList, Download, Search, ShieldAlert } from 'lucide-react';
+
+const PAGE_SIZE = 20;
 
 const AdminCollectionsPage: React.FC = () => {
   const [mealFilter, setMealFilter] = useState('');
-  const { data, isLoading } = useQuery({
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+
+  const { data = [], isLoading } = useQuery({
     queryKey: ['admin-collections', mealFilter],
     queryFn: () =>
       adminService
@@ -15,215 +21,309 @@ const AdminCollectionsPage: React.FC = () => {
     refetchInterval: 15000,
   });
 
-  return (
-    <div className="space-y-6 animate-fade-slide-up">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-extrabold text-[#F9FAFB]">Meal Collections</h1>
-          <p className="text-xs text-[#9CA3AF] mt-0.5">
-            All verified meal distributions across Breakfast, Lunch, Snacks & Dinner
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <select
-            value={mealFilter}
-            onChange={(e) => setMealFilter(e.target.value)}
-            className="px-3.5 py-2 rounded-xl border border-[#263442] bg-[#151D27] text-xs font-bold text-[#F9FAFB] focus:outline-none focus:border-[#10B981]"
-          >
-            <option value="">All Meals</option>
-            <option value="BREAKFAST">Breakfast</option>
-            <option value="LUNCH">Lunch</option>
-            <option value="SNACKS">Snacks</option>
-            <option value="DINNER">Dinner</option>
-          </select>
-          <button
-            onClick={() => adminService.exportCollectionsCsv({ meal_type: mealFilter || undefined })}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] hover:brightness-110 text-slate-950 text-xs font-bold transition-all"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Export CSV
-          </button>
-        </div>
-      </div>
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return data;
+    return data.filter(
+      (r) =>
+        String(r.student_id || '').toLowerCase().includes(q) ||
+        String(r.student_name || '').toLowerCase().includes(q) ||
+        String(r.server_name || '').toLowerCase().includes(q)
+    );
+  }, [data, search]);
 
-      <div className="bg-[#151D27] rounded-3xl border border-[#263442] shadow-lg overflow-hidden">
-        {isLoading ? (
-          <div className="p-8 text-center text-sm text-[#9CA3AF]">Loading collections...</div>
-        ) : !data || data.length === 0 ? (
-          <div className="p-10 text-center text-sm text-[#9CA3AF]">No meal collections recorded yet.</div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="bg-[#111820] border-b border-[#263442]">
-                  {['Date', 'Meal', 'Student ID', 'Name', 'Category', 'Served By', 'Time (IST)'].map((h) => (
-                    <th key={h} className="text-left px-4 py-3.5 text-[11px] font-bold text-[#9CA3AF] uppercase tracking-wider">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#263442]">
-                {data.map((row) => (
-                  <tr key={row.id} className="hover:bg-[#1B2633]/60 transition-colors">
-                    <td className="px-4 py-3 font-mono text-xs text-[#9CA3AF]">{row.session_date}</td>
-                    <td className="px-4 py-3 font-bold text-[#F9FAFB]">{row.meal_label}</td>
-                    <td className="px-4 py-3 font-mono font-semibold text-[#34D399]">{row.student_id}</td>
-                    <td className="px-4 py-3 text-[#F9FAFB]">{row.student_name}</td>
-                    <td className="px-4 py-3">
-                      <FoodCategoryBadge category={row.food_category} size="sm" />
-                    </td>
-                    <td className="px-4 py-3 text-[#9CA3AF]">{row.server_name}</td>
-                    <td className="px-4 py-3 font-mono text-xs text-[#9CA3AF]">
-                      {new Date(row.collected_at).toLocaleTimeString('en-IN', {
-                        timeZone: 'Asia/Kolkata',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+  const paged = useMemo(() => {
+    const start = (page - 1) * PAGE_SIZE;
+    return filtered.slice(start, start + PAGE_SIZE);
+  }, [filtered, page]);
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Meal Collections"
+        description="All verified meal distributions across Breakfast, Lunch, Snacks & Dinner."
+        actions={
+          <>
+            <div className="relative w-full sm:w-56">
+              <Search className="w-4 h-4 text-[#7B837E] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="Search student or server..."
+                className="fv-input pl-9 py-1.5 text-xs"
+              />
+            </div>
+            <select
+              value={mealFilter}
+              onChange={(e) => {
+                setMealFilter(e.target.value);
+                setPage(1);
+              }}
+              className="fv-input w-auto py-1.5 text-xs font-medium"
+            >
+              <option value="">All Meals</option>
+              <option value="BREAKFAST">Breakfast</option>
+              <option value="LUNCH">Lunch</option>
+              <option value="SNACKS">Snacks</option>
+              <option value="DINNER">Dinner</option>
+            </select>
+            <button
+              type="button"
+              onClick={() => adminService.exportCollectionsCsv({ meal_type: mealFilter || undefined })}
+              className="fv-btn-primary py-1.5 text-xs"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Export CSV
+            </button>
+          </>
+        }
+      />
+
+      {isLoading ? (
+        <TableSkeleton rows={6} cols={7} />
+      ) : (
+        <div className="fv-card overflow-hidden">
+          {filtered.length === 0 ? (
+            <EmptyState
+              icon={<ClipboardList className="w-5 h-5" />}
+              title="No meal collections recorded"
+              description="Verified QR meal scans will appear here in real time."
+            />
+          ) : (
+            <>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="fv-table-head">
+                    <tr>
+                      {['Date', 'Meal', 'Student ID', 'Name', 'Category', 'Served By', 'Time (IST)'].map((h) => (
+                        <th key={h} className="text-left px-4 py-3">
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E4E2DC]">
+                    {paged.map((row) => (
+                      <tr key={row.id} className="hover:bg-[#FAFAF7] transition-colors">
+                        <td className="px-4 py-3 font-mono text-xs text-[#5A625D]">{row.session_date}</td>
+                        <td className="px-4 py-3 font-medium text-[#1A1D1B]">{row.meal_label}</td>
+                        <td className="px-4 py-3 font-mono text-xs font-semibold text-[#172B25]">
+                          {row.student_id}
+                        </td>
+                        <td className="px-4 py-3 text-[#1A1D1B]">{row.student_name}</td>
+                        <td className="px-4 py-3">
+                          <FoodCategoryBadge category={row.food_category} size="sm" />
+                        </td>
+                        <td className="px-4 py-3 text-xs text-[#5A625D]">{row.server_name}</td>
+                        <td className="px-4 py-3 font-mono text-xs text-[#5A625D]">
+                          {new Date(row.collected_at).toLocaleTimeString('en-IN', {
+                            timeZone: 'Asia/Kolkata',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <Pagination
+                page={page}
+                pageSize={PAGE_SIZE}
+                total={filtered.length}
+                onPageChange={setPage}
+              />
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 };
 
 const AdminRejectedAuditPage: React.FC = () => {
   const [tab, setTab] = useState<'rejected' | 'audit'>('rejected');
-  const { data: rejected } = useQuery({
+  const [page, setPage] = useState(1);
+
+  const { data: rejected = [] } = useQuery({
     queryKey: ['admin-rejected'],
     queryFn: () => adminService.listRejectedAttempts().then((r) => r.data.data as Array<Record<string, string>>),
     refetchInterval: 10000,
   });
-  const { data: audits } = useQuery({
+  const { data: audits = [] } = useQuery({
     queryKey: ['admin-audit-logs'],
     queryFn: () => adminService.listAuditLogs().then((r) => r.data.data as Array<Record<string, string>>),
   });
 
-  return (
-    <div className="space-y-6 animate-fade-slide-up">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-extrabold text-[#F9FAFB]">Security & Rejected Report</h1>
-          <p className="text-xs text-[#9CA3AF] mt-0.5">
-            Rejected QR attempts with Student ID, exact IST timestamp & audit trail
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {tab === 'rejected' && (
-            <button
-              onClick={() => adminService.exportRejectedCsv()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#EF4444] hover:bg-red-500 text-white text-xs font-bold transition-colors"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Export Rejected CSV
-            </button>
-          )}
-          <div className="inline-flex rounded-xl bg-[#111820] border border-[#263442] p-1">
-            <button
-              onClick={() => setTab('rejected')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-colors ${
-                tab === 'rejected' ? 'bg-[#1B2633] text-[#F9FAFB] shadow-sm' : 'text-[#9CA3AF] hover:text-[#F9FAFB]'
-              }`}
-            >
-              <ShieldAlert className="w-3.5 h-3.5 text-[#EF4444]" />
-              Rejected Scans ({rejected?.length || 0})
-            </button>
-            <button
-              onClick={() => setTab('audit')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-colors ${
-                tab === 'audit' ? 'bg-[#1B2633] text-[#F9FAFB] shadow-sm' : 'text-[#9CA3AF] hover:text-[#F9FAFB]'
-              }`}
-            >
-              <ClipboardList className="w-3.5 h-3.5 text-[#34D399]" />
-              Audit Logs ({audits?.length || 0})
-            </button>
-          </div>
-        </div>
-      </div>
+  const currentList = tab === 'rejected' ? rejected : audits;
+  const pagedList = useMemo(() => {
+    const start = (page - 1) * PAGE_SIZE;
+    return currentList.slice(start, start + PAGE_SIZE);
+  }, [currentList, page]);
 
-      <div className="bg-[#151D27] rounded-3xl border border-[#263442] shadow-lg overflow-hidden">
-        {tab === 'rejected' ? (
-          !rejected || rejected.length === 0 ? (
-            <div className="p-10 text-center text-sm text-[#9CA3AF]">No rejected scan attempts recorded.</div>
-          ) : (
-            <div className="overflow-x-auto max-h-[65vh] overflow-y-auto">
-              <table className="w-full text-sm">
-                <thead className="sticky top-0 bg-[#111820] border-b border-[#263442]">
-                  <tr>
-                    {['Time (IST)', 'Student ID', 'Student Name', 'Meal', 'Reason', 'Server', 'Detail'].map((h) => (
-                      <th key={h} className="text-left px-4 py-3.5 text-[11px] font-bold text-[#9CA3AF] uppercase tracking-wider">
-                        {h}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#263442]">
-                  {rejected.map((r) => (
-                    <tr key={r.id} className="hover:bg-[#1B2633]/60 transition-colors">
-                      <td className="px-4 py-3 font-mono text-xs font-semibold text-[#F9FAFB]/85 whitespace-nowrap">
-                        {r.rejected_time_ist ||
-                          new Date(r.created_at).toLocaleString('en-IN', {
-                            timeZone: 'Asia/Kolkata',
-                            day: '2-digit',
-                            month: 'short',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                            second: '2-digit',
-                          })}
-                      </td>
-                      <td className="px-4 py-3 font-mono font-bold text-[#34D399] whitespace-nowrap">
-                        {r.student_id || 'Unknown'}
-                      </td>
-                      <td className="px-4 py-3 font-semibold text-[#F9FAFB] whitespace-nowrap">
-                        {r.student_name || 'Unknown Student'}
-                      </td>
-                      <td className="px-4 py-3 text-[#F9FAFB]/85 whitespace-nowrap">
-                        {r.meal_label || r.meal_type || '—'}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <span className="inline-block px-2.5 py-0.5 rounded-full bg-red-500/15 border border-red-500/35 text-red-400 font-mono text-[11px] font-bold">
-                          {r.reason}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-xs text-[#9CA3AF] whitespace-nowrap">{r.server_name || 'N/A'}</td>
-                      <td className="px-4 py-3 text-xs text-[#9CA3AF]">{r.detail}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Security & Rejected Report"
+        description="Rejected QR attempts with Student ID, exact IST timestamp & audit trail."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {tab === 'rejected' && (
+              <button
+                type="button"
+                onClick={() => adminService.exportRejectedCsv()}
+                className="fv-btn-danger py-1.5 text-xs"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Export Rejected CSV
+              </button>
+            )}
+            <div className="inline-flex rounded-lg bg-[#EAE8E1] p-1 border border-[#D2CFC7]">
+              <button
+                type="button"
+                onClick={() => {
+                  setTab('rejected');
+                  setPage(1);
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                  tab === 'rejected'
+                    ? 'bg-white text-[#1A1D1B] shadow-sm'
+                    : 'text-[#5A625D] hover:text-[#1A1D1B]'
+                }`}
+              >
+                <ShieldAlert className="w-3.5 h-3.5 text-red-600" />
+                Rejected Scans ({rejected.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setTab('audit');
+                  setPage(1);
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                  tab === 'audit'
+                    ? 'bg-white text-[#1A1D1B] shadow-sm'
+                    : 'text-[#5A625D] hover:text-[#1A1D1B]'
+                }`}
+              >
+                <ClipboardList className="w-3.5 h-3.5 text-[#172B25]" />
+                Audit Logs ({audits.length})
+              </button>
             </div>
-          )
-        ) : !audits || audits.length === 0 ? (
-          <div className="p-10 text-center text-sm text-[#9CA3AF]">No audit entries yet.</div>
-        ) : (
-          <div className="divide-y divide-[#263442] max-h-[65vh] overflow-y-auto">
-            {audits.map((a) => (
-              <div key={a.id} className="px-5 py-3.5 flex items-start justify-between gap-4 hover:bg-[#1B2633]/50 transition-colors">
-                <div>
-                  <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#1B2633] border border-[#263442] text-[#34D399] font-mono text-[11px] font-bold">
-                    {a.action}
-                  </span>
-                  <p className="text-xs text-[#9CA3AF] mt-1">
-                    User #{a.user_id || 'anon'} {a.entity_type ? `• ${a.entity_type} #${a.entity_id}` : ''}
-                  </p>
-                </div>
-                <span className="text-xs font-mono text-[#9CA3AF] flex-shrink-0">
-                  {new Date(a.created_at).toLocaleString('en-IN', {
-                    timeZone: 'Asia/Kolkata',
-                    day: '2-digit',
-                    month: 'short',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
-                </span>
-              </div>
-            ))}
           </div>
+        }
+      />
+
+      <div className="fv-card overflow-hidden">
+        {tab === 'rejected' ? (
+          rejected.length === 0 ? (
+            <EmptyState
+              icon={<ShieldAlert className="w-5 h-5" />}
+              title="No rejected scan attempts"
+              description="Blocked duplicate or expired QR scan attempts will appear here."
+            />
+          ) : (
+            <>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="fv-table-head">
+                    <tr>
+                      {['Time (IST)', 'Student ID', 'Student Name', 'Meal', 'Reason', 'Server', 'Detail'].map((h) => (
+                        <th key={h} className="text-left px-4 py-3">
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E4E2DC]">
+                    {pagedList.map((r) => (
+                      <tr key={r.id} className="hover:bg-[#FAFAF7] transition-colors">
+                        <td className="px-4 py-3 font-mono text-xs text-[#5A625D] whitespace-nowrap">
+                          {r.rejected_time_ist ||
+                            new Date(r.created_at).toLocaleString('en-IN', {
+                              timeZone: 'Asia/Kolkata',
+                              day: '2-digit',
+                              month: 'short',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                              second: '2-digit',
+                            })}
+                        </td>
+                        <td className="px-4 py-3 font-mono text-xs font-semibold text-[#172B25] whitespace-nowrap">
+                          {r.student_id || 'Unknown'}
+                        </td>
+                        <td className="px-4 py-3 font-medium text-[#1A1D1B] whitespace-nowrap">
+                          {r.student_name || 'Unknown Student'}
+                        </td>
+                        <td className="px-4 py-3 text-xs text-[#1A1D1B] whitespace-nowrap">
+                          {r.meal_label || r.meal_type || '—'}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <span className="inline-block px-2 py-0.5 rounded bg-red-50 border border-red-200 text-red-700 font-mono text-[11px] font-medium">
+                            {r.reason}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-xs text-[#5A625D] whitespace-nowrap">
+                          {r.server_name || 'N/A'}
+                        </td>
+                        <td className="px-4 py-3 text-xs text-[#5A625D]">{r.detail}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <Pagination
+                page={page}
+                pageSize={PAGE_SIZE}
+                total={rejected.length}
+                onPageChange={setPage}
+              />
+            </>
+          )
+        ) : audits.length === 0 ? (
+          <EmptyState
+            icon={<ClipboardList className="w-5 h-5" />}
+            title="No audit entries yet"
+            description="Administrative actions for this catering will be recorded here."
+          />
+        ) : (
+          <>
+            <div className="divide-y divide-[#E4E2DC]">
+              {pagedList.map((a) => (
+                <div
+                  key={a.id}
+                  className="px-5 py-3.5 flex items-start justify-between gap-4 hover:bg-[#FAFAF7] transition-colors"
+                >
+                  <div>
+                    <span className="inline-block px-2 py-0.5 rounded bg-[#DCE8DF] text-[#172B25] font-mono text-[11px] font-semibold">
+                      {a.action}
+                    </span>
+                    <p className="text-xs text-[#5A625D] mt-1">
+                      User #{a.user_id || 'anon'} {a.entity_type ? `• ${a.entity_type} #${a.entity_id}` : ''}
+                    </p>
+                  </div>
+                  <span className="text-xs font-mono text-[#5A625D] shrink-0">
+                    {new Date(a.created_at).toLocaleString('en-IN', {
+                      timeZone: 'Asia/Kolkata',
+                      day: '2-digit',
+                      month: 'short',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <Pagination
+              page={page}
+              pageSize={PAGE_SIZE}
+              total={audits.length}
+              onPageChange={setPage}
+            />
+          </>
         )}
       </div>
     </div>

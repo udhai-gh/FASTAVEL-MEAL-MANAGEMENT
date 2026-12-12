@@ -20,9 +20,9 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, allowe
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-[#0B0F14] flex flex-col items-center justify-center gap-3">
-        <div className="w-10 h-10 rounded-full border-4 border-emerald-500/20 border-t-[#10B981] animate-spin" />
-        <p className="text-sm font-medium text-[#9CA3AF]">Loading Fastavel...</p>
+      <div className="min-h-screen bg-[#F6F5F0] flex flex-col items-center justify-center gap-3">
+        <div className="w-8 h-8 rounded-full border-3 border-[#DCE8DF] border-t-[#172B25] animate-spin" />
+        <p className="text-sm font-medium text-[#5A625D]">Loading Fastavel...</p>
       </div>
     );
   }

@@ -53,8 +53,8 @@ function CountdownBadge({ expiresAt }: { expiresAt: string }) {
     <span
       className={`inline-flex items-center gap-1.5 font-mono text-sm font-bold px-3 py-1 rounded-full border ${
         expired
-          ? 'bg-red-500/15 text-red-400 border-red-500/35'
-          : 'bg-emerald-500/15 text-[#34D399] border-emerald-500/35'
+          ? 'bg-red-50 text-red-700 border-red-200'
+          : 'bg-[#DCE8DF] text-[#172B25] border-[#C1D5C6]'
       }`}
     >
       <Clock className="w-3.5 h-3.5" />
@@ -68,11 +68,11 @@ function CountdownBadge({ expiresAt }: { expiresAt: string }) {
 }
 
 const availabilityBadgeStyle: Record<string, string> = {
-  AVAILABLE: 'bg-emerald-500/15 text-[#34D399] border-emerald-500/40',
-  RECEIVED: 'bg-[#22C55E]/15 text-[#22C55E] border-[#22C55E]/40',
-  NOT_AVAILABLE: 'bg-[#1B2633] text-[#9CA3AF] border-[#263442]',
-  EXPIRED: 'bg-red-500/10 text-red-400 border-red-500/30',
-  DISABLED: 'bg-amber-500/15 text-[#F59E0B] border-amber-500/35',
+  AVAILABLE: 'bg-[#DCE8DF] text-[#172B25] border-[#C1D5C6]',
+  RECEIVED: 'bg-[#DCE8DF] text-[#172B25] border-[#C1D5C6]',
+  NOT_AVAILABLE: 'bg-[#F6F5F0] text-[#5A625D] border-[#E4E2DC]',
+  EXPIRED: 'bg-red-50 text-red-700 border-red-200',
+  DISABLED: 'bg-[#F7EAE3] text-[#9A5533] border-[#E7C8B7]',
 };
 
 const StudentDashboard: React.FC = () => {
@@ -159,15 +159,15 @@ const StudentDashboard: React.FC = () => {
   }, [data, activeQR, user?.student_id]);
 
   return (
-    <div className="space-y-6 animate-fade-slide-up">
+    <div className="space-y-6 ">
       {/* Student Profile Banner */}
-      <div className="bg-[#151D27] rounded-3xl border border-[#263442] shadow-lg shadow-black/25 p-5 sm:p-6">
+      <div className="bg-white rounded-xl border border-[#E4E2DC] shadow-lg shadow-[0_1px_2px_rgba(23,43,37,0.04)] p-5 sm:p-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <Link
               to="/student/profile"
               title="Open My Profile"
-              className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#10B981] to-[#34D399] text-slate-950 flex items-center justify-center text-xl font-extrabold shadow-lg shadow-emerald-950/50 flex-shrink-0 overflow-hidden border border-emerald-500/40"
+              className="w-14 h-14 rounded-lg bg-[#172B25] text-white flex items-center justify-center text-xl font-extrabold shadow-lg shadow-sm flex-shrink-0 overflow-hidden border border-[#C1D5C6]"
             >
               {studentProfile?.profile_photo_url ? (
                 <img
@@ -181,17 +181,17 @@ const StudentDashboard: React.FC = () => {
             </Link>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-xl sm:text-2xl font-extrabold text-[#F9FAFB]">{user?.name}</h1>
+                <h1 className="text-xl sm:text-2xl font-extrabold text-[#1A1D1B]">{user?.name}</h1>
                 {user?.food_category && <FoodCategoryBadge category={user.food_category} size="md" />}
               </div>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5 text-xs sm:text-sm text-[#9CA3AF]">
-                <span className="font-mono font-semibold text-[#F9FAFB]">ID: {user?.student_id}</span>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5 text-xs sm:text-sm text-[#5A625D]">
+                <span className="font-mono font-semibold text-[#1A1D1B]">ID: {user?.student_id}</span>
                 <span className="inline-flex items-center gap-1">
-                  <GraduationCap className="w-3.5 h-3.5 text-[#10B981]" />
+                  <GraduationCap className="w-3.5 h-3.5 text-[#172B25]" />
                   {user?.department}
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <Building2 className="w-3.5 h-3.5 text-[#10B981]" />
+                  <Building2 className="w-3.5 h-3.5 text-[#172B25]" />
                   {user?.hostel_name}
                 </span>
               </div>
@@ -201,14 +201,14 @@ const StudentDashboard: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
             <Link
               to="/student/profile"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1B2633] hover:bg-[#233142] border border-[#263442] text-[#F9FAFB] text-xs font-bold transition-all"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#F6F5F0] hover:bg-[#EAE8E1] border border-[#E4E2DC] text-[#1A1D1B] text-xs font-bold transition-all"
             >
-              <UserIcon className="w-3.5 h-3.5 text-[#34D399]" />
+              <UserIcon className="w-3.5 h-3.5 text-[#172B25]" />
               My Profile
             </Link>
             <Link
               to="/student/weekly-menu"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] hover:brightness-110 text-slate-950 text-xs font-bold shadow-md transition-all"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#172B25] hover:bg-[#10201B] text-white text-xs font-bold shadow-md transition-all"
             >
               <CalendarDays className="w-3.5 h-3.5" />
               Weekly Mess Menu
@@ -218,9 +218,9 @@ const StudentDashboard: React.FC = () => {
                 refetch();
                 refetchTokens();
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1B2633] hover:bg-[#233142] border border-[#263442] text-[#F9FAFB] text-xs font-semibold transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#F6F5F0] hover:bg-[#EAE8E1] border border-[#E4E2DC] text-[#1A1D1B] text-xs font-semibold transition-colors"
             >
-              <RefreshCw className="w-3.5 h-3.5 text-[#34D399]" />
+              <RefreshCw className="w-3.5 h-3.5 text-[#172B25]" />
               Refresh Status
             </button>
           </div>
@@ -229,7 +229,7 @@ const StudentDashboard: React.FC = () => {
 
       {/* Inline Error Banner */}
       {qrError && (
-        <div className="flex items-center justify-between gap-3 p-4 rounded-2xl bg-red-500/10 border border-red-500/35 text-red-400 text-sm font-medium animate-pop-in">
+        <div className="flex items-center justify-between gap-3 p-4 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm font-medium ">
           <div className="flex items-center gap-2.5">
             <XCircle className="w-5 h-5 flex-shrink-0" />
             <span>{qrError}</span>
@@ -242,19 +242,19 @@ const StudentDashboard: React.FC = () => {
 
       {/* Celebratory Toast when meal transitions to Received */}
       {justReceivedMeal && (
-        <div className="flex items-center justify-between gap-3 p-4 rounded-2xl bg-[#22C55E]/15 border border-[#22C55E]/40 text-[#F9FAFB] shadow-lg animate-success-bounce">
+        <div className="flex items-center justify-between gap-3 p-4 rounded-lg bg-[#DCE8DF]/70 border border-[#C1D5C6] text-[#1A1D1B] shadow-lg ">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#22C55E] text-slate-950 flex items-center justify-center">
+            <div className="w-10 h-10 rounded-xl bg-[#172B25] text-white flex items-center justify-center">
               <CheckCircle2 className="w-6 h-6" />
             </div>
             <div>
-              <p className="font-bold text-sm sm:text-base text-[#34D399]">
+              <p className="font-bold text-sm sm:text-base text-[#172B25]">
                 {justReceivedMeal} Received Successfully!
               </p>
-              <p className="text-xs text-[#9CA3AF]">Your meal collection has been verified and recorded.</p>
+              <p className="text-xs text-[#5A625D]">Your meal collection has been verified and recorded.</p>
             </div>
           </div>
-          <button onClick={() => setJustReceivedMeal(null)} className="p-1.5 rounded-lg hover:bg-white/10 text-[#9CA3AF]">
+          <button onClick={() => setJustReceivedMeal(null)} className="p-1.5 rounded-lg hover:bg-white/10 text-[#5A625D]">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -263,8 +263,8 @@ const StudentDashboard: React.FC = () => {
       {/* Section Title */}
       <div id="student-today-section" className="flex items-center justify-between scroll-mt-20">
         <div>
-          <h2 className="text-lg font-extrabold text-[#F9FAFB]">Today’s Meal Schedule</h2>
-          <p className="text-xs text-[#9CA3AF]">
+          <h2 className="text-lg font-extrabold text-[#1A1D1B]">Today’s Meal Schedule</h2>
+          <p className="text-xs text-[#5A625D]">
             Admin-issued QR meal passes valid during assigned Asia/Kolkata timings
           </p>
         </div>
@@ -274,7 +274,7 @@ const StudentDashboard: React.FC = () => {
       {isLoading || !data ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="h-60 rounded-3xl bg-[#151D27] border border-[#263442] animate-pulse" />
+            <div key={i} className="h-60 rounded-xl bg-white border border-[#E4E2DC] animate-pulse" />
           ))}
         </div>
       ) : (
@@ -288,21 +288,21 @@ const StudentDashboard: React.FC = () => {
             return (
               <div
                 key={meal.meal_type}
-                className={`group relative rounded-3xl border transition-all duration-200 overflow-hidden flex flex-col justify-between ${
+                className={`group relative rounded-xl border transition-all duration-200 overflow-hidden flex flex-col justify-between ${
                   isAvailable
-                    ? 'bg-[#151D27] border-[#10B981]/60 shadow-xl shadow-emerald-950/35 ring-2 ring-[#10B981]/20 hover:-translate-y-0.5'
+                    ? 'bg-white border-[#172B25] shadow-xl shadow-sm ring-2 ring-[#172B25]/15 hover:-translate-y-0.5'
                     : isReceived
-                    ? 'bg-[#151D27] border-[#22C55E]/40 shadow-lg shadow-black/25'
-                    : 'bg-[#111820] border-[#263442] opacity-85'
+                    ? 'bg-white border-[#C1D5C6] shadow-lg shadow-[0_1px_2px_rgba(23,43,37,0.04)]'
+                    : 'bg-[#FAFAF7] border-[#E4E2DC] opacity-85'
                 }`}
               >
                 {/* Top accent bar */}
                 <div
                   className={`h-1.5 w-full ${
                     isAvailable
-                      ? 'bg-gradient-to-r from-[#10B981] to-[#34D399]'
+                      ? 'bg-[#172B25]'
                       : isReceived
-                      ? 'bg-[#22C55E]'
+                      ? 'bg-[#172B25]'
                       : `bg-gradient-to-r ${theme.gradient} opacity-45`
                   }`}
                 />
@@ -312,15 +312,15 @@ const StudentDashboard: React.FC = () => {
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3.5">
                       <div
-                        className={`w-12 h-12 rounded-2xl ${
-                          isAvailable ? 'bg-emerald-500/15 text-[#34D399]' : `${theme.softBg} ${theme.iconColor}`
+                        className={`w-12 h-12 rounded-lg ${
+                          isAvailable ? 'bg-[#DCE8DF] text-[#172B25]' : `${theme.softBg} ${theme.iconColor}`
                         } flex items-center justify-center flex-shrink-0`}
                       >
                         <MealIcon mealType={meal.meal_type} className="w-6 h-6" />
                       </div>
                       <div>
-                        <h3 className="text-lg font-extrabold text-[#F9FAFB]">{meal.meal_label}</h3>
-                        <p className="text-xs font-semibold text-[#9CA3AF] flex items-center gap-1 mt-0.5">
+                        <h3 className="text-lg font-extrabold text-[#1A1D1B]">{meal.meal_label}</h3>
+                        <p className="text-xs font-semibold text-[#5A625D] flex items-center gap-1 mt-0.5">
                           <Clock className="w-3.5 h-3.5" />
                           {meal.timing_display}
                         </p>
@@ -339,10 +339,10 @@ const StudentDashboard: React.FC = () => {
                   </div>
 
                   {/* Assigned Menu */}
-                  <div className="p-3.5 rounded-2xl bg-[#1B2633]/80 border border-[#263442]">
+                  <div className="p-3.5 rounded-lg bg-[#F6F5F0]/80 border border-[#E4E2DC]">
                     <div className="flex items-center justify-between mb-1">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#9CA3AF] flex items-center gap-1">
-                        <Utensils className="w-3 h-3 text-[#10B981]" />
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#5A625D] flex items-center gap-1">
+                        <Utensils className="w-3 h-3 text-[#172B25]" />
                         {meal.meal_type === 'SNACKS'
                           ? 'Today’s Snacks'
                           : `Today’s ${user?.food_category === 'NON_VEG' ? 'Non-Veg' : 'Veg'} Menu`}
@@ -351,27 +351,27 @@ const StudentDashboard: React.FC = () => {
                     <p
                       className={`text-xs sm:text-sm leading-relaxed ${
                         meal.assigned_menu === 'Not scheduled'
-                          ? 'italic text-[#9CA3AF]/75'
-                          : 'font-medium text-[#F9FAFB]'
+                          ? 'italic text-[#5A625D]/75'
+                          : 'font-medium text-[#1A1D1B]'
                       }`}
                     >
                       {meal.assigned_menu || 'Not scheduled'}
                     </p>
 
                     {meal.special_dish && (
-                      <div className="mt-2.5 pt-2 border-t border-[#263442]/80 flex items-center justify-between gap-2">
+                      <div className="mt-2.5 pt-2 border-t border-[#E4E2DC]/80 flex items-center justify-between gap-2">
                         <div>
-                          <span className="text-[10px] font-bold uppercase text-amber-400 flex items-center gap-1">
+                          <span className="text-[10px] font-bold uppercase text-[#9A5533] flex items-center gap-1">
                             <Sparkles className="w-3 h-3" />
                             Special Dish
                           </span>
-                          <p className="text-xs font-semibold text-[#F9FAFB] mt-0.5">{meal.special_dish}</p>
+                          <p className="text-xs font-semibold text-[#1A1D1B] mt-0.5">{meal.special_dish}</p>
                         </div>
                         <span
                           className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                             meal.special_dish_available
-                              ? 'bg-emerald-500/15 text-[#34D399] border-emerald-500/35'
-                              : 'bg-[#151D27] text-[#9CA3AF] border-[#263442]'
+                              ? 'bg-[#DCE8DF] text-[#172B25] border-[#C1D5C6]'
+                              : 'bg-white text-[#5A625D] border-[#E4E2DC]'
                           }`}
                         >
                           {meal.special_dish_available ? 'Available' : 'Not Available'}
@@ -382,18 +382,18 @@ const StudentDashboard: React.FC = () => {
 
                   {/* Collection & Timing Status */}
                   <div className="flex items-center justify-between text-xs pt-1">
-                    <span className="text-[#9CA3AF] font-medium">{meal.next_available_text}</span>
-                    <span className="font-semibold text-[#9CA3AF]">
+                    <span className="text-[#5A625D] font-medium">{meal.next_available_text}</span>
+                    <span className="font-semibold text-[#5A625D]">
                       Status:{' '}
                       <span
                         className={
                           isReceived
-                            ? 'text-[#22C55E]'
+                            ? 'text-[#172B25]'
                             : isAvailable
-                            ? 'text-[#34D399]'
+                            ? 'text-[#172B25]'
                             : isExpired
-                            ? 'text-red-400'
-                            : 'text-[#9CA3AF]'
+                            ? 'text-red-700'
+                            : 'text-[#5A625D]'
                         }
                       >
                         {isReceived ? 'Received' : meal.active_token ? 'QR Active' : meal.status_label}
@@ -419,7 +419,7 @@ const StudentDashboard: React.FC = () => {
                     );
                     if (isReceived) {
                       return (
-                        <div className="w-full py-3 rounded-2xl bg-[#22C55E]/15 border border-[#22C55E]/35 text-[#22C55E] font-bold text-sm flex items-center justify-center gap-2">
+                        <div className="w-full py-3 rounded-lg bg-[#DCE8DF] border border-[#C1D5C6] text-[#172B25] font-bold text-sm flex items-center justify-center gap-2">
                           <CheckCircle2 className="w-4 h-4" />
                           {meal.meal_label} Received
                         </div>
@@ -427,7 +427,7 @@ const StudentDashboard: React.FC = () => {
                     }
                     if (isExpired) {
                       return (
-                        <div className="w-full py-3.5 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 bg-red-500/10 border border-red-500/30 text-red-400">
+                        <div className="w-full py-3.5 rounded-lg font-bold text-xs flex items-center justify-center gap-2 bg-red-500/10 border border-red-500/30 text-red-700">
                           <XCircle className="w-4 h-4" />
                           {isSnacksQr ? 'Snacks QR Expired' : 'QR Expired'}
                         </div>
@@ -450,7 +450,7 @@ const StudentDashboard: React.FC = () => {
                               generated_at: specialToken.generated_at,
                             })
                           }
-                          className="w-full py-3.5 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 transition-all bg-gradient-to-r from-[#10B981] to-[#34D399] hover:brightness-110 text-slate-950 shadow-lg shadow-emerald-950/50 active:scale-[0.99]"
+                          className="w-full py-3.5 rounded-lg font-bold text-sm flex items-center justify-center gap-2 transition-all bg-[#172B25] hover:bg-[#10201B] text-white shadow-lg shadow-sm active:scale-[0.99]"
                         >
                           <QrCode className="w-4 h-4" />
                           View {isSnacksQr ? 'Snacks' : 'Special Dish'} QR ({specialToken.special_dish_name})
@@ -462,7 +462,7 @@ const StudentDashboard: React.FC = () => {
                         <button
                           onClick={() => qrMutation.mutate(meal.meal_type)}
                           disabled={qrMutation.isPending}
-                          className="w-full py-3.5 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 transition-all bg-gradient-to-r from-[#10B981] to-[#34D399] hover:brightness-110 text-slate-950 shadow-lg shadow-emerald-950/50 active:scale-[0.99] disabled:opacity-60"
+                          className="w-full py-3.5 rounded-lg font-bold text-sm flex items-center justify-center gap-2 transition-all bg-[#172B25] hover:bg-[#10201B] text-white shadow-lg shadow-sm active:scale-[0.99] disabled:opacity-60"
                         >
                           <QrCode className="w-4 h-4" />
                           {qrMutation.isPending
@@ -475,7 +475,7 @@ const StudentDashboard: React.FC = () => {
                     }
                     if (isSnacksQr && qrEligible) {
                       return (
-                        <div className="w-full py-3.5 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 bg-[#1B2633] border border-[#263442] text-[#9CA3AF]/85">
+                        <div className="w-full py-3.5 rounded-lg font-bold text-xs flex items-center justify-center gap-2 bg-[#F6F5F0] border border-[#E4E2DC] text-[#5A625D]/85">
                           <Clock className="w-4 h-4" />
                           Snacks QR Available at 4:00 PM
                         </div>
@@ -483,14 +483,14 @@ const StudentDashboard: React.FC = () => {
                     }
                     if (qrEligible) {
                       return (
-                        <div className="w-full py-3.5 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 bg-[#1B2633] border border-[#263442] text-[#9CA3AF]/85">
+                        <div className="w-full py-3.5 rounded-lg font-bold text-xs flex items-center justify-center gap-2 bg-[#F6F5F0] border border-[#E4E2DC] text-[#5A625D]/85">
                           <QrCode className="w-4 h-4" />
                           Special Dish QR available during {meal.timing_display}
                         </div>
                       );
                     }
                     return (
-                      <div className="w-full py-3.5 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 bg-[#1B2633] border border-[#263442] text-[#9CA3AF]/65">
+                      <div className="w-full py-3.5 rounded-lg font-bold text-xs flex items-center justify-center gap-2 bg-[#F6F5F0] border border-[#E4E2DC] text-[#5A625D]/65">
                         <QrCode className="w-4 h-4" />
                         No Special Dish QR (Regular menu only)
                       </div>
@@ -506,11 +506,11 @@ const StudentDashboard: React.FC = () => {
       {/* Digital Meal Pass QR Modal */}
       {activeQR && (
         <div
-          className="fixed inset-0 z-50 bg-[#0B0F14]/80 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#172B25]/40 backdrop-blur-[1px] flex items-center justify-center p-4"
           onClick={() => setActiveQR(null)}
         >
           <div
-            className="w-full max-w-sm bg-[#151D27] border border-[#263442] rounded-3xl shadow-2xl overflow-hidden animate-pop-in"
+            className="w-full max-w-sm bg-white border border-[#E4E2DC] rounded-xl shadow-2xl overflow-hidden "
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
@@ -547,20 +547,20 @@ const StudentDashboard: React.FC = () => {
                 studentName={user?.name}
               />
 
-              <div className="bg-[#1B2633] rounded-2xl p-3.5 text-left border border-[#263442] space-y-1.5">
+              <div className="bg-[#F6F5F0] rounded-lg p-3.5 text-left border border-[#E4E2DC] space-y-1.5">
                 <div className="flex justify-between text-xs">
-                  <span className="text-[#9CA3AF]">Student</span>
-                  <span className="font-bold text-[#F9FAFB]">
+                  <span className="text-[#5A625D]">Student</span>
+                  <span className="font-bold text-[#1A1D1B]">
                     {user?.name} ({user?.student_id})
                   </span>
                 </div>
                 <div className="flex justify-between text-xs">
-                  <span className="text-[#9CA3AF]">Valid Slot</span>
-                  <span className="font-semibold text-[#34D399]">{activeQR.timing_display}</span>
+                  <span className="text-[#5A625D]">Valid Slot</span>
+                  <span className="font-semibold text-[#172B25]">{activeQR.timing_display}</span>
                 </div>
               </div>
 
-              <div className="flex items-center justify-center gap-2 text-xs text-[#34D399] font-semibold">
+              <div className="flex items-center justify-center gap-2 text-xs text-[#172B25] font-semibold">
                 <Sparkles className="w-3.5 h-3.5 animate-pulse" />
                 Present this QR at the food counter — updates live on scan
               </div>

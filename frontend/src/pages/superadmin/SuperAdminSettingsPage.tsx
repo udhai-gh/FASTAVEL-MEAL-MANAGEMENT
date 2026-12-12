@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Save, Settings } from 'lucide-react';
+import { CheckCircle2, Save, Settings } from 'lucide-react';
 import { superAdminService } from '../../services';
+import { PageHeader } from '../../components/ui';
 import type { PlatformSettingItem } from '../../types';
 
 const SuperAdminSettingsPage: React.FC = () => {
@@ -30,37 +31,43 @@ const SuperAdminSettingsPage: React.FC = () => {
 
   return (
     <div className="max-w-3xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-extrabold text-[#F9FAFB] tracking-tight">Platform Settings</h1>
-        <p className="text-sm text-[#9CA3AF] mt-1">
-          Configure global SaaS settings applied across the Fastavel platform.
-        </p>
-      </div>
-
-      <div className="rounded-2xl bg-[#151D27] border border-[#263442] p-6 space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Settings className="w-4 h-4 text-[#34D399]" />
-            <h2 className="text-base font-bold text-[#F9FAFB]">Global Settings</h2>
-          </div>
+      <PageHeader
+        title="Platform Settings"
+        description="Configure global SaaS settings applied across the Fastavel platform."
+        actions={
           <button
+            type="button"
             onClick={() => saveMut.mutate()}
             disabled={saveMut.isPending}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] text-slate-950 font-bold text-sm"
+            className="fv-btn-primary"
           >
             <Save className="w-4 h-4" />
-            Save Settings
+            {saveMut.isPending ? 'Saving...' : 'Save Settings'}
           </button>
+        }
+      />
+
+      <div className="fv-card p-6 space-y-4">
+        <div className="flex items-center gap-2 pb-3 border-b border-[#E4E2DC]">
+          <Settings className="w-4 h-4 text-[#172B25]" />
+          <h2 className="text-sm font-semibold text-[#1A1D1B]">Global Configuration</h2>
         </div>
-        {savedMsg && <p className="text-xs text-emerald-300">{savedMsg}</p>}
+
+        {savedMsg && (
+          <div className="flex items-center gap-2 rounded-lg bg-[#DCE8DF]/60 border border-[#C1D5C6] px-3 py-2 text-xs text-[#172B25]">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{savedMsg}</span>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {Object.entries(settingsMap).map(([key, val]) => (
-            <div key={key} className="space-y-1.5">
-              <label className="text-xs font-mono text-[#9CA3AF]">{key}</label>
+            <div key={key}>
+              <label className="fv-label font-mono">{key}</label>
               <input
                 value={val}
                 onChange={(e) => setSettingsMap({ ...settingsMap, [key]: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#0B0F14] border border-[#263442] text-sm text-[#F9FAFB]"
+                className="fv-input"
               />
             </div>
           ))}

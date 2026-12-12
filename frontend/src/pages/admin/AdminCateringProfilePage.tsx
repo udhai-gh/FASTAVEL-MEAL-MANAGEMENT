@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, Save } from 'lucide-react';
+import { Building2, CheckCircle2, Save } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { adminService } from '../../services';
+import { PageHeader } from '../../components/ui';
 import type { CateringItem } from '../../types';
 
 const AdminCateringProfilePage: React.FC = () => {
@@ -34,94 +35,98 @@ const AdminCateringProfilePage: React.FC = () => {
       qc.invalidateQueries({ queryKey: ['admin-catering-profile'] });
       await refreshUser();
     },
-    onError: (err: any) => {
+    onError: (err: { response?: { data?: { error?: { message?: string } } } }) => {
       setMsg({ type: 'err', text: err?.response?.data?.error?.message || 'Failed to update catering profile.' });
     },
   });
 
-  if (isLoading) {
-    return <div className="h-48 rounded-2xl bg-[#151D27] border border-[#263442] animate-pulse" />;
-  }
-
   return (
     <div className="max-w-2xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-extrabold text-[#F9FAFB] tracking-tight">Catering Profile & Settings</h1>
-        <p className="text-sm text-[#9CA3AF] mt-1">Manage your catering company details and contact information.</p>
-      </div>
+      <PageHeader
+        title="Catering Profile & Settings"
+        description="Manage your catering company details and contact information."
+      />
 
-      <div className="rounded-2xl bg-[#151D27] border border-[#263442] p-6 space-y-4">
-        <div className="flex items-center justify-between border-b border-[#263442] pb-4">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-[#1B2633] border border-[#263442]">
-              <Building2 className="w-5 h-5 text-[#34D399]" />
+      {isLoading ? (
+        <div className="fv-card p-6 space-y-4">
+          <div className="fv-skeleton h-10 w-48" />
+          <div className="fv-skeleton h-10 w-full" />
+          <div className="fv-skeleton h-10 w-full" />
+        </div>
+      ) : (
+        <div className="fv-card p-6 space-y-5">
+          <div className="flex items-center gap-3 pb-4 border-b border-[#E4E2DC]">
+            <div className="w-10 h-10 rounded-lg bg-[#DCE8DF] text-[#172B25] flex items-center justify-center shrink-0">
+              <Building2 className="w-5 h-5" />
             </div>
             <div>
-              <p className="font-mono text-xs text-[#34D399] font-bold">{profile?.code}</p>
-              <p className="text-sm text-[#9CA3AF]">Status: {profile?.status}</p>
+              <p className="font-mono text-xs text-[#172B25] font-semibold">{profile?.code}</p>
+              <p className="text-xs text-[#5A625D]">Status: {profile?.status}</p>
             </div>
           </div>
-        </div>
 
-        {msg && (
-          <div
-            className={`px-4 py-2.5 rounded-xl border text-xs ${
-              msg.type === 'ok'
-                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                : 'bg-red-500/10 border-red-500/30 text-red-300'
-            }`}
-          >
-            {msg.text}
-          </div>
-        )}
+          {msg && (
+            <div
+              className={`px-3.5 py-2.5 rounded-lg border text-xs flex items-center gap-2 ${
+                msg.type === 'ok'
+                  ? 'bg-[#DCE8DF]/60 border-[#C1D5C6] text-[#172B25]'
+                  : 'bg-red-50 border-red-200 text-red-700'
+              }`}
+            >
+              {msg.type === 'ok' && <CheckCircle2 className="w-4 h-4 shrink-0" />}
+              <span>{msg.text}</span>
+            </div>
+          )}
 
-        <div className="space-y-3">
-          <div>
-            <label className="text-xs font-semibold text-[#9CA3AF]">Catering Name</label>
-            <input
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-[#0B0F14] border border-[#263442] text-sm text-[#F9FAFB]"
-            />
+          <div className="space-y-3.5">
+            <div>
+              <label className="fv-label">Catering Name</label>
+              <input
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                className="fv-input"
+              />
+            </div>
+            <div>
+              <label className="fv-label">Contact Email</label>
+              <input
+                value={form.contact_email}
+                onChange={(e) => setForm({ ...form, contact_email: e.target.value })}
+                className="fv-input"
+              />
+            </div>
+            <div>
+              <label className="fv-label">Contact Phone</label>
+              <input
+                value={form.contact_phone}
+                onChange={(e) => setForm({ ...form, contact_phone: e.target.value })}
+                className="fv-input"
+              />
+            </div>
+            <div>
+              <label className="fv-label">Address</label>
+              <textarea
+                rows={3}
+                value={form.address}
+                onChange={(e) => setForm({ ...form, address: e.target.value })}
+                className="fv-input"
+              />
+            </div>
           </div>
-          <div>
-            <label className="text-xs font-semibold text-[#9CA3AF]">Contact Email</label>
-            <input
-              value={form.contact_email}
-              onChange={(e) => setForm({ ...form, contact_email: e.target.value })}
-              className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-[#0B0F14] border border-[#263442] text-sm text-[#F9FAFB]"
-            />
-          </div>
-          <div>
-            <label className="text-xs font-semibold text-[#9CA3AF]">Contact Phone</label>
-            <input
-              value={form.contact_phone}
-              onChange={(e) => setForm({ ...form, contact_phone: e.target.value })}
-              className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-[#0B0F14] border border-[#263442] text-sm text-[#F9FAFB]"
-            />
-          </div>
-          <div>
-            <label className="text-xs font-semibold text-[#9CA3AF]">Address</label>
-            <textarea
-              rows={3}
-              value={form.address}
-              onChange={(e) => setForm({ ...form, address: e.target.value })}
-              className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-[#0B0F14] border border-[#263442] text-sm text-[#F9FAFB]"
-            />
+
+          <div className="pt-2 border-t border-[#E4E2DC] flex justify-end">
+            <button
+              type="button"
+              onClick={() => saveMut.mutate()}
+              disabled={saveMut.isPending}
+              className="fv-btn-primary"
+            >
+              <Save className="w-4 h-4" />
+              {saveMut.isPending ? 'Saving...' : 'Save Profile'}
+            </button>
           </div>
         </div>
-
-        <div className="pt-2 flex justify-end">
-          <button
-            onClick={() => saveMut.mutate()}
-            disabled={saveMut.isPending}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] text-slate-950 font-bold text-sm"
-          >
-            <Save className="w-4 h-4" />
-            {saveMut.isPending ? 'Saving...' : 'Save Profile'}
-          </button>
-        </div>
-      </div>
+      )}
     </div>
   );
 };

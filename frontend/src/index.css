@@ -3,47 +3,50 @@
 @tailwind utilities;
 
 :root {
-  --bg-primary: #0B0F14;
-  --bg-secondary: #111820;
-  --bg-card: #151D27;
-  --bg-elevated: #1B2633;
-  --accent-primary: #10B981;
-  --accent-secondary: #34D399;
-  --text-primary: #F9FAFB;
-  --text-secondary: #9CA3AF;
-  --border-color: #263442;
-  --status-success: #22C55E;
-  --status-warning: #F59E0B;
-  --status-error: #EF4444;
+  --fv-primary: #172B25;
+  --fv-primary-hover: #10201B;
+  --fv-bg: #F6F5F0;
+  --fv-surface: #FFFFFF;
+  --fv-surface-subtle: #FAFAF7;
+  --fv-accent: #C47A52;
+  --fv-secondary: #DCE8DF;
+  --fv-text: #1A1D1B;
+  --fv-text-secondary: #5A625D;
+  --fv-text-muted: #7B837E;
+  --fv-border: #E4E2DC;
+  --fv-border-strong: #D2CFC7;
+  --fv-success: #1F6E4A;
+  --fv-warning: #B45309;
+  --fv-error: #B91C1C;
 }
 
 @layer base {
   html {
-    color-scheme: dark;
-    background-color: var(--bg-primary);
-    color: var(--text-primary);
+    color-scheme: light;
+    background-color: var(--fv-bg);
+    color: var(--fv-text);
   }
 
   body {
-    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-    background-color: var(--bg-primary);
-    color: var(--text-primary);
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: var(--fv-bg);
+    color: var(--fv-text);
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   }
 
-  /* Custom subtle dark scrollbars */
   ::-webkit-scrollbar {
     width: 8px;
     height: 8px;
   }
   ::-webkit-scrollbar-track {
-    background: #0B0F14;
+    background: #F6F5F0;
   }
   ::-webkit-scrollbar-thumb {
-    background: #263442;
+    background: #D2CFC7;
     border-radius: 9999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #334558;
+    background: #B8B4AA;
   }
 }
 
@@ -52,117 +55,38 @@
   width: 100% !important;
   height: 100% !important;
   object-fit: cover !important;
-  border-radius: 1rem;
+  border-radius: 0.75rem;
 }
 
-/* Shared Dark Design System Surfaces */
 @layer components {
   .fv-card {
-    @apply bg-[#151D27] border border-[#263442] rounded-3xl shadow-lg shadow-black/25 transition-all duration-200;
+    @apply bg-white border border-[#E4E2DC] rounded-xl shadow-[0_1px_2px_rgba(23,43,37,0.04)] transition-colors duration-150;
   }
   .fv-elevated {
-    @apply bg-[#1B2633] border border-[#263442] rounded-2xl;
+    @apply bg-[#FAFAF7] border border-[#E4E2DC] rounded-lg;
   }
   .fv-input {
-    @apply w-full px-3.5 py-2.5 rounded-xl border border-[#263442] bg-[#1B2633] text-sm text-[#F9FAFB] placeholder-[#9CA3AF]/60 focus:outline-none focus:border-[#10B981] focus:ring-2 focus:ring-[#10B981]/25 transition-all;
+    @apply w-full px-3 py-2 rounded-lg border border-[#D2CFC7] bg-white text-sm text-[#1A1D1B] placeholder-[#7B837E] focus:outline-none focus:border-[#172B25] focus:ring-2 focus:ring-[#172B25]/15 transition-colors;
   }
-}
-
-/* Motion keyframes (lightweight GPU-composited transforms & opacity) */
-@keyframes fastavel-blob-drift {
-  0%, 100% {
-    transform: translate3d(0px, 0px, 0) scale(1);
+  .fv-label {
+    @apply block text-xs font-medium text-[#5A625D] mb-1.5;
   }
-  33% {
-    transform: translate3d(28px, -22px, 0) scale(1.06);
+  .fv-btn-primary {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#172B25] text-white text-sm font-medium hover:bg-[#10201B] disabled:opacity-50 disabled:cursor-not-allowed transition-colors;
   }
-  66% {
-    transform: translate3d(-22px, 18px, 0) scale(0.96);
+  .fv-btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-white border border-[#D2CFC7] text-[#1A1D1B] text-sm font-medium hover:bg-[#F6F5F0] disabled:opacity-50 disabled:cursor-not-allowed transition-colors;
   }
-}
-
-@keyframes fastavel-float {
-  0%, 100% {
-    transform: translate3d(0, 0px, 0) rotate(0deg);
+  .fv-btn-accent {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#C47A52] text-white text-sm font-medium hover:bg-[#B26B45] disabled:opacity-50 disabled:cursor-not-allowed transition-colors;
   }
-  50% {
-    transform: translate3d(0, -14px, 0) rotate(3deg);
+  .fv-btn-danger {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-red-600 text-white text-sm font-medium hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors;
   }
-}
-
-@keyframes fastavel-particle {
-  0%, 100% {
-    opacity: 0.2;
-    transform: translate3d(0, 0, 0) scale(0.9);
+  .fv-table-head {
+    @apply bg-[#FAFAF7] border-b border-[#E4E2DC] text-[11px] font-semibold uppercase tracking-wider text-[#5A625D];
   }
-  50% {
-    opacity: 0.75;
-    transform: translate3d(8px, -18px, 0) scale(1.25);
-  }
-}
-
-@keyframes fastavel-fade-slide-up {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, 14px, 0);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes fastavel-shake {
-  0%, 100% { transform: translateX(0); }
-  20% { transform: translateX(-7px); }
-  40% { transform: translateX(6px); }
-  60% { transform: translateX(-4px); }
-  80% { transform: translateX(3px); }
-}
-
-.animate-blob-drift {
-  animation: fastavel-blob-drift 16s ease-in-out infinite;
-}
-
-.animate-blob-drift-slow {
-  animation: fastavel-blob-drift 22s ease-in-out infinite reverse;
-}
-
-.animate-float-food {
-  animation: fastavel-float 6.5s ease-in-out infinite;
-}
-
-.animate-float-food-delayed {
-  animation: fastavel-float 8s ease-in-out 1.4s infinite;
-}
-
-.animate-particle {
-  animation: fastavel-particle 5.5s ease-in-out infinite;
-}
-
-.animate-fade-slide-up {
-  opacity: 0;
-  animation: fastavel-fade-slide-up 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.animate-card-shake {
-  animation: fastavel-shake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .animate-blob-drift,
-  .animate-blob-drift-slow,
-  .animate-float-food,
-  .animate-float-food-delayed,
-  .animate-particle,
-  .animate-fade-slide-up,
-  .animate-card-shake,
-  .animate-pop-in,
-  .animate-success-bounce,
-  .animate-spin {
-    animation: none !important;
-    transition: none !important;
-    opacity: 1 !important;
-    transform: none !important;
+  .fv-skeleton {
+    @apply animate-pulse bg-[#EAE8E1] rounded;
   }
 }

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { adminService } from '../../services';
 import { MealIcon, mealThemes } from '../../components/MealIcon';
+import { PageHeader, TableSkeleton } from '../../components/ui';
 import { CalendarDays, CheckCircle2, Clock, Save } from 'lucide-react';
 import type { MealConfigItem, MealType } from '../../types';
 
@@ -45,66 +46,68 @@ const MealTimingRow: React.FC<{ item: MealConfigItem }> = ({ item }) => {
   const theme = mealThemes[item.meal_type];
 
   return (
-    <tr className="hover:bg-[#1B2633]/40 transition-colors">
-      <td className="px-4 py-3.5 whitespace-nowrap">
+    <tr className="hover:bg-[#FAFAF7] transition-colors">
+      <td className="px-5 py-3.5 whitespace-nowrap">
         <div className="flex items-center gap-3">
-          <div className={`w-9 h-9 rounded-xl ${theme.softBg} ${theme.iconColor} flex items-center justify-center`}>
+          <div className={`w-9 h-9 rounded-lg ${theme.softBg} ${theme.iconColor} flex items-center justify-center`}>
             <MealIcon mealType={item.meal_type} className="w-4 h-4" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="font-bold text-sm text-[#F9FAFB]">{item.display_name}</span>
+              <span className="font-semibold text-sm text-[#1A1D1B]">{item.display_name}</span>
               {item.is_live_now && (
-                <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-[#34D399] text-[10px] font-bold">
+                <span className="px-2 py-0.5 rounded bg-[#DCE8DF] text-[#172B25] text-[10px] font-semibold">
                   ACTIVE
                 </span>
               )}
             </div>
-            <p className="text-[11px] text-[#9CA3AF]">{item.timing_display} (IST)</p>
+            <p className="text-[11px] text-[#5A625D]">{item.timing_display} (IST)</p>
           </div>
         </div>
       </td>
-      <td className="px-4 py-3.5">
+      <td className="px-5 py-3.5">
         <input
           type="time"
           value={startTime}
           onChange={(e) => setStartTime(e.target.value)}
-          className="px-3 py-2 rounded-xl border border-[#263442] bg-[#1B2633] text-[#F9FAFB] text-xs font-mono font-semibold focus:outline-none focus:border-[#10B981]"
+          className="fv-input w-auto py-1.5 px-2.5 text-xs font-mono"
         />
       </td>
-      <td className="px-4 py-3.5">
+      <td className="px-5 py-3.5">
         <input
           type="time"
           value={endTime}
           onChange={(e) => setEndTime(e.target.value)}
-          className="px-3 py-2 rounded-xl border border-[#263442] bg-[#1B2633] text-[#F9FAFB] text-xs font-mono font-semibold focus:outline-none focus:border-[#10B981]"
+          className="fv-input w-auto py-1.5 px-2.5 text-xs font-mono"
         />
       </td>
-      <td className="px-4 py-3.5">
-        <label className="inline-flex items-center gap-2 cursor-pointer px-3 py-1.5 rounded-xl bg-[#1B2633] border border-[#263442]">
+      <td className="px-5 py-3.5">
+        <label className="inline-flex items-center gap-2 cursor-pointer px-3 py-1.5 rounded-lg bg-[#FAFAF7] border border-[#E4E2DC]">
           <input
             type="checkbox"
             checked={isEnabled}
             onChange={(e) => setIsEnabled(e.target.checked)}
-            className="w-4 h-4 accent-[#10B981] rounded"
+            className="w-4 h-4 accent-[#172B25] rounded"
           />
-          <span className="text-xs font-bold text-[#F9FAFB]">{isEnabled ? 'Enabled' : 'Disabled'}</span>
+          <span className="text-xs font-medium text-[#1A1D1B]">
+            {isEnabled ? 'Enabled' : 'Disabled'}
+          </span>
         </label>
       </td>
-      <td className="px-4 py-3.5 text-right whitespace-nowrap">
+      <td className="px-5 py-3.5 text-right whitespace-nowrap">
         <div className="inline-flex items-center gap-2.5">
           {savedToast && (
-            <span className="inline-flex items-center gap-1 text-xs font-bold text-[#22C55E]">
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-[#172B25]">
               <CheckCircle2 className="w-3.5 h-3.5" />
               Saved
             </span>
           )}
-          {errMsg && <span className="text-xs font-semibold text-red-400">{errMsg}</span>}
+          {errMsg && <span className="text-xs font-medium text-red-600">{errMsg}</span>}
           <button
             type="button"
             onClick={() => mutation.mutate()}
             disabled={mutation.isPending}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] hover:brightness-110 text-slate-950 text-xs font-bold transition-all disabled:opacity-60"
+            className="fv-btn-primary py-1.5 px-3 text-xs"
           >
             <Save className="w-3.5 h-3.5" />
             {mutation.isPending ? 'Saving...' : 'Save'}
@@ -122,64 +125,54 @@ const AdminMealsPage: React.FC = () => {
   });
 
   return (
-    <div className="space-y-6 animate-fade-slide-up">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-extrabold text-[#F9FAFB]">Meal Timings</h1>
-          <p className="text-sm text-[#9CA3AF] mt-1">
-            Configure daily Breakfast, Lunch, Snacks, and Dinner windows (Asia/Kolkata)
-          </p>
-        </div>
-        <Link
-          to="/admin/weekly-menu"
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#1B2633] hover:bg-[#233142] border border-[#263442] text-[#34D399] text-xs font-bold transition self-start sm:self-auto"
-        >
-          <CalendarDays className="w-4 h-4" />
-          Open Weekly Mess Menu
-        </Link>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Meal Timings"
+        description="Configure daily Breakfast, Lunch, Snacks, and Dinner windows (Asia/Kolkata)."
+        actions={
+          <Link to="/admin/weekly-menu" className="fv-btn-secondary">
+            <CalendarDays className="w-4 h-4 text-[#172B25]" />
+            Open Weekly Mess Menu
+          </Link>
+        }
+      />
 
-      <div className="bg-[#151D27] rounded-3xl border border-[#263442] shadow-lg overflow-hidden">
-        <div className="p-5 sm:p-6 border-b border-[#263442] bg-[#111820] flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-emerald-500/15 border border-emerald-500/35 text-[#34D399] flex items-center justify-center flex-shrink-0">
-            <Clock className="w-5 h-5" />
+      {isLoading || !data ? (
+        <TableSkeleton rows={4} cols={5} />
+      ) : (
+        <div className="fv-card overflow-hidden">
+          <div className="px-5 py-4 border-b border-[#E4E2DC] flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-[#DCE8DF] text-[#172B25] flex items-center justify-center shrink-0">
+              <Clock className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-sm font-semibold text-[#1A1D1B]">Meal Windows (IST)</h2>
+              <p className="text-xs text-[#5A625D]">
+                Set start/end times and availability for each daily meal slot
+              </p>
+            </div>
           </div>
-          <div>
-            <h2 className="text-lg font-extrabold text-[#F9FAFB]">Meal Timings (IST)</h2>
-            <p className="text-xs text-[#9CA3AF] mt-0.5">
-              Set Breakfast, Lunch, Snacks, and Dinner start/end times and availability
-            </p>
-          </div>
-        </div>
 
-        {isLoading || !data ? (
-          <div className="p-8 text-center text-sm text-[#9CA3AF]">Loading meal timings...</div>
-        ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-xs border-collapse">
-              <thead>
-                <tr className="bg-[#111820] border-b border-[#263442]">
+              <thead className="fv-table-head">
+                <tr>
                   {['Meal', 'Start Time (IST)', 'End Time (IST)', 'Status', 'Action'].map((h, idx) => (
-                    <th
-                      key={h}
-                      className={`px-4 py-3 text-[11px] font-bold text-[#9CA3AF] uppercase tracking-wider ${
-                        idx === 4 ? 'text-right' : 'text-left'
-                      }`}
-                    >
+                    <th key={h} className={`px-5 py-3 ${idx === 4 ? 'text-right' : 'text-left'}`}>
                       {h}
                     </th>
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#263442]">
+              <tbody className="divide-y divide-[#E4E2DC]">
                 {data.map((item) => (
                   <MealTimingRow key={item.meal_type} item={item} />
                 ))}
               </tbody>
             </table>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 };

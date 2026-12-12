@@ -19,15 +19,15 @@ export const MealQRCode: React.FC<MealQRCodeProps> = ({
   studentName,
 }) => {
   return (
-    <div className="p-4 rounded-3xl bg-white border-2 border-[#263442] shadow-lg inline-block">
-      <div className="relative w-56 h-56 mx-auto">
+    <div className="p-4 rounded-xl bg-white border border-[#D2CFC7] shadow-sm inline-block">
+      <div className="relative w-52 h-52 mx-auto">
         <img
           src={qrImage}
           alt={`${mealLabel} QR Code`}
-          className="w-full h-full rounded-xl block"
+          className="w-full h-full rounded-lg block"
         />
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-          <div className="w-12 h-12 rounded-full bg-white p-1 shadow-md border border-slate-200 flex items-center justify-center overflow-hidden">
+          <div className="w-11 h-11 rounded-full bg-white p-0.5 shadow-sm border border-[#E4E2DC] flex items-center justify-center overflow-hidden">
             {photoUrl ? (
               <img
                 src={photoUrl}
@@ -35,7 +35,7 @@ export const MealQRCode: React.FC<MealQRCodeProps> = ({
                 className="w-full h-full rounded-full object-cover"
               />
             ) : (
-              <div className="w-full h-full rounded-full bg-emerald-500/15 text-[#10B981] flex items-center justify-center">
+              <div className="w-full h-full rounded-full bg-[#DCE8DF] text-[#172B25] flex items-center justify-center">
                 <User className="w-5 h-5" />
               </div>
             )}

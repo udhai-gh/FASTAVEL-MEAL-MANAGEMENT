@@ -234,8 +234,8 @@ const AdminRegistrationsPage: React.FC = () => {
     setInputValue: (v: string) => void,
     placeholder: string
   ) => (
-    <div className="bg-[#151D27] border border-[#263442] rounded-3xl p-5 space-y-4 shadow-lg">
-      <h3 className="text-base font-extrabold text-[#F9FAFB]">{title}</h3>
+    <div className="fv-card p-5 space-y-4">
+      <h3 className="text-sm font-semibold text-[#1A1D1B]">{title}</h3>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -248,12 +248,12 @@ const AdminRegistrationsPage: React.FC = () => {
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}
           placeholder={placeholder}
-          className="fv-input flex-1"
+          className="fv-input flex-1 text-xs"
         />
         <button
           type="submit"
           disabled={!inputValue.trim() || createOptionMutation.isPending}
-          className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] text-slate-950 text-xs font-extrabold inline-flex items-center gap-1 disabled:opacity-50"
+          className="fv-btn-primary py-1.5 px-3 text-xs"
         >
           <Plus className="w-3.5 h-3.5" />
           Add
@@ -265,7 +265,7 @@ const AdminRegistrationsPage: React.FC = () => {
           return (
             <div
               key={item.id}
-              className="px-3 py-2.5 rounded-xl bg-[#111820] border border-[#263442] flex items-center justify-between gap-2"
+              className="px-3 py-2 rounded-lg bg-[#FAFAF7] border border-[#E4E2DC] flex items-center justify-between gap-2"
             >
               {isEditing ? (
                 <form
@@ -283,21 +283,21 @@ const AdminRegistrationsPage: React.FC = () => {
                   />
                   <button
                     type="submit"
-                    className="px-2.5 py-1 rounded-lg bg-[#10B981] text-slate-950 text-xs font-bold"
+                    className="fv-btn-primary py-1 px-2.5 text-xs"
                   >
                     Save
                   </button>
                   <button
                     type="button"
                     onClick={() => setEditingOption(null)}
-                    className="px-2 py-1 rounded-lg bg-[#1B2633] text-xs text-[#9CA3AF]"
+                    className="fv-btn-secondary py-1 px-2 text-xs"
                   >
                     Cancel
                   </button>
                 </form>
               ) : (
                 <>
-                  <span className={`text-xs font-semibold truncate ${item.is_active ? 'text-[#F9FAFB]' : 'text-[#6B7280] line-through'}`}>
+                  <span className={`text-xs font-medium truncate ${item.is_active ? 'text-[#1A1D1B]' : 'text-[#7B837E] line-through'}`}>
                     {item.name}
                   </span>
                   <div className="flex items-center gap-1.5 flex-shrink-0">
@@ -307,10 +307,10 @@ const AdminRegistrationsPage: React.FC = () => {
                       onClick={() =>
                         updateOptionMutation.mutate({ kind, id: item.id, is_active: !item.is_active })
                       }
-                      className="p-1.5 rounded-lg bg-[#1B2633] text-[#9CA3AF] hover:text-[#34D399]"
+                      className="p-1 rounded bg-white border border-[#E4E2DC] text-[#5A625D] hover:text-[#172B25]"
                     >
                       {item.is_active ? (
-                        <ToggleRight className="w-4 h-4 text-[#34D399]" />
+                        <ToggleRight className="w-4 h-4 text-[#172B25]" />
                       ) : (
                         <ToggleLeft className="w-4 h-4" />
                       )}
@@ -319,7 +319,7 @@ const AdminRegistrationsPage: React.FC = () => {
                       type="button"
                       title="Edit"
                       onClick={() => setEditingOption({ kind, id: item.id, name: item.name })}
-                      className="p-1.5 rounded-lg bg-[#1B2633] text-[#9CA3AF] hover:text-[#F9FAFB]"
+                      className="p-1 rounded bg-white border border-[#E4E2DC] text-[#5A625D] hover:text-[#1A1D1B]"
                     >
                       <Edit2 className="w-3.5 h-3.5" />
                     </button>
@@ -327,7 +327,7 @@ const AdminRegistrationsPage: React.FC = () => {
                       type="button"
                       title="Delete"
                       onClick={() => deleteOptionMutation.mutate({ kind, id: item.id })}
-                      className="p-1.5 rounded-lg bg-[#1B2633] text-[#9CA3AF] hover:text-red-400"
+                      className="p-1 rounded bg-white border border-[#E4E2DC] text-[#5A625D] hover:text-red-600"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -342,31 +342,31 @@ const AdminRegistrationsPage: React.FC = () => {
   );
 
   return (
-    <div className="space-y-6 animate-fade-slide-up">
+    <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#10B981] to-[#34D399] flex items-center justify-center shadow-lg shadow-emerald-950/50">
-            <UserPlus className="w-6 h-6 text-slate-950" />
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E4E2DC]">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-lg bg-[#DCE8DF] text-[#172B25] flex items-center justify-center shrink-0">
+            <UserPlus className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#F9FAFB]">
+            <h1 className="text-xl font-semibold text-[#1A1D1B] tracking-tight">
               Student Registration Management
             </h1>
-            <p className="text-sm text-[#9CA3AF]">
+            <p className="text-sm text-[#5A625D]">
               Share the public registration link, manage dropdown options, and approve new students
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 bg-[#111820] border border-[#263442] p-1 rounded-2xl">
+        <div className="inline-flex items-center gap-1 bg-[#EAE8E1] border border-[#D2CFC7] p-1 rounded-lg self-start sm:self-auto">
           <button
             type="button"
             onClick={() => setActiveTab('registrations')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors ${
+            className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
               activeTab === 'registrations'
-                ? 'bg-emerald-500/15 text-[#34D399] border border-emerald-500/35'
-                : 'text-[#9CA3AF] hover:text-[#F9FAFB]'
+                ? 'bg-white text-[#1A1D1B] shadow-sm'
+                : 'text-[#5A625D] hover:text-[#1A1D1B]'
             }`}
           >
             Registrations
@@ -374,10 +374,10 @@ const AdminRegistrationsPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setActiveTab('options')}
-            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-colors ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
               activeTab === 'options'
-                ? 'bg-emerald-500/15 text-[#34D399] border border-emerald-500/35'
-                : 'text-[#9CA3AF] hover:text-[#F9FAFB]'
+                ? 'bg-white text-[#1A1D1B] shadow-sm'
+                : 'text-[#5A625D] hover:text-[#1A1D1B]'
             }`}
           >
             <Settings2 className="w-3.5 h-3.5" />
@@ -387,15 +387,15 @@ const AdminRegistrationsPage: React.FC = () => {
       </div>
 
       {/* Common Registration Link Card */}
-      <section className="rounded-3xl bg-[#151D27] border border-[#263442] p-5 sm:p-6 shadow-xl">
+      <section className="fv-card p-5 sm:p-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-start gap-3.5">
-            <div className="w-10 h-10 rounded-2xl bg-emerald-500/15 border border-emerald-500/35 text-[#34D399] flex items-center justify-center flex-shrink-0">
-              <Link2 className="w-5 h-5" />
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 rounded-lg bg-[#DCE8DF] text-[#172B25] flex items-center justify-center flex-shrink-0">
+              <Link2 className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-base font-extrabold text-[#F9FAFB]">Public Student Registration Link</h2>
-              <p className="text-xs text-[#9CA3AF]">
+              <h2 className="text-sm font-semibold text-[#1A1D1B]">Public Student Registration Link</h2>
+              <p className="text-xs text-[#5A625D]">
                 One common link for all students to submit registration details and their photo.
               </p>
             </div>
@@ -405,7 +405,7 @@ const AdminRegistrationsPage: React.FC = () => {
             type="button"
             disabled={generateLinkMutation.isPending || linksLoading}
             onClick={() => generateLinkMutation.mutate()}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] hover:brightness-110 text-slate-950 text-xs font-extrabold disabled:opacity-60 flex-shrink-0"
+            className="fv-btn-primary flex-shrink-0"
           >
             {generateLinkMutation.isPending ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -418,9 +418,7 @@ const AdminRegistrationsPage: React.FC = () => {
 
         <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-[11px] font-bold text-[#9CA3AF] mb-1">
-              Example Roll Number (shown on form)
-            </label>
+            <label className="fv-label">Example Roll Number (shown on form)</label>
             <input
               value={exampleRoll !== '' ? exampleRoll : activeLink?.example_roll_number || ''}
               onChange={(e) => setExampleRoll(e.target.value.toUpperCase())}
@@ -429,8 +427,8 @@ const AdminRegistrationsPage: React.FC = () => {
             />
           </div>
           <div>
-            <label className="block text-[11px] font-bold text-[#9CA3AF] mb-1">
-              Example College Email <span className="text-[#34D399]">(domain: {effectiveDomain})</span>
+            <label className="fv-label">
+              Example College Email <span className="text-[#172B25] font-semibold">(domain: {effectiveDomain})</span>
             </label>
             <input
               type="email"
@@ -443,21 +441,21 @@ const AdminRegistrationsPage: React.FC = () => {
         </div>
 
         {activeLink && (
-          <div className="mt-4 p-3.5 rounded-2xl bg-[#111820] border border-[#263442] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            <p className="text-xs sm:text-sm font-mono text-[#F9FAFB] truncate select-all">{registerUrl}</p>
+          <div className="mt-4 p-3.5 rounded-lg bg-[#FAFAF7] border border-[#E4E2DC] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <p className="text-xs sm:text-sm font-mono text-[#1A1D1B] truncate select-all">{registerUrl}</p>
             <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
               <button
                 type="button"
                 onClick={() => void handleCopy()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1B2633] border border-[#263442] text-xs font-bold text-[#F9FAFB]"
+                className="fv-btn-secondary py-1.5 px-3 text-xs"
               >
-                <Copy className="w-3.5 h-3.5 text-[#34D399]" />
-                {copied ? 'Copied!' : 'Copy Link'}
+                <Copy className="w-3.5 h-3.5 text-[#172B25]" />
+                {copied ? 'Copied' : 'Copy Link'}
               </button>
               <button
                 type="button"
                 onClick={handleWhatsAppShare}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-xs font-bold text-[#34D399]"
+                className="fv-btn-primary py-1.5 px-3 text-xs"
               >
                 <MessageCircle className="w-3.5 h-3.5" />
                 Share via WhatsApp
@@ -469,10 +467,10 @@ const AdminRegistrationsPage: React.FC = () => {
 
       {banner && (
         <div
-          className={`px-4 py-3 rounded-2xl border text-xs font-semibold flex items-center justify-between gap-3 ${
+          className={`px-4 py-3 rounded-lg border text-xs font-medium flex items-center justify-between gap-3 ${
             banner.type === 'success'
-              ? 'bg-emerald-500/10 border-emerald-500/30 text-[#34D399]'
-              : 'bg-red-500/10 border-red-500/30 text-red-400'
+              ? 'bg-[#DCE8DF]/60 border-[#C1D5C6] text-[#172B25]'
+              : 'bg-red-50 border-red-200 text-red-700'
           }`}
         >
           <span>{banner.message}</span>
@@ -515,7 +513,7 @@ const AdminRegistrationsPage: React.FC = () => {
           <div className="flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
             <div className="flex flex-col sm:flex-row gap-2.5 flex-1">
               <div className="relative flex-1">
-                <Search className="w-4 h-4 text-[#9CA3AF] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-[#7B837E] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
@@ -526,7 +524,7 @@ const AdminRegistrationsPage: React.FC = () => {
               <select
                 value={deptFilter}
                 onChange={(e) => setDeptFilter(e.target.value)}
-                className="px-3.5 py-2.5 rounded-xl border border-[#263442] bg-[#151D27] text-xs font-semibold text-[#F9FAFB]"
+                className="fv-input sm:w-44 text-xs font-medium"
               >
                 <option value="">All Departments</option>
                 {(optionsData?.departments || []).map((d) => (
@@ -538,7 +536,7 @@ const AdminRegistrationsPage: React.FC = () => {
               <select
                 value={yearFilter}
                 onChange={(e) => setYearFilter(e.target.value)}
-                className="px-3.5 py-2.5 rounded-xl border border-[#263442] bg-[#151D27] text-xs font-semibold text-[#F9FAFB]"
+                className="fv-input sm:w-36 text-xs font-medium"
               >
                 <option value="">All Years</option>
                 {(optionsData?.years || []).map((y) => (
@@ -553,7 +551,7 @@ const AdminRegistrationsPage: React.FC = () => {
                   setStatusFilter(e.target.value);
                   setSelectedIds([]);
                 }}
-                className="px-3.5 py-2.5 rounded-xl border border-[#263442] bg-[#151D27] text-xs font-semibold text-[#F9FAFB]"
+                className="fv-input sm:w-36 text-xs font-medium"
               >
                 <option value="PENDING">Pending Only</option>
                 <option value="APPROVED">Approved</option>
@@ -568,9 +566,9 @@ const AdminRegistrationsPage: React.FC = () => {
                   type="button"
                   disabled={bulkApproveMutation.isPending}
                   onClick={() => bulkApproveMutation.mutate(selectedIds)}
-                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#1B2633] hover:bg-[#233142] border border-[#263442] text-[#F9FAFB] text-xs font-extrabold disabled:opacity-50"
+                  className="fv-btn-secondary py-2 px-3.5 text-xs"
                 >
-                  <CheckCircle2 className="w-4 h-4 text-[#34D399]" />
+                  <CheckCircle2 className="w-4 h-4 text-[#172B25]" />
                   Bulk Approve Selected ({selectedIds.length})
                 </button>
               )}
@@ -579,7 +577,7 @@ const AdminRegistrationsPage: React.FC = () => {
                   type="button"
                   disabled={bulkApproveMutation.isPending}
                   onClick={() => bulkApproveMutation.mutate(pendingRows.map((r) => r.id))}
-                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] hover:brightness-110 text-slate-950 text-xs font-extrabold disabled:opacity-50"
+                  className="fv-btn-primary py-2 px-3.5 text-xs"
                 >
                   {bulkApproveMutation.isPending ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -593,26 +591,26 @@ const AdminRegistrationsPage: React.FC = () => {
           </div>
 
           {/* Registrations Table */}
-          <div className="bg-[#151D27] rounded-3xl border border-[#263442] shadow-lg overflow-hidden">
+          <div className="fv-card overflow-hidden">
             {regsLoading ? (
-              <div className="p-10 text-center text-sm text-[#9CA3AF]">Loading registrations...</div>
+              <div className="p-10 text-center text-sm text-[#5A625D]">Loading registrations...</div>
             ) : registrations.length === 0 ? (
-              <div className="p-10 text-center text-sm text-[#9CA3AF]">
+              <div className="p-10 text-center text-sm text-[#5A625D]">
                 No student registrations match your filters.
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
-                  <thead>
-                    <tr className="bg-[#111820] border-b border-[#263442]">
-                      <th className="px-4 py-3.5 w-10">
+                  <thead className="fv-table-head">
+                    <tr>
+                      <th className="px-4 py-3 w-10">
                         <input
                           type="checkbox"
                           checked={allPendingSelected}
                           onChange={() =>
                             setSelectedIds(allPendingSelected ? [] : pendingRows.map((r) => r.id))
                           }
-                          className="w-4 h-4 rounded accent-[#10B981]"
+                          className="w-4 h-4 rounded accent-[#172B25]"
                         />
                       </th>
                       {[
@@ -628,20 +626,17 @@ const AdminRegistrationsPage: React.FC = () => {
                         'Status',
                         'Actions',
                       ].map((h) => (
-                        <th
-                          key={h}
-                          className="text-left px-4 py-3.5 text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider whitespace-nowrap"
-                        >
+                        <th key={h} className="text-left px-4 py-3 whitespace-nowrap">
                           {h}
                         </th>
                       ))}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#263442]">
+                  <tbody className="divide-y divide-[#E4E2DC]">
                     {registrations.map((r) => {
                       const isPending = r.status === 'PENDING';
                       return (
-                        <tr key={r.id} className="hover:bg-[#1B2633]/60">
+                        <tr key={r.id} className="hover:bg-[#FAFAF7] transition-colors">
                           <td className="px-4 py-3">
                             {isPending && (
                               <input
@@ -652,12 +647,12 @@ const AdminRegistrationsPage: React.FC = () => {
                                     prev.includes(r.id) ? prev.filter((x) => x !== r.id) : [...prev, r.id]
                                   )
                                 }
-                                className="w-4 h-4 rounded accent-[#10B981]"
+                                className="w-4 h-4 rounded accent-[#172B25]"
                               />
                             )}
                           </td>
                           <td className="px-4 py-3">
-                            <div className="w-10 h-10 rounded-full bg-[#1B2633] border border-[#263442] flex items-center justify-center overflow-hidden">
+                            <div className="w-9 h-9 rounded-full bg-[#F6F5F0] border border-[#E4E2DC] flex items-center justify-center overflow-hidden">
                               {r.photo_data_url ? (
                                 <img
                                   src={r.photo_data_url}
@@ -665,32 +660,32 @@ const AdminRegistrationsPage: React.FC = () => {
                                   className="w-full h-full object-cover"
                                 />
                               ) : (
-                                <User className="w-4 h-4 text-[#9CA3AF]" />
+                                <User className="w-4 h-4 text-[#7B837E]" />
                               )}
                             </div>
                           </td>
-                          <td className="px-4 py-3 font-mono font-bold text-[#34D399] whitespace-nowrap">
+                          <td className="px-4 py-3 font-mono font-semibold text-[#172B25] whitespace-nowrap">
                             {r.student_id}
                           </td>
-                          <td className="px-4 py-3 font-semibold text-[#F9FAFB] whitespace-nowrap">{r.name}</td>
-                          <td className="px-4 py-3 font-mono text-[#9CA3AF] whitespace-nowrap">{r.email}</td>
-                          <td className="px-4 py-3 text-[#F9FAFB]/85 whitespace-nowrap">{r.department}</td>
-                          <td className="px-4 py-3 text-[#F9FAFB]/85 whitespace-nowrap">{r.year}</td>
+                          <td className="px-4 py-3 font-medium text-[#1A1D1B] whitespace-nowrap">{r.name}</td>
+                          <td className="px-4 py-3 font-mono text-[#5A625D] whitespace-nowrap">{r.email}</td>
+                          <td className="px-4 py-3 text-[#1A1D1B] whitespace-nowrap">{r.department}</td>
+                          <td className="px-4 py-3 text-[#1A1D1B] whitespace-nowrap">{r.year}</td>
                           <td className="px-4 py-3 whitespace-nowrap">
                             <FoodCategoryBadge category={r.food_category} />
                           </td>
-                          <td className="px-4 py-3 text-[#F9FAFB]/85 whitespace-nowrap">{r.hostel_name}</td>
-                          <td className="px-4 py-3 text-[#9CA3AF] whitespace-nowrap">
+                          <td className="px-4 py-3 text-[#1A1D1B] whitespace-nowrap">{r.hostel_name}</td>
+                          <td className="px-4 py-3 text-[#5A625D] whitespace-nowrap">
                             {new Date(r.created_at).toLocaleDateString()}
                           </td>
                           <td className="px-4 py-3 whitespace-nowrap">
                             <span
-                              className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                              className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-semibold border ${
                                 r.status === 'APPROVED'
-                                  ? 'bg-emerald-500/15 text-[#22C55E] border-emerald-500/35'
+                                  ? 'bg-[#DCE8DF] text-[#172B25] border-[#C1D5C6]'
                                   : r.status === 'REJECTED'
-                                  ? 'bg-red-500/15 text-red-400 border-red-500/35'
-                                  : 'bg-amber-500/15 text-[#F59E0B] border-amber-500/35'
+                                  ? 'bg-red-50 text-red-700 border-red-200'
+                                  : 'bg-[#F7EAE3] text-[#9A5533] border-[#E7C8B7]'
                               }`}
                             >
                               {r.status}
@@ -702,7 +697,7 @@ const AdminRegistrationsPage: React.FC = () => {
                                 type="button"
                                 title="View full registration"
                                 onClick={() => setViewTarget(r)}
-                                className="p-1.5 rounded-lg bg-[#1B2633] text-[#9CA3AF] hover:text-[#F9FAFB]"
+                                className="p-1.5 rounded bg-white border border-[#D2CFC7] text-[#5A625D] hover:text-[#1A1D1B]"
                               >
                                 <Eye className="w-3.5 h-3.5" />
                               </button>
@@ -713,7 +708,7 @@ const AdminRegistrationsPage: React.FC = () => {
                                     title="Approve registration"
                                     disabled={approveMutation.isPending}
                                     onClick={() => approveMutation.mutate(r.id)}
-                                    className="p-1.5 rounded-lg bg-emerald-500/15 text-[#34D399] hover:bg-emerald-500/25"
+                                    className="p-1.5 rounded bg-[#DCE8DF] text-[#172B25] hover:bg-[#C9DCD0]"
                                   >
                                     <CheckCircle2 className="w-3.5 h-3.5" />
                                   </button>
@@ -724,7 +719,7 @@ const AdminRegistrationsPage: React.FC = () => {
                                       setRejectTarget(r);
                                       setRejectReason('');
                                     }}
-                                    className="p-1.5 rounded-lg bg-amber-500/15 text-[#F59E0B] hover:bg-amber-500/25"
+                                    className="p-1.5 rounded bg-[#F7EAE3] text-[#9A5533] hover:bg-[#EED9CD]"
                                   >
                                     <XCircle className="w-3.5 h-3.5" />
                                   </button>
@@ -734,7 +729,7 @@ const AdminRegistrationsPage: React.FC = () => {
                                 type="button"
                                 title="Delete registration"
                                 onClick={() => deleteMutation.mutate(r.id)}
-                                className="p-1.5 rounded-lg bg-[#1B2633] text-[#9CA3AF] hover:text-red-400"
+                                className="p-1.5 rounded bg-white border border-[#D2CFC7] text-[#5A625D] hover:text-red-600"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -754,25 +749,25 @@ const AdminRegistrationsPage: React.FC = () => {
       {/* View Full Registration Modal */}
       {viewTarget && (
         <div
-          className="fixed inset-0 z-50 bg-[#0B0F14]/80 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#172B25]/40 backdrop-blur-[1px] flex items-center justify-center p-4"
           onClick={() => setViewTarget(null)}
         >
           <div
-            className="w-full max-w-md bg-[#151D27] border border-[#263442] rounded-3xl shadow-2xl p-6 space-y-5 animate-pop-in"
+            className="w-full max-w-md bg-white border border-[#E4E2DC] rounded-xl shadow-xl p-6 space-y-5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-extrabold text-[#F9FAFB]">Registration Details</h3>
+              <h3 className="text-base font-semibold text-[#1A1D1B]">Registration Details</h3>
               <button
                 type="button"
                 onClick={() => setViewTarget(null)}
-                className="p-1.5 rounded-lg bg-[#1B2633] text-[#9CA3AF] hover:text-[#F9FAFB]"
+                className="p-1.5 rounded-md text-[#7B837E] hover:text-[#1A1D1B]"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <div className="flex items-center gap-4">
-              <div className="w-20 h-20 rounded-2xl bg-[#1B2633] border-2 border-[#34D399] flex items-center justify-center overflow-hidden flex-shrink-0">
+              <div className="w-20 h-20 rounded-xl bg-[#FAFAF7] border-2 border-[#172B25] flex items-center justify-center overflow-hidden flex-shrink-0">
                 {viewTarget.photo_data_url ? (
                   <img
                     src={viewTarget.photo_data_url}
@@ -780,44 +775,44 @@ const AdminRegistrationsPage: React.FC = () => {
                     className="w-full h-full object-cover"
                   />
                 ) : (
-                  <User className="w-8 h-8 text-[#9CA3AF]" />
+                  <User className="w-8 h-8 text-[#7B837E]" />
                 )}
               </div>
               <div>
-                <p className="font-mono text-sm font-extrabold text-[#34D399]">{viewTarget.student_id}</p>
-                <p className="text-base font-bold text-[#F9FAFB]">{viewTarget.name}</p>
-                <p className="text-xs font-mono text-[#9CA3AF]">{viewTarget.email}</p>
+                <p className="font-mono text-sm font-semibold text-[#172B25]">{viewTarget.student_id}</p>
+                <p className="text-base font-semibold text-[#1A1D1B]">{viewTarget.name}</p>
+                <p className="text-xs font-mono text-[#5A625D]">{viewTarget.email}</p>
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3 text-xs bg-[#111820] border border-[#263442] rounded-2xl p-4">
+            <div className="grid grid-cols-2 gap-3 text-xs bg-[#FAFAF7] border border-[#E4E2DC] rounded-lg p-4">
               <div>
-                <p className="text-[#9CA3AF]">Department</p>
-                <p className="font-bold text-[#F9FAFB] mt-0.5">{viewTarget.department}</p>
+                <p className="text-[#5A625D]">Department</p>
+                <p className="font-semibold text-[#1A1D1B] mt-0.5">{viewTarget.department}</p>
               </div>
               <div>
-                <p className="text-[#9CA3AF]">Year</p>
-                <p className="font-bold text-[#F9FAFB] mt-0.5">{viewTarget.year}</p>
+                <p className="text-[#5A625D]">Year</p>
+                <p className="font-semibold text-[#1A1D1B] mt-0.5">{viewTarget.year}</p>
               </div>
               <div>
-                <p className="text-[#9CA3AF]">Hostel Name</p>
-                <p className="font-bold text-[#F9FAFB] mt-0.5">{viewTarget.hostel_name}</p>
+                <p className="text-[#5A625D]">Hostel Name</p>
+                <p className="font-semibold text-[#1A1D1B] mt-0.5">{viewTarget.hostel_name}</p>
               </div>
               <div>
-                <p className="text-[#9CA3AF]">Food Preference</p>
+                <p className="text-[#5A625D]">Food Preference</p>
                 <div className="mt-0.5">
                   <FoodCategoryBadge category={viewTarget.food_category} />
                 </div>
               </div>
             </div>
             {viewTarget.status === 'PENDING' && (
-              <div className="flex justify-end gap-2">
+              <div className="flex justify-end gap-2 pt-2 border-t border-[#E4E2DC]">
                 <button
                   type="button"
                   onClick={() => {
                     setRejectTarget(viewTarget);
                     setRejectReason('');
                   }}
-                  className="px-4 py-2 rounded-xl bg-amber-500/15 border border-amber-500/35 text-xs font-bold text-[#F59E0B]"
+                  className="fv-btn-accent py-2 px-4 text-xs"
                 >
                   Reject
                 </button>
@@ -825,7 +820,7 @@ const AdminRegistrationsPage: React.FC = () => {
                   type="button"
                   disabled={approveMutation.isPending}
                   onClick={() => approveMutation.mutate(viewTarget.id)}
-                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] text-slate-950 text-xs font-extrabold"
+                  className="fv-btn-primary py-2 px-4 text-xs"
                 >
                   Approve &amp; Create Student
                 </button>
@@ -838,20 +833,20 @@ const AdminRegistrationsPage: React.FC = () => {
       {/* Reject Reason Modal */}
       {rejectTarget && (
         <div
-          className="fixed inset-0 z-50 bg-[#0B0F14]/80 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#172B25]/40 backdrop-blur-[1px] flex items-center justify-center p-4"
           onClick={() => setRejectTarget(null)}
         >
           <div
-            className="w-full max-w-md bg-[#151D27] border border-[#263442] rounded-3xl shadow-2xl p-6 space-y-4 animate-pop-in"
+            className="w-full max-w-md bg-white border border-[#E4E2DC] rounded-xl shadow-xl p-6 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 text-[#F59E0B] flex-shrink-0 mt-0.5" />
+              <AlertTriangle className="w-5 h-5 text-[#C47A52] flex-shrink-0 mt-0.5" />
               <div>
-                <h3 className="text-base font-extrabold text-[#F9FAFB]">
+                <h3 className="text-base font-semibold text-[#1A1D1B]">
                   Reject Registration ({rejectTarget.student_id})
                 </h3>
-                <p className="text-xs text-[#9CA3AF] mt-0.5">Provide an optional reason for rejection.</p>
+                <p className="text-xs text-[#5A625D] mt-0.5">Provide an optional reason for rejection.</p>
               </div>
             </div>
             <input
@@ -860,11 +855,11 @@ const AdminRegistrationsPage: React.FC = () => {
               placeholder="Reason (optional)"
               className="fv-input"
             />
-            <div className="flex justify-end gap-2">
+            <div className="flex justify-end gap-2 pt-2 border-t border-[#E4E2DC]">
               <button
                 type="button"
                 onClick={() => setRejectTarget(null)}
-                className="px-4 py-2 rounded-xl bg-[#1B2633] text-xs font-bold text-[#9CA3AF]"
+                className="fv-btn-secondary py-2 px-4 text-xs"
               >
                 Cancel
               </button>
@@ -872,7 +867,7 @@ const AdminRegistrationsPage: React.FC = () => {
                 type="button"
                 disabled={rejectMutation.isPending}
                 onClick={() => rejectMutation.mutate({ id: rejectTarget.id, reason: rejectReason })}
-                className="px-4 py-2 rounded-xl bg-red-500 text-white text-xs font-extrabold"
+                className="fv-btn-danger py-2 px-4 text-xs"
               >
                 Confirm Reject
               </button>

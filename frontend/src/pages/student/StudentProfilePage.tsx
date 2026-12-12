@@ -161,23 +161,23 @@ const StudentProfilePage: React.FC = () => {
   };
 
   if (isLoading) {
-    return <div className="h-72 rounded-3xl bg-[#151D27] border border-[#263442] animate-pulse" />;
+    return <div className="h-72 rounded-xl bg-white border border-[#E4E2DC] animate-pulse" />;
   }
 
   return (
-    <div className="max-w-xl space-y-6 animate-fade-slide-up">
+    <div className="max-w-xl space-y-6 ">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold text-[#F9FAFB]">My Profile</h1>
-          <p className="text-sm text-[#9CA3AF] mt-1">Manage your photo &amp; personal hostel details</p>
+          <h1 className="text-2xl font-extrabold text-[#1A1D1B]">My Profile</h1>
+          <p className="text-sm text-[#5A625D] mt-1">Manage your photo &amp; personal hostel details</p>
         </div>
         {!editing && (
           <button
             type="button"
             onClick={startEditing}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#1B2633] hover:bg-[#233142] border border-[#263442] text-xs font-bold text-[#F9FAFB] transition"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F6F5F0] hover:bg-[#EAE8E1] border border-[#E4E2DC] text-xs font-bold text-[#1A1D1B] transition"
           >
-            <Edit3 className="w-3.5 h-3.5 text-[#34D399]" />
+            <Edit3 className="w-3.5 h-3.5 text-[#172B25]" />
             Edit Details
           </button>
         )}
@@ -185,10 +185,10 @@ const StudentProfilePage: React.FC = () => {
 
       {(statusMsg || errorMsg) && (
         <div
-          className={`p-3.5 rounded-2xl border text-xs font-semibold flex items-center gap-2 ${
+          className={`p-3.5 rounded-lg border text-xs font-semibold flex items-center gap-2 ${
             errorMsg
-              ? 'bg-red-500/10 border-red-500/35 text-red-400'
-              : 'bg-[#22C55E]/10 border-[#22C55E]/35 text-[#34D399]'
+              ? 'bg-red-500/10 border-red-500/35 text-red-700'
+              : 'bg-[#172B25]/10 border-[#22C55E]/35 text-[#172B25]'
           }`}
         >
           <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
@@ -196,12 +196,12 @@ const StudentProfilePage: React.FC = () => {
         </div>
       )}
 
-      <div className="bg-[#151D27] rounded-3xl border border-[#263442] shadow-lg shadow-black/25 overflow-hidden">
+      <div className="bg-white rounded-xl border border-[#E4E2DC] shadow-lg shadow-[0_1px_2px_rgba(23,43,37,0.04)] overflow-hidden">
         {/* Profile Header + Photo Upload */}
-        <div className="bg-gradient-to-br from-[#10B981]/25 via-[#1B2633] to-[#151D27] border-b border-[#263442] p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="bg-[#DCE8DF]/50 border-b border-[#E4E2DC] p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <div className="relative flex-shrink-0">
-              <div className="w-20 h-20 rounded-full bg-gradient-to-br from-[#10B981] to-[#34D399] text-slate-950 flex items-center justify-center text-2xl font-extrabold shadow-lg shadow-emerald-950/50 overflow-hidden border-2 border-[#34D399]/60">
+              <div className="w-20 h-20 rounded-full bg-[#172B25] text-white flex items-center justify-center text-2xl font-extrabold shadow-lg shadow-sm overflow-hidden border-2 border-[#172B25]">
                 {data?.profile_photo_url ? (
                   <img
                     src={data.profile_photo_url}
@@ -227,9 +227,9 @@ const StudentProfilePage: React.FC = () => {
               </button>
             </div>
             <div>
-              <h2 className="text-xl font-extrabold text-[#F9FAFB]">{data?.name}</h2>
-              <p className="text-sm font-mono text-[#34D399] mt-0.5">{data?.student_id}</p>
-              <p className="text-[11px] text-[#9CA3AF] mt-1">
+              <h2 className="text-xl font-extrabold text-[#1A1D1B]">{data?.name}</h2>
+              <p className="text-sm font-mono text-[#172B25] mt-0.5">{data?.student_id}</p>
+              <p className="text-[11px] text-[#5A625D] mt-1">
                 Photo appears in your Meal QR &amp; Food Server scanner
               </p>
             </div>
@@ -262,7 +262,7 @@ const StudentProfilePage: React.FC = () => {
                 onClick={() => photoRemoveMutation.mutate()}
                 disabled={photoRemoveMutation.isPending}
                 title="Remove photo"
-                className="p-2 rounded-xl bg-[#1B2633] hover:bg-red-500/15 border border-[#263442] text-[#9CA3AF] hover:text-red-400 transition"
+                className="p-2 rounded-xl bg-[#F6F5F0] hover:bg-red-500/15 border border-[#E4E2DC] text-[#5A625D] hover:text-red-700 transition"
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
@@ -280,7 +280,7 @@ const StudentProfilePage: React.FC = () => {
             className="p-6 space-y-4"
           >
             <div>
-              <label className="block text-xs font-bold text-[#9CA3AF] mb-1">Student Name</label>
+              <label className="block text-xs font-bold text-[#5A625D] mb-1">Student Name</label>
               <input
                 required
                 minLength={2}
@@ -291,7 +291,7 @@ const StudentProfilePage: React.FC = () => {
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-bold text-[#9CA3AF] mb-1">Department</label>
+                <label className="block text-xs font-bold text-[#5A625D] mb-1">Department</label>
                 <input
                   required
                   value={deptInput}
@@ -300,7 +300,7 @@ const StudentProfilePage: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-[#9CA3AF] mb-1">Hostel Name</label>
+                <label className="block text-xs font-bold text-[#5A625D] mb-1">Hostel Name</label>
                 <input
                   required
                   value={hostelInput}
@@ -309,8 +309,8 @@ const StudentProfilePage: React.FC = () => {
                 />
               </div>
             </div>
-            <p className="text-[11px] text-[#9CA3AF] flex items-center gap-1.5">
-              <Lock className="w-3 h-3 text-[#9CA3AF]" />
+            <p className="text-[11px] text-[#5A625D] flex items-center gap-1.5">
+              <Lock className="w-3 h-3 text-[#5A625D]" />
               Student ID, Email, Role, and Food Category are protected and cannot be edited.
             </p>
             <div className="flex justify-end gap-2 pt-1">
@@ -320,7 +320,7 @@ const StudentProfilePage: React.FC = () => {
                   setEditing(false);
                   setErrorMsg('');
                 }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#1B2633] border border-[#263442] text-xs font-bold text-[#9CA3AF] hover:text-[#F9FAFB]"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F6F5F0] border border-[#E4E2DC] text-xs font-bold text-[#5A625D] hover:text-[#1A1D1B]"
               >
                 <X className="w-3.5 h-3.5" />
                 Cancel
@@ -328,7 +328,7 @@ const StudentProfilePage: React.FC = () => {
               <button
                 type="submit"
                 disabled={updateProfileMutation.isPending}
-                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] text-slate-950 text-xs font-extrabold disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-[#172B25] hover:bg-[#10201B] text-white text-xs font-extrabold disabled:opacity-60"
               >
                 <Save className="w-3.5 h-3.5" />
                 {updateProfileMutation.isPending ? 'Saving...' : 'Save Changes'}
@@ -337,25 +337,25 @@ const StudentProfilePage: React.FC = () => {
           </form>
         ) : (
           <div className="p-6 space-y-4">
-            <ProfileField icon={<User className="w-4 h-4 text-[#34D399]" />} label="Student Name" value={data?.name} />
-            <ProfileField icon={<IdCard className="w-4 h-4 text-[#34D399]" />} label="Student ID" value={data?.student_id} mono />
-            <ProfileField icon={<Mail className="w-4 h-4 text-[#34D399]" />} label="Registered Email" value={data?.email} />
-            <ProfileField icon={<GraduationCap className="w-4 h-4 text-[#34D399]" />} label="Department" value={data?.department} />
-            <ProfileField icon={<Building2 className="w-4 h-4 text-[#34D399]" />} label="Hostel Name" value={data?.hostel_name} />
+            <ProfileField icon={<User className="w-4 h-4 text-[#172B25]" />} label="Student Name" value={data?.name} />
+            <ProfileField icon={<IdCard className="w-4 h-4 text-[#172B25]" />} label="Student ID" value={data?.student_id} mono />
+            <ProfileField icon={<Mail className="w-4 h-4 text-[#172B25]" />} label="Registered Email" value={data?.email} />
+            <ProfileField icon={<GraduationCap className="w-4 h-4 text-[#172B25]" />} label="Department" value={data?.department} />
+            <ProfileField icon={<Building2 className="w-4 h-4 text-[#172B25]" />} label="Hostel Name" value={data?.hostel_name} />
 
-            <div className="flex items-center justify-between pt-3 border-t border-[#263442]">
+            <div className="flex items-center justify-between pt-3 border-t border-[#E4E2DC]">
               <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-[#1B2633] border border-[#263442] flex items-center justify-center">
-                  <ShieldCheck className="w-4 h-4 text-[#34D399]" />
+                <div className="w-9 h-9 rounded-xl bg-[#F6F5F0] border border-[#E4E2DC] flex items-center justify-center">
+                  <ShieldCheck className="w-4 h-4 text-[#172B25]" />
                 </div>
                 <div>
-                  <p className="text-xs text-[#9CA3AF] font-semibold">Food Category</p>
+                  <p className="text-xs text-[#5A625D] font-semibold">Food Category</p>
                   <div className="mt-1">
                     <FoodCategoryBadge category={data?.food_category || 'VEG'} size="md" />
                   </div>
                 </div>
               </div>
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#9CA3AF] bg-[#1B2633] px-2.5 py-1 rounded-lg border border-[#263442]">
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#5A625D] bg-[#F6F5F0] px-2.5 py-1 rounded-lg border border-[#E4E2DC]">
                 <Lock className="w-3 h-3" />
                 Admin Assigned
               </span>
@@ -366,18 +366,18 @@ const StudentProfilePage: React.FC = () => {
 
       <Link
         to="/student/change-password"
-        className="flex items-center justify-between bg-[#151D27] hover:bg-[#1B2633] rounded-2xl border border-[#263442] px-5 py-4 shadow-lg shadow-black/25 transition group"
+        className="flex items-center justify-between bg-white hover:bg-[#F6F5F0] rounded-lg border border-[#E4E2DC] px-5 py-4 shadow-lg shadow-[0_1px_2px_rgba(23,43,37,0.04)] transition group"
       >
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#10B981]/15 border border-[#10B981]/30 flex items-center justify-center flex-shrink-0">
-            <KeyRound className="w-5 h-5 text-[#34D399]" />
+          <div className="w-10 h-10 rounded-xl bg-[#10B981]/15 border border-[#C1D5C6] flex items-center justify-center flex-shrink-0">
+            <KeyRound className="w-5 h-5 text-[#172B25]" />
           </div>
           <div>
-            <p className="text-sm font-bold text-[#F9FAFB]">Change Password</p>
-            <p className="text-xs text-[#9CA3AF]">Verify via email OTP to update your password</p>
+            <p className="text-sm font-bold text-[#1A1D1B]">Change Password</p>
+            <p className="text-xs text-[#5A625D]">Verify via email OTP to update your password</p>
           </div>
         </div>
-        <ChevronRight className="w-5 h-5 text-[#9CA3AF] group-hover:text-[#34D399] transition" />
+        <ChevronRight className="w-5 h-5 text-[#5A625D] group-hover:text-[#172B25] transition" />
       </Link>
     </div>
   );
@@ -390,12 +390,12 @@ const ProfileField: React.FC<{ icon: React.ReactNode; label: string; value?: str
   mono,
 }) => (
   <div className="flex items-center gap-3">
-    <div className="w-9 h-9 rounded-xl bg-[#1B2633] border border-[#263442] flex items-center justify-center flex-shrink-0">
+    <div className="w-9 h-9 rounded-xl bg-[#F6F5F0] border border-[#E4E2DC] flex items-center justify-center flex-shrink-0">
       {icon}
     </div>
     <div>
-      <p className="text-xs text-[#9CA3AF] font-semibold">{label}</p>
-      <p className={`text-sm font-bold text-[#F9FAFB] ${mono ? 'font-mono' : ''}`}>{value || '—'}</p>
+      <p className="text-xs text-[#5A625D] font-semibold">{label}</p>
+      <p className={`text-sm font-bold text-[#1A1D1B] ${mono ? 'font-mono' : ''}`}>{value || '—'}</p>
     </div>
   </div>
 );

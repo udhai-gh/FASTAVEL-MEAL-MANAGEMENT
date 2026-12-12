@@ -182,41 +182,41 @@ const PublicRegistrationPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#0B0F14] text-[#F9FAFB] flex items-center justify-center p-4 py-8">
-      <div className="w-full max-w-lg bg-[#151D27] border border-[#263442] rounded-3xl shadow-2xl p-6 sm:p-7 space-y-6 animate-fade-slide-up">
-        <div className="flex items-center gap-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#10B981] to-[#34D399] flex items-center justify-center shadow-lg shadow-emerald-950/50">
-            <Utensils className="w-6 h-6 text-slate-950" />
+    <div className="min-h-screen bg-[#F6F5F0] text-[#1A1D1B] flex items-center justify-center p-4 py-10">
+      <div className="w-full max-w-lg bg-white border border-[#E4E2DC] rounded-xl shadow-[0_2px_8px_rgba(23,43,37,0.06)] p-6 sm:p-7 space-y-6">
+        <div className="flex items-center gap-3.5 pb-4 border-b border-[#E4E2DC]">
+          <div className="w-10 h-10 rounded-lg bg-[#172B25] text-white flex items-center justify-center shrink-0">
+            <Utensils className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-xl font-extrabold text-[#F9FAFB]">Fastavel Student Registration</h1>
-            <p className="text-xs text-[#9CA3AF]">Register your hostel dining account &amp; meal pass photo</p>
+            <h1 className="text-lg font-semibold text-[#1A1D1B]">Fastavel Student Registration</h1>
+            <p className="text-xs text-[#5A625D]">Register your hostel dining account &amp; meal pass photo</p>
           </div>
         </div>
 
         {loading ? (
           <div className="py-12 text-center space-y-3">
-            <Loader2 className="w-7 h-7 animate-spin text-[#34D399] mx-auto" />
-            <p className="text-xs text-[#9CA3AF]">Loading registration form...</p>
+            <Loader2 className="w-6 h-6 animate-spin text-[#172B25] mx-auto" />
+            <p className="text-xs text-[#5A625D]">Loading registration form...</p>
           </div>
         ) : linkError ? (
-          <div className="p-4 rounded-2xl bg-red-500/10 border border-red-500/35 flex items-start gap-3 text-xs text-red-300">
-            <AlertCircle className="w-5 h-5 text-red-400 flex-shrink-0 mt-0.5" />
+          <div className="p-4 rounded-lg bg-red-50 border border-red-200 flex items-start gap-3 text-xs text-red-700">
+            <AlertCircle className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />
             <div>
-              <p className="font-bold text-red-300">Registration Link Unavailable</p>
+              <p className="font-semibold text-red-800">Registration Link Unavailable</p>
               <p className="mt-1">{linkError}</p>
             </div>
           </div>
         ) : submittedData ? (
-          <div className="p-6 rounded-2xl bg-emerald-500/10 border border-emerald-500/35 space-y-3 text-center animate-pop-in">
-            <CheckCircle2 className="w-11 h-11 text-[#22C55E] mx-auto" />
-            <h2 className="text-lg font-extrabold text-[#F9FAFB]">Registration Submitted!</h2>
-            <p className="text-xs text-[#9CA3AF]">
-              Your registration for <strong className="text-[#34D399] font-mono">{submittedData.student_id}</strong> (
+          <div className="p-6 rounded-lg bg-[#DCE8DF]/50 border border-[#C1D5C6] space-y-3 text-center">
+            <CheckCircle2 className="w-10 h-10 text-[#172B25] mx-auto" />
+            <h2 className="text-base font-semibold text-[#1A1D1B]">Registration Submitted</h2>
+            <p className="text-xs text-[#5A625D]">
+              Your registration for <strong className="text-[#172B25] font-mono">{submittedData.student_id}</strong> (
               {submittedData.name}) has been submitted with email{' '}
-              <span className="font-mono text-[#F9FAFB]">{submittedData.email}</span>.
+              <span className="font-mono text-[#1A1D1B]">{submittedData.email}</span>.
             </p>
-            <p className="text-[11px] text-[#9CA3AF]">
+            <p className="text-[11px] text-[#5A625D]">
               Your account will become active after Admin reviews and approves your registration.
             </p>
           </div>
@@ -224,7 +224,7 @@ const PublicRegistrationPage: React.FC = () => {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label className="block text-xs font-bold text-[#9CA3AF] mb-1">Student ID *</label>
+                <label className="fv-label">Student ID *</label>
                 <input
                   required
                   value={studentId}
@@ -235,7 +235,7 @@ const PublicRegistrationPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-[#9CA3AF] mb-1">Student Name *</label>
+                <label className="fv-label">Student Name *</label>
                 <input
                   required
                   value={name}
@@ -247,8 +247,8 @@ const PublicRegistrationPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-[#9CA3AF] mb-1">
-                College Email * <span className="text-[11px] font-normal text-[#6B7280]">(must end with {emailDomain})</span>
+              <label className="fv-label">
+                College Email * <span className="font-normal text-[#7B837E]">(must end with {emailDomain})</span>
               </label>
               <input
                 required
@@ -265,7 +265,7 @@ const PublicRegistrationPage: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label className="block text-xs font-bold text-[#9CA3AF] mb-1">Department *</label>
+                <label className="fv-label">Department *</label>
                 <select
                   required
                   value={department}
@@ -282,7 +282,7 @@ const PublicRegistrationPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-[#9CA3AF] mb-1">Year *</label>
+                <label className="fv-label">Year *</label>
                 <select
                   required
                   value={year}
@@ -301,7 +301,7 @@ const PublicRegistrationPage: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label className="block text-xs font-bold text-[#9CA3AF] mb-1">Hostel Name *</label>
+                <label className="fv-label">Hostel Name *</label>
                 <select
                   required
                   value={hostelName}
@@ -318,7 +318,7 @@ const PublicRegistrationPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-[#9CA3AF] mb-1">Food Preference *</label>
+                <label className="fv-label">Food Preference *</label>
                 <div className="grid grid-cols-2 gap-2">
                   {(
                     [
@@ -330,12 +330,12 @@ const PublicRegistrationPage: React.FC = () => {
                       key={opt.value}
                       type="button"
                       onClick={() => setFoodCategory(opt.value)}
-                      className={`py-2.5 rounded-xl border-2 text-xs font-bold transition-all ${
+                      className={`py-2 rounded-lg border text-xs font-semibold transition-colors ${
                         foodCategory === opt.value
                           ? opt.value === 'VEG'
-                            ? 'border-[#10B981] bg-emerald-500/15 text-[#34D399]'
-                            : 'border-rose-500 bg-rose-500/15 text-rose-400'
-                          : 'border-[#263442] bg-[#111820] text-[#9CA3AF]'
+                            ? 'border-[#172B25] bg-[#DCE8DF] text-[#172B25]'
+                            : 'border-[#C47A52] bg-[#F7EAE3] text-[#9A5533]'
+                          : 'border-[#D2CFC7] bg-white text-[#5A625D] hover:bg-[#F6F5F0]'
                       }`}
                     >
                       {opt.label}
@@ -346,10 +346,8 @@ const PublicRegistrationPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-[#9CA3AF] mb-1.5">
-                Student Photo * (JPG, JPEG, PNG)
-              </label>
-              <label className="cursor-pointer block rounded-2xl border-2 border-dashed border-[#263442] bg-[#111820] hover:border-[#10B981]/60 p-4 text-center transition-colors">
+              <label className="fv-label">Student Photo * (JPG, JPEG, PNG)</label>
+              <label className="cursor-pointer block rounded-lg border-2 border-dashed border-[#D2CFC7] bg-[#FAFAF7] hover:border-[#172B25] p-4 text-center transition-colors">
                 <input
                   type="file"
                   accept="image/jpeg,image/png,.jpg,.jpeg,.png"
@@ -361,35 +359,31 @@ const PublicRegistrationPage: React.FC = () => {
                     <img
                       src={photoPreview}
                       alt="Selected student photo"
-                      className="w-24 h-24 rounded-full object-cover mx-auto border-2 border-[#34D399]"
+                      className="w-24 h-24 rounded-full object-cover mx-auto border-2 border-[#172B25]"
                     />
-                    <p className="text-xs font-semibold text-[#34D399]">{photoFile?.name}</p>
-                    <p className="text-[11px] text-[#9CA3AF]">Tap to change photo</p>
+                    <p className="text-xs font-medium text-[#172B25]">{photoFile?.name}</p>
+                    <p className="text-[11px] text-[#5A625D]">Click to change photo</p>
                   </div>
                 ) : (
                   <div className="space-y-1.5 py-2">
-                    <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-[#34D399] flex items-center justify-center mx-auto">
+                    <div className="w-10 h-10 rounded-lg bg-[#DCE8DF] text-[#172B25] flex items-center justify-center mx-auto">
                       <Camera className="w-5 h-5" />
                     </div>
-                    <p className="text-xs font-bold text-[#F9FAFB]">Tap to upload passport-style photo</p>
-                    <p className="text-[11px] text-[#9CA3AF]">JPG, JPEG, or PNG up to 512 KB</p>
+                    <p className="text-xs font-semibold text-[#1A1D1B]">Click to upload passport-style photo</p>
+                    <p className="text-[11px] text-[#5A625D]">JPG, JPEG, or PNG up to 512 KB</p>
                   </div>
                 )}
               </label>
             </div>
 
             {submitError && (
-              <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/35 text-xs font-semibold text-red-300 flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5" />
+              <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs font-medium text-red-700 flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />
                 <span>{submitError}</span>
               </div>
             )}
 
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full py-3 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] hover:brightness-110 text-slate-950 text-sm font-extrabold flex items-center justify-center gap-2 disabled:opacity-60"
-            >
+            <button type="submit" disabled={submitting} className="fv-btn-primary w-full py-2.5">
               {submitting ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
