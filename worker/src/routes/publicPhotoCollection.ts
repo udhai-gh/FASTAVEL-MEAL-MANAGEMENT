@@ -276,18 +276,18 @@ publicPhotoRouter.post('/:token/register', async (c) => {
   const fileSize = bytes.length;
 
   const existingSid = await c.env.DB.prepare(
-    'SELECT id FROM students WHERE UPPER(student_id) = ? UNION SELECT id FROM users WHERE LOWER(username) = ? LIMIT 1'
+    'SELECT id FROM students WHERE catering_id = ? AND UPPER(student_id) = ? UNION SELECT id FROM users WHERE catering_id = ? AND LOWER(username) = ? LIMIT 1'
   )
-    .bind(studentId, studentId.toLowerCase())
+    .bind(cateringId, studentId, cateringId, studentId.toLowerCase())
     .first<{ id: number }>();
   if (existingSid) {
     throw new ApiError(409, 'DUPLICATE_STUDENT_ID', `Student ID '${studentId}' is already registered.`);
   }
 
   const existingEmail = await c.env.DB.prepare(
-    'SELECT id FROM users WHERE LOWER(email) = ? UNION SELECT id FROM students WHERE LOWER(email) = ? LIMIT 1'
+    'SELECT id FROM users WHERE catering_id = ? AND LOWER(email) = ? UNION SELECT id FROM students WHERE catering_id = ? AND LOWER(email) = ? LIMIT 1'
   )
-    .bind(email, email)
+    .bind(cateringId, email, cateringId, email)
     .first<{ id: number }>();
   if (existingEmail) {
     throw new ApiError(409, 'DUPLICATE_EMAIL', `College Email '${email}' is already registered.`);
