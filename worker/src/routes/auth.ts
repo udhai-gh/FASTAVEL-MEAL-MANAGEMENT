@@ -396,7 +396,7 @@ async function handleLogin(
 
   const firstLoginDone = user.first_login_completed === 1 || stRow?.first_login_completed === 1;
 
-  if (user.role === 'ADMIN' || user.role === 'FOOD_SERVER' || !firstLoginDone) {
+  if (user.role === 'SUPER_ADMIN' || user.role === 'ADMIN' || user.role === 'FOOD_SERVER' || !firstLoginDone) {
     const nowIso = nowUtcIso();
     await env.DB.prepare(
       'UPDATE users SET first_login_completed = 1, last_login_at = ?, updated_at = ? WHERE id = ?'

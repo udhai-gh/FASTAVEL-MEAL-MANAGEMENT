@@ -475,8 +475,11 @@ class AuthService:
             bool(user.student and user.student.first_login_completed)
         )
 
-        # Admins and Food Servers never require email OTP; Students skip OTP only on first login
-        if user.role in (UserRole.ADMIN.value, UserRole.FOOD_SERVER.value) or not first_login_done:
+        # Super Admins, Admins, and Food Servers never require email OTP; Students skip OTP only on first login
+        if (
+            user.role in (UserRole.SUPER_ADMIN.value, UserRole.ADMIN.value, UserRole.FOOD_SERVER.value)
+            or not first_login_done
+        ):
             if not first_login_done:
                 user.first_login_completed = True
                 if user.role == UserRole.STUDENT.value and user.student:
