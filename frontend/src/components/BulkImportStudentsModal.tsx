@@ -3,7 +3,6 @@ import { adminService } from '../services';
 import {
   AlertCircle,
   AlertTriangle,
-  Archive,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -275,16 +274,6 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
         setPreviewLoading(false);
       }
     }
-  };
-
-  const handleZipSelected = (file: File | undefined) => {
-    if (!file) return;
-    if (!file.name.toLowerCase().endsWith('.zip')) {
-      setErrorMsg('Photo archive must be a .zip file.');
-      return;
-    }
-    setErrorMsg('');
-    setSelectedZipFile(file);
   };
 
   const handleConfirmImport = async () => {
