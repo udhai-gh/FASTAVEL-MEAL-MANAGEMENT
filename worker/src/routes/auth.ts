@@ -53,6 +53,7 @@ async function logAudit(
   params: {
     action: string;
     userId?: number | null;
+    cateringId?: number | null;
     entityType?: string | null;
     entityId?: string | null;
     ip?: string | null;
@@ -60,12 +61,21 @@ async function logAudit(
     metadata?: Record<string, unknown>;
   }
 ): Promise<void> {
+  let cateringId = params.cateringId ?? null;
+  if (cateringId === null && params.userId) {
+    const uRow = await db
+      .prepare('SELECT catering_id FROM users WHERE id = ?')
+      .bind(params.userId)
+      .first<{ catering_id: number | null }>();
+    cateringId = uRow?.catering_id ?? null;
+  }
   await db
     .prepare(
-      `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, ip_address, user_agent, metadata_json, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO audit_logs (catering_id, user_id, action, entity_type, entity_id, ip_address, user_agent, metadata_json, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .bind(
+      cateringId,
       params.userId ?? null,
       params.action,
       params.entityType ?? null,

@@ -421,7 +421,7 @@ def update_settings(
 
 @router.get("/audit-logs", response_model=APIResponse[list])
 def get_audit_logs(
-    catering_id: int | None = Query(default=None),
+    catering_id: str | None = Query(default=None),
     _: User = Depends(get_current_super_admin),
     db: Session = Depends(get_db),
 ):
@@ -432,8 +432,10 @@ def get_audit_logs(
         .order_by(AuditLog.created_at.desc())
         .limit(200)
     )
-    if catering_id is not None:
-        stmt = stmt.where(AuditLog.catering_id == catering_id)
+    if catering_id in ("platform", "0"):
+        stmt = stmt.where(AuditLog.catering_id.is_(None))
+    elif catering_id is not None and catering_id.isdigit():
+        stmt = stmt.where(AuditLog.catering_id == int(catering_id))
     rows = db.execute(stmt).all()
     data = [
         {

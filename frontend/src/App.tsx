@@ -22,6 +22,7 @@ import AdminServersPage from './pages/admin/AdminServersPage';
 import AdminCateringProfilePage from './pages/admin/AdminCateringProfilePage';
 import SuperAdminDashboard from './pages/superadmin/SuperAdminDashboard';
 import SuperAdminCateringsPage from './pages/superadmin/SuperAdminCateringsPage';
+import SuperAdminAuditLogsPage from './pages/superadmin/SuperAdminAuditLogsPage';
 import SuperAdminSettingsPage from './pages/superadmin/SuperAdminSettingsPage';
 import PublicPhotoUploadPage from './pages/PublicPhotoUploadPage';
 import PublicRegistrationPage from './pages/PublicRegistrationPage';
@@ -91,6 +92,7 @@ function App() {
                     <Routes>
                       <Route path="dashboard" element={<SuperAdminDashboard />} />
                       <Route path="caterings" element={<SuperAdminCateringsPage />} />
+                      <Route path="audits" element={<SuperAdminAuditLogsPage />} />
                       <Route path="settings" element={<SuperAdminSettingsPage />} />
                       <Route path="*" element={<Navigate to="dashboard" replace />} />
                     </Routes>
