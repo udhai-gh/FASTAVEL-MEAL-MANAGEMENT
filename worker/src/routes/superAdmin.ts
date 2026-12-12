@@ -179,6 +179,7 @@ superAdminRouter.put('/caterings/:id', async (c) => {
   if (!existing) throw new ApiError(404, 'NOT_FOUND', 'Catering not found.');
 
   const body = await c.req.json<{
+    code?: string;
     name?: string;
     contact_email?: string;
     contact_phone?: string;
@@ -186,6 +187,20 @@ superAdminRouter.put('/caterings/:id', async (c) => {
     status?: string;
     is_active?: boolean;
   }>();
+  let code = existing.code;
+  if (body.code !== undefined) {
+    const nextCode = body.code.trim().toUpperCase();
+    if (!CODE_RE.test(nextCode)) {
+      throw new ApiError(422, 'VALIDATION_ERROR', 'Catering code must be 2–40 alphanumeric/dash/underscore chars.');
+    }
+    if (nextCode !== existing.code) {
+      const dup = await c.env.DB.prepare('SELECT id FROM caterings WHERE UPPER(code) = ? AND id != ?')
+        .bind(nextCode, id)
+        .first();
+      if (dup) throw new ApiError(409, 'DUPLICATE_CATERING', `Catering code '${nextCode}' already exists.`);
+    }
+    code = nextCode;
+  }
   const name = body.name !== undefined ? body.name.trim() : existing.name;
   if (name.length < 2 || name.length > 160) {
     throw new ApiError(422, 'VALIDATION_ERROR', 'Catering name must be 2–160 characters.');
@@ -195,9 +210,10 @@ superAdminRouter.put('/caterings/:id', async (c) => {
   const nowIso = nowUtcIso();
 
   await c.env.DB.prepare(
-    `UPDATE caterings SET name = ?, contact_email = ?, contact_phone = ?, address = ?, status = ?, is_active = ?, updated_at = ? WHERE id = ?`
+    `UPDATE caterings SET code = ?, name = ?, contact_email = ?, contact_phone = ?, address = ?, status = ?, is_active = ?, updated_at = ? WHERE id = ?`
   )
     .bind(
+      code,
       name,
       body.contact_email !== undefined ? body.contact_email.trim().toLowerCase() : existing.contact_email,
       body.contact_phone !== undefined ? body.contact_phone.trim() : existing.contact_phone,

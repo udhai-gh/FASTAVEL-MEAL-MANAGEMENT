@@ -12,7 +12,7 @@ const SuperAdminCateringsPage: React.FC = () => {
   const [catForm, setCatForm] = useState({ code: '', name: '', contact_email: '', contact_phone: '', address: '' });
 
   const [editCat, setEditCat] = useState<CateringItem | null>(null);
-  const [editForm, setEditForm] = useState({ name: '', contact_email: '', contact_phone: '', address: '' });
+  const [editForm, setEditForm] = useState({ code: '', name: '', contact_email: '', contact_phone: '', address: '' });
 
   const [showCreateAdmin, setShowCreateAdmin] = useState(false);
   const [adminForm, setAdminForm] = useState({ catering_id: 0, username: '', email: '', name: '', password: '' });
@@ -188,6 +188,7 @@ const SuperAdminCateringsPage: React.FC = () => {
                         onClick={() => {
                           setEditCat(c);
                           setEditForm({
+                            code: c.code,
                             name: c.name,
                             contact_email: c.contact_email || '',
                             contact_phone: c.contact_phone || '',
@@ -348,12 +349,24 @@ const SuperAdminCateringsPage: React.FC = () => {
               </button>
             </div>
             <div className="space-y-3">
-              <input
-                placeholder="Company Name"
-                value={editForm.name}
-                onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#0B0F14] border border-[#263442] text-sm text-[#F9FAFB]"
-              />
+              <div>
+                <label className="text-xs font-semibold text-[#9CA3AF]">Catering Code</label>
+                <input
+                  placeholder="Catering Code (e.g. KCE_NORTH)"
+                  value={editForm.code}
+                  onChange={(e) => setEditForm({ ...editForm, code: e.target.value })}
+                  className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-[#0B0F14] border border-[#263442] text-sm font-mono text-[#34D399]"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-[#9CA3AF]">Company Name</label>
+                <input
+                  placeholder="Company Name"
+                  value={editForm.name}
+                  onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                  className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-[#0B0F14] border border-[#263442] text-sm text-[#F9FAFB]"
+                />
+              </div>
               <input
                 placeholder="Contact Email"
                 value={editForm.contact_email}
