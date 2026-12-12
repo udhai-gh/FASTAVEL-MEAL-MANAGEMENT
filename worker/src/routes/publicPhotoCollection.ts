@@ -13,9 +13,22 @@ interface LinkRow {
   catering_id: number;
   token: string;
   class_name: string;
+  example_roll_number?: string;
+  example_email?: string;
   is_active: number;
   expires_at: string | null;
   created_at: string;
+}
+
+function resolveLinkEmailDomain(link: LinkRow): {
+  exampleRoll: string;
+  exampleEmail: string;
+  emailDomain: string;
+} {
+  const exampleRoll = (link.example_roll_number || '717825F255').trim();
+  const exampleEmail = (link.example_email || '717825f255@kce.ac.in').trim().toLowerCase();
+  const emailDomain = exampleEmail.includes('@') ? `@${exampleEmail.split('@', 2)[1]}` : '@kce.ac.in';
+  return { exampleRoll, exampleEmail, emailDomain };
 }
 
 function detectJpgOrPng(bytes: Uint8Array): 'image/jpeg' | 'image/png' | null {
@@ -172,10 +185,14 @@ publicPhotoRouter.get('/:token/registration-options', async (c) => {
       .bind(cateringId)
       .all<{ id: number; name: string }>(),
   ]);
+  const { exampleRoll, exampleEmail, emailDomain } = resolveLinkEmailDomain(link);
   return c.json({
     success: true,
     data: {
       is_active: true,
+      example_roll_number: exampleRoll,
+      example_email: exampleEmail,
+      email_domain: emailDomain,
       departments: depts.results,
       years: years.results,
       hostels: hostels.results,
@@ -210,8 +227,9 @@ publicPhotoRouter.post('/:token/register', async (c) => {
   if (name.length < 2 || name.length > 120) {
     throw new ApiError(422, 'INVALID_NAME', 'Student Name must be 2–120 characters.');
   }
-  if (!EMAIL_FORMAT_RE.test(email) || !email.endsWith('@kce.ac.in')) {
-    throw new ApiError(422, 'INVALID_EMAIL', 'College Email must be a valid @kce.ac.in address.');
+  const { emailDomain } = resolveLinkEmailDomain(link);
+  if (!EMAIL_FORMAT_RE.test(email) || !email.endsWith(emailDomain)) {
+    throw new ApiError(422, 'INVALID_EMAIL', `College Email must be a valid ${emailDomain} address.`);
   }
   if (!foodCategory) {
     throw new ApiError(422, 'INVALID_FOOD_PREFERENCE', 'Food Preference must be Veg or Non-Veg.');

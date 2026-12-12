@@ -365,6 +365,9 @@ export interface PhotoCollectionLinkItem {
   id: number;
   token: string;
   class_name: string;
+  example_roll_number?: string;
+  example_email?: string;
+  email_domain?: string;
   is_active: boolean;
   expires_at: string | null;
   created_at: string;

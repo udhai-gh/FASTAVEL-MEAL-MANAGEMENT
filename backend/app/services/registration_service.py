@@ -90,8 +90,14 @@ class RegistrationService:
             .where(HostelOption.catering_id == catering_id, HostelOption.is_active.is_(True))
             .order_by(HostelOption.name.asc())
         ).all()
+        ex_roll = getattr(link, "example_roll_number", None) or "717825F255"
+        ex_email = getattr(link, "example_email", None) or "717825f255@kce.ac.in"
+        ex_domain = "@" + ex_email.split("@", 1)[1] if "@" in ex_email else "@kce.ac.in"
         return {
             "is_active": True,
+            "example_roll_number": ex_roll,
+            "example_email": ex_email,
+            "email_domain": ex_domain,
             "departments": [{"id": d.id, "name": d.name} for d in depts],
             "years": [{"id": y.id, "name": y.name} for y in years],
             "hostels": [{"id": h.id, "name": h.name} for h in hostels],
@@ -159,10 +165,12 @@ class RegistrationService:
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail={"code": "INVALID_NAME", "message": "Student Name must be 2–120 characters."},
             )
-        if not EMAIL_FORMAT_RE.match(clean_email) or not clean_email.endswith("@kce.ac.in"):
+        ex_email = getattr(link, "example_email", None) or "717825f255@kce.ac.in"
+        email_domain = "@" + ex_email.split("@", 1)[1].lower() if "@" in ex_email else "@kce.ac.in"
+        if not EMAIL_FORMAT_RE.match(clean_email) or not clean_email.endswith(email_domain):
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail={"code": "INVALID_EMAIL", "message": "College Email must be a valid @kce.ac.in address."},
+                detail={"code": "INVALID_EMAIL", "message": f"College Email must be a valid {email_domain} address."},
             )
         if not norm_food:
             raise HTTPException(

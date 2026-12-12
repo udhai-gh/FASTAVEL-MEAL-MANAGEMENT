@@ -60,12 +60,32 @@ class PhotoCollectionService:
         return link
 
     @staticmethod
-    def create_link(db: Session, admin: User, class_name: str = "All Students", expires_in_days: int | None = None) -> dict:
+    def create_link(
+        db: Session,
+        admin: User,
+        class_name: str = "All Students",
+        expires_in_days: int | None = None,
+        example_roll_number: str | None = None,
+        example_email: str | None = None,
+    ) -> dict:
         clean_class = " ".join((class_name or "All Students").strip().split()) or "All Students"
         if len(clean_class) < 2 or len(clean_class) > 120:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail={"code": "VALIDATION_ERROR", "message": "Class name must be 2–120 characters."},
+            )
+
+        clean_ex_roll = (example_roll_number or "").strip().upper()
+        clean_ex_email = (example_email or "").strip().lower()
+        if clean_ex_roll and not ROLL_NUMBER_RE.match(clean_ex_roll):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail={"code": "VALIDATION_ERROR", "message": "Example Roll Number must be 2–40 alphanumeric characters."},
+            )
+        if clean_ex_email and ("@" not in clean_ex_email or "." not in clean_ex_email.split("@", 1)[1]):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail={"code": "VALIDATION_ERROR", "message": "Please enter a valid Example College Email."},
             )
 
         # Reuse existing active non-expired link for this catering instead of creating duplicate links
@@ -78,6 +98,15 @@ class PhotoCollectionService:
         ).all()
         for existing in active_links:
             if existing.expires_at is None or ensure_aware(existing.expires_at) >= now:
+                if clean_ex_roll:
+                    existing.example_roll_number = clean_ex_roll
+                if clean_ex_email:
+                    existing.example_email = clean_ex_email
+                if clean_ex_roll or clean_ex_email:
+                    db.commit()
+                    db.refresh(existing)
+                ex_email = existing.example_email or "717825f255@kce.ac.in"
+                ex_domain = "@" + ex_email.split("@", 1)[1] if "@" in ex_email else "@kce.ac.in"
                 pending_cnt = int(
                     db.scalar(
                         select(func.count(PendingStudentPhoto.id)).where(
@@ -100,6 +129,9 @@ class PhotoCollectionService:
                     "id": existing.id,
                     "token": existing.token,
                     "class_name": existing.class_name,
+                    "example_roll_number": existing.example_roll_number or "717825F255",
+                    "example_email": ex_email,
+                    "email_domain": ex_domain,
                     "is_active": existing.is_active,
                     "expires_at": existing.expires_at.isoformat() if existing.expires_at else None,
                     "created_at": existing.created_at.isoformat(),
@@ -117,10 +149,15 @@ class PhotoCollectionService:
                 )
             expires_at = now + timedelta(days=expires_in_days)
 
+        final_ex_roll = clean_ex_roll or "717825F255"
+        final_ex_email = clean_ex_email or "717825f255@kce.ac.in"
+        final_domain = "@" + final_ex_email.split("@", 1)[1] if "@" in final_ex_email else "@kce.ac.in"
         link = PhotoCollectionLink(
             catering_id=catering_id,
             token=secrets.token_urlsafe(18),
             class_name=clean_class,
+            example_roll_number=final_ex_roll,
+            example_email=final_ex_email,
             is_active=True,
             expires_at=expires_at,
             created_by_user_id=admin.id,
@@ -134,12 +171,15 @@ class PhotoCollectionService:
             user_id=admin.id,
             entity_type="PhotoCollectionLink",
             entity_id=str(link.id),
-            metadata={"class_name": link.class_name},
+            metadata={"class_name": link.class_name, "example_roll_number": final_ex_roll, "example_email": final_ex_email},
         )
         return {
             "id": link.id,
             "token": link.token,
             "class_name": link.class_name,
+            "example_roll_number": link.example_roll_number,
+            "example_email": link.example_email,
+            "email_domain": final_domain,
             "is_active": link.is_active,
             "expires_at": link.expires_at.isoformat() if link.expires_at else None,
             "created_at": link.created_at.isoformat(),
@@ -167,6 +207,13 @@ class PhotoCollectionService:
                 "id": link.id,
                 "token": link.token,
                 "class_name": link.class_name,
+                "example_roll_number": link.example_roll_number or "717825F255",
+                "example_email": link.example_email or "717825f255@kce.ac.in",
+                "email_domain": (
+                    "@" + (link.example_email or "717825f255@kce.ac.in").split("@", 1)[1]
+                    if "@" in (link.example_email or "")
+                    else "@kce.ac.in"
+                ),
                 "is_active": link.is_active,
                 "expires_at": link.expires_at.isoformat() if link.expires_at else None,
                 "created_at": link.created_at.isoformat(),

@@ -2156,8 +2156,11 @@ adminRouter.post('/tokens/generate', async (c) => {
 // ---------------------------------------------------------------------------
 interface PhotoLinkRow {
   id: number;
+  catering_id?: number;
   token: string;
   class_name: string;
+  example_roll_number?: string;
+  example_email?: string;
   is_active: number;
   expires_at: string | null;
   created_by_user_id: number | null;
@@ -2202,10 +2205,34 @@ function generateLinkToken(): string {
 adminRouter.post('/photo-collection/links', async (c) => {
   const admin = c.get('user');
   const cateringId = requireAdminCateringId(c);
-  const body = await c.req.json<{ class_name?: string; expires_in_days?: number | null }>().catch(() => ({} as { class_name?: string; expires_in_days?: number | null }));
+  const body = await c.req
+    .json<{
+      class_name?: string;
+      expires_in_days?: number | null;
+      example_roll_number?: string;
+      example_email?: string;
+    }>()
+    .catch(
+      () =>
+        ({} as {
+          class_name?: string;
+          expires_in_days?: number | null;
+          example_roll_number?: string;
+          example_email?: string;
+        })
+    );
   const className = (body.class_name || 'All Students').trim().replace(/\s+/g, ' ') || 'All Students';
   if (className.length < 2 || className.length > 120) {
     throw new ApiError(422, 'VALIDATION_ERROR', 'Class name must be 2–120 characters.');
+  }
+
+  const cleanExRoll = (body.example_roll_number || '').trim().toUpperCase();
+  const cleanExEmail = (body.example_email || '').trim().toLowerCase();
+  if (cleanExRoll && !ID_CODE_RE.test(cleanExRoll)) {
+    throw new ApiError(422, 'VALIDATION_ERROR', 'Example Roll Number must be 2–40 alphanumeric characters.');
+  }
+  if (cleanExEmail && !EMAIL_RE.test(cleanExEmail)) {
+    throw new ApiError(422, 'VALIDATION_ERROR', 'Please enter a valid Example College Email.');
   }
 
   // Reuse existing active non-expired link for this catering instead of creating duplicate links
@@ -2216,6 +2243,16 @@ adminRouter.post('/photo-collection/links', async (c) => {
     .all<PhotoLinkRow>();
   for (const existing of existingLinks.results) {
     if (!existing.expires_at || new Date(existing.expires_at).getTime() >= Date.now()) {
+      const nextRoll = cleanExRoll || existing.example_roll_number || '717825F255';
+      const nextEmail = cleanExEmail || existing.example_email || '717825f255@kce.ac.in';
+      if (cleanExRoll || cleanExEmail) {
+        await c.env.DB.prepare(
+          'UPDATE photo_collection_links SET example_roll_number = ?, example_email = ? WHERE id = ?'
+        )
+          .bind(nextRoll, nextEmail, existing.id)
+          .run();
+      }
+      const nextDomain = nextEmail.includes('@') ? `@${nextEmail.split('@', 2)[1]}` : '@kce.ac.in';
       const cnts = await c.env.DB.prepare(
         'SELECT status, COUNT(*) AS cnt FROM pending_student_photos WHERE collection_link_id = ? GROUP BY status'
       )
@@ -2228,6 +2265,9 @@ adminRouter.post('/photo-collection/links', async (c) => {
           id: existing.id,
           token: existing.token,
           class_name: existing.class_name,
+          example_roll_number: nextRoll,
+          example_email: nextEmail,
+          email_domain: nextDomain,
           is_active: true,
           expires_at: existing.expires_at,
           created_at: existing.created_at,
@@ -2235,7 +2275,7 @@ adminRouter.post('/photo-collection/links', async (c) => {
           imported_count: cmap.get('IMPORTED') ?? 0,
           reused: true,
         },
-        message: 'Using active photo collection link.',
+        message: cleanExRoll || cleanExEmail ? 'Registration link settings updated.' : 'Using active photo collection link.',
       });
     }
   }
@@ -2249,13 +2289,16 @@ adminRouter.post('/photo-collection/links', async (c) => {
     expiresAt = new Date(Date.now() + days * 86400 * 1000).toISOString();
   }
 
+  const finalRoll = cleanExRoll || '717825F255';
+  const finalEmail = cleanExEmail || '717825f255@kce.ac.in';
+  const finalDomain = finalEmail.includes('@') ? `@${finalEmail.split('@', 2)[1]}` : '@kce.ac.in';
   const token = generateLinkToken();
   const nowIso = nowUtcIso();
   const ins = await c.env.DB.prepare(
-    `INSERT INTO photo_collection_links (catering_id, token, class_name, is_active, expires_at, created_by_user_id, created_at)
-     VALUES (?, ?, ?, 1, ?, ?, ?)`
+    `INSERT INTO photo_collection_links (catering_id, token, class_name, example_roll_number, example_email, is_active, expires_at, created_by_user_id, created_at)
+     VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)`
   )
-    .bind(cateringId, token, className, expiresAt, admin.id, nowIso)
+    .bind(cateringId, token, className, finalRoll, finalEmail, expiresAt, admin.id, nowIso)
     .run();
 
   return c.json({
@@ -2264,6 +2307,9 @@ adminRouter.post('/photo-collection/links', async (c) => {
       id: Number(ins.meta.last_row_id),
       token,
       class_name: className,
+      example_roll_number: finalRoll,
+      example_email: finalEmail,
+      email_domain: finalDomain,
       is_active: true,
       expires_at: expiresAt,
       created_at: nowIso,
@@ -2292,16 +2338,23 @@ adminRouter.get('/photo-collection/links', async (c) => {
 
   return c.json({
     success: true,
-    data: links.results.map((l) => ({
-      id: l.id,
-      token: l.token,
-      class_name: l.class_name,
-      is_active: l.is_active === 1,
-      expires_at: l.expires_at,
-      created_at: l.created_at,
-      pending_count: countMap.get(`${l.id}:PENDING`) ?? 0,
-      imported_count: countMap.get(`${l.id}:IMPORTED`) ?? 0,
-    })),
+    data: links.results.map((l) => {
+      const exEmail = l.example_email || '717825f255@kce.ac.in';
+      const exDomain = exEmail.includes('@') ? `@${exEmail.split('@', 2)[1]}` : '@kce.ac.in';
+      return {
+        id: l.id,
+        token: l.token,
+        class_name: l.class_name,
+        example_roll_number: l.example_roll_number || '717825F255',
+        example_email: exEmail,
+        email_domain: exDomain,
+        is_active: l.is_active === 1,
+        expires_at: l.expires_at,
+        created_at: l.created_at,
+        pending_count: countMap.get(`${l.id}:PENDING`) ?? 0,
+        imported_count: countMap.get(`${l.id}:IMPORTED`) ?? 0,
+      };
+    }),
     message: 'Photo collection links loaded.',
   });
 });

@@ -1559,6 +1559,8 @@ def generate_meal_tokens(
 class CreatePhotoCollectionLinkRequest(BaseModel):
     class_name: str = Field(default="All Students", min_length=2, max_length=120)
     expires_in_days: int | None = Field(default=None, ge=1, le=365)
+    example_roll_number: str | None = Field(default=None, min_length=2, max_length=40)
+    example_email: str | None = Field(default=None, min_length=5, max_length=160)
 
 
 class PendingPhotoImportRequest(BaseModel):
@@ -1577,7 +1579,12 @@ def create_photo_collection_link(
     db: Session = Depends(get_db),
 ):
     data = PhotoCollectionService.create_link(
-        db=db, admin=admin, class_name=req.class_name, expires_in_days=req.expires_in_days
+        db=db,
+        admin=admin,
+        class_name=req.class_name,
+        expires_in_days=req.expires_in_days,
+        example_roll_number=req.example_roll_number,
+        example_email=req.example_email,
     )
     return APIResponse(data=data, message="Photo collection link generated.")
 
