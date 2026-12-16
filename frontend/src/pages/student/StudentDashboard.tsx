@@ -273,9 +273,6 @@ const StudentDashboard: React.FC = () => {
       <div id="student-today-section" className="flex items-center justify-between scroll-mt-20">
         <div>
           <h2 className="text-lg font-extrabold text-[#F2F6F3]">Today’s Meal Schedule</h2>
-          <p className="text-xs text-[#A1B0A7]">
-            Admin-issued QR meal passes valid during assigned Asia/Kolkata timings
-          </p>
         </div>
       </div>
 

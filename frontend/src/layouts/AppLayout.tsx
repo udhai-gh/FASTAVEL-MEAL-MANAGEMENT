@@ -6,7 +6,6 @@ import {
   Building2,
   CalendarClock,
   CalendarDays,
-  ChevronRight,
   ClipboardList,
   Clock,
   History,
@@ -160,9 +159,6 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
                 <span className="font-semibold text-[#F2F6F3] tracking-tight text-sm block leading-tight truncate">
                   Fastavel
                 </span>
-                <span className="text-[10px] text-[#A1B0A7] block leading-tight truncate">
-                  Midnight Culinary SaaS
-                </span>
               </div>
             )}
           </div>
@@ -261,12 +257,8 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
 
-            {/* Breadcrumbs */}
-            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm min-w-0">
-              <span className="text-[#A1B0A7] font-medium truncate hidden sm:inline">
-                {portalMeta.label}
-              </span>
-              <ChevronRight className="w-3.5 h-3.5 text-[#A1B0A7]/60 shrink-0 hidden sm:inline" />
+            {/* Page Title */}
+            <nav aria-label="Breadcrumb" className="flex items-center text-sm min-w-0">
               <span className="font-semibold text-[#F2F6F3] truncate">{currentPageLabel}</span>
             </nav>
           </div>
