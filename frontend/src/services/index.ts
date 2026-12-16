@@ -294,6 +294,16 @@ export const superAdminService = {
     name: string;
     password: string;
   }) => api.post('/super-admin/catering-admins', payload),
+  updateCateringAdmin: (
+    id: number,
+    payload: {
+      catering_id?: number;
+      username?: string;
+      email?: string;
+      name?: string;
+      password?: string;
+    }
+  ) => api.put(`/super-admin/catering-admins/${id}`, payload),
   toggleCateringAdminStatus: (id: number) =>
     api.patch(`/super-admin/catering-admins/${id}/status`),
   getSettings: () => api.get('/super-admin/settings'),

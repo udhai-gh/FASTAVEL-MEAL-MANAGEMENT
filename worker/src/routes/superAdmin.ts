@@ -361,6 +361,100 @@ superAdminRouter.post('/catering-admins', async (c) => {
   });
 });
 
+superAdminRouter.put('/catering-admins/:id', async (c) => {
+  const superAdmin = c.get('user');
+  const id = Number(c.req.param('id'));
+  const existing = await c.env.DB.prepare(
+    `SELECT ca.id, ca.catering_id, ca.user_id, ca.name, ca.is_active, u.username, u.email
+     FROM catering_admins ca
+     JOIN users u ON u.id = ca.user_id
+     WHERE ca.id = ?`
+  )
+    .bind(id)
+    .first<{
+      id: number;
+      catering_id: number;
+      user_id: number;
+      name: string;
+      is_active: number;
+      username: string;
+      email: string;
+    }>();
+  if (!existing) throw new ApiError(404, 'NOT_FOUND', 'Catering Admin not found.');
+
+  const body = await c.req.json<{
+    catering_id?: number;
+    username?: string;
+    email?: string;
+    name?: string;
+    password?: string;
+  }>();
+  const cateringId = body.catering_id !== undefined ? Number(body.catering_id) : existing.catering_id;
+  const username = (body.username ?? existing.username).trim();
+  const email = (body.email ?? existing.email).trim().toLowerCase();
+  const name = (body.name ?? existing.name).trim();
+  const newPassword = (body.password || '').trim();
+
+  if (!Number.isFinite(cateringId)) throw new ApiError(422, 'VALIDATION_ERROR', 'Valid Catering ID is required.');
+  const cat = await c.env.DB.prepare('SELECT id, name, code FROM caterings WHERE id = ?')
+    .bind(cateringId)
+    .first<{ id: number; name: string; code: string }>();
+  if (!cat) throw new ApiError(404, 'NOT_FOUND', 'Catering company not found.');
+
+  if (username.length < 3 || !EMAIL_RE.test(email) || name.length < 2) {
+    throw new ApiError(422, 'VALIDATION_ERROR', 'Valid username (min 3 chars), email, and name (min 2 chars) are required.');
+  }
+  if (newPassword && newPassword.length < 6) {
+    throw new ApiError(422, 'VALIDATION_ERROR', 'Password must be at least 6 characters.');
+  }
+
+  const dup = await c.env.DB.prepare(
+    'SELECT id FROM users WHERE (LOWER(username) = LOWER(?) OR LOWER(email) = ?) AND id != ?'
+  )
+    .bind(username, email, existing.user_id)
+    .first();
+  if (dup) throw new ApiError(409, 'DUPLICATE_ACCOUNT', 'Another user already uses this username or email.');
+
+  const nowIso = nowUtcIso();
+  const userStmt = newPassword
+    ? c.env.DB.prepare(
+        'UPDATE users SET catering_id = ?, username = ?, email = ?, password_hash = ?, updated_at = ? WHERE id = ?'
+      ).bind(cateringId, username, email, await hashPassword(newPassword), nowIso, existing.user_id)
+    : c.env.DB.prepare(
+        'UPDATE users SET catering_id = ?, username = ?, email = ?, updated_at = ? WHERE id = ?'
+      ).bind(cateringId, username, email, nowIso, existing.user_id);
+
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      'UPDATE catering_admins SET catering_id = ?, name = ?, updated_at = ? WHERE id = ?'
+    ).bind(cateringId, name, nowIso, id),
+    userStmt,
+  ]);
+
+  await c.env.DB.prepare(
+    `INSERT INTO audit_logs (user_id, catering_id, action, entity_type, entity_id, metadata_json, created_at)
+     VALUES (?, ?, 'CATERING_ADMIN_UPDATED', 'CateringAdmin', ?, ?, ?)`
+  )
+    .bind(superAdmin.id, cateringId, String(id), JSON.stringify({ username, email, name }), nowIso)
+    .run();
+
+  return c.json({
+    success: true,
+    data: {
+      id,
+      catering_id: cateringId,
+      catering_name: cat.name,
+      catering_code: cat.code,
+      user_id: existing.user_id,
+      username,
+      email,
+      name,
+      is_active: existing.is_active === 1,
+    },
+    message: `Updated Catering Admin '${username}'.`,
+  });
+});
+
 superAdminRouter.patch('/catering-admins/:id/status', async (c) => {
   const id = Number(c.req.param('id'));
   const row = await c.env.DB.prepare('SELECT * FROM catering_admins WHERE id = ?')

@@ -47,6 +47,15 @@ const SuperAdminCateringsPage: React.FC = () => {
     password: '',
   });
 
+  const [editAdmin, setEditAdmin] = useState<CateringAdminItem | null>(null);
+  const [editAdminForm, setEditAdminForm] = useState({
+    catering_id: 0,
+    username: '',
+    email: '',
+    name: '',
+    password: '',
+  });
+
   const [confirmToggleCat, setConfirmToggleCat] = useState<CateringItem | null>(null);
 
   const { data: caterings = [], isLoading } = useQuery<CateringItem[]>({
@@ -129,6 +138,26 @@ const SuperAdminCateringsPage: React.FC = () => {
     onSuccess: (res) => {
       setMsg({ type: 'ok', text: res.data.message || 'Catering Admin status updated.' });
       qc.invalidateQueries({ queryKey: ['super-admin-catering-admins'] });
+    },
+  });
+
+  const updateAdminMut = useMutation({
+    mutationFn: () =>
+      superAdminService.updateCateringAdmin(editAdmin!.id, {
+        catering_id: editAdminForm.catering_id,
+        username: editAdminForm.username,
+        email: editAdminForm.email,
+        name: editAdminForm.name,
+        ...(editAdminForm.password.trim() ? { password: editAdminForm.password.trim() } : {}),
+      }),
+    onSuccess: (res) => {
+      setMsg({ type: 'ok', text: res.data.message || 'Catering Admin updated.' });
+      setEditAdmin(null);
+      qc.invalidateQueries({ queryKey: ['super-admin-catering-admins'] });
+      qc.invalidateQueries({ queryKey: ['super-admin-caterings'] });
+    },
+    onError: (err: { response?: { data?: { error?: { message?: string } } } }) => {
+      setMsg({ type: 'err', text: err?.response?.data?.error?.message || 'Failed to update Catering Admin.' });
     },
   });
 
@@ -338,14 +367,30 @@ const SuperAdminCateringsPage: React.FC = () => {
                         <span
                           className={`px-2 py-0.5 rounded-md text-xs font-medium ${
                             a.is_active
-                              ? 'bg-[#E6EFE8] text-[#75E0B0]'
+                              ? 'bg-[#173D30] text-[#75E0B0] border border-[#75E0B0]/30'
                               : 'bg-red-500/10 text-red-300 border border-red-500/30'
                           }`}
                         >
                           {a.is_active ? 'Active' : 'Inactive'}
                         </span>
                       </td>
-                      <td className="px-5 py-3.5 text-right">
+                      <td className="px-5 py-3.5 text-right space-x-2 whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditAdmin(a);
+                            setEditAdminForm({
+                              catering_id: a.catering_id,
+                              username: a.username,
+                              email: a.email,
+                              name: a.name,
+                              password: '',
+                            });
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-[#2B3B32] bg-[#17231E] text-xs font-medium text-[#F2F6F3] hover:bg-[#1D2D25]"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" /> Edit
+                        </button>
                         <button
                           type="button"
                           onClick={() => toggleAdminMut.mutate(a.id)}
@@ -602,6 +647,97 @@ const SuperAdminCateringsPage: React.FC = () => {
                 className="fv-btn-primary"
               >
                 {createAdminMut.isPending ? 'Assigning...' : 'Assign Admin'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Catering Admin Modal */}
+      {editAdmin && (
+        <div className="fixed inset-0 z-50 bg-[#0B120F]/80 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-xl bg-[#17231E] border border-[#2B3B32] shadow-xl p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-semibold text-[#F2F6F3]">Edit Catering Admin</h3>
+              <button
+                type="button"
+                onClick={() => setEditAdmin(null)}
+                className="text-[#A1B0A7]/70 hover:text-[#F2F6F3]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-3">
+              <div>
+                <label className="fv-label">Assigned Catering</label>
+                <select
+                  value={editAdminForm.catering_id}
+                  onChange={(e) =>
+                    setEditAdminForm({ ...editAdminForm, catering_id: Number(e.target.value) })
+                  }
+                  className="fv-input"
+                >
+                  {caterings.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({c.code})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="fv-label">Admin Full Name</label>
+                <input
+                  placeholder="Admin Full Name"
+                  value={editAdminForm.name}
+                  onChange={(e) => setEditAdminForm({ ...editAdminForm, name: e.target.value })}
+                  className="fv-input"
+                />
+              </div>
+              <div>
+                <label className="fv-label">Username</label>
+                <input
+                  placeholder="Username"
+                  value={editAdminForm.username}
+                  onChange={(e) => setEditAdminForm({ ...editAdminForm, username: e.target.value })}
+                  className="fv-input font-mono"
+                />
+              </div>
+              <div>
+                <label className="fv-label">Email</label>
+                <input
+                  placeholder="Email"
+                  type="email"
+                  value={editAdminForm.email}
+                  onChange={(e) => setEditAdminForm({ ...editAdminForm, email: e.target.value })}
+                  className="fv-input"
+                />
+              </div>
+              <div>
+                <label className="fv-label">Reset Password (optional)</label>
+                <input
+                  placeholder="Leave blank to keep unchanged"
+                  type="password"
+                  value={editAdminForm.password}
+                  onChange={(e) => setEditAdminForm({ ...editAdminForm, password: e.target.value })}
+                  className="fv-input"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-[#2B3B32]">
+              <button
+                type="button"
+                onClick={() => setEditAdmin(null)}
+                className="fv-btn-secondary"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => updateAdminMut.mutate()}
+                disabled={updateAdminMut.isPending}
+                className="fv-btn-primary"
+              >
+                {updateAdminMut.isPending ? 'Saving...' : 'Save Changes'}
               </button>
             </div>
           </div>
