@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   Download,
+  Edit2,
   FileSpreadsheet,
   Plus,
   ToggleLeft,
@@ -19,6 +20,7 @@ import type { AdminServer } from '../../types';
 const AdminServersPage: React.FC = () => {
   const queryClient = useQueryClient();
   const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState<AdminServer | null>(null);
   const [excelOpen, setExcelOpen] = useState(false);
   const [excelMode, setExcelMode] = useState<ServerExcelMode>('import');
   const [exportingExcel, setExportingExcel] = useState(false);
@@ -33,21 +35,58 @@ const AdminServersPage: React.FC = () => {
     queryFn: () => adminService.listServers().then((r) => r.data.data as AdminServer[]),
   });
 
-  const createMutation = useMutation({
-    mutationFn: () =>
-      adminService.createServer({
+  const openCreate = () => {
+    setEditing(null);
+    setForm({ server_code: '', email: '', name: '', counter_name: 'Main Counter', password: '' });
+    setErrMsg('');
+    setModalOpen(true);
+  };
+
+  const openEdit = (srv: AdminServer) => {
+    setEditing(srv);
+    setForm({
+      server_code: srv.server_code,
+      email: srv.email,
+      name: srv.name,
+      counter_name: srv.counter_name,
+      password: '',
+    });
+    setErrMsg('');
+    setModalOpen(true);
+  };
+
+  const saveMutation = useMutation({
+    mutationFn: () => {
+      if (editing) {
+        return adminService.updateServer(editing.id, {
+          name: form.name.trim(),
+          email: form.email.trim(),
+          counter_name: form.counter_name.trim(),
+          ...(form.password.trim() ? { password: form.password.trim() } : {}),
+        });
+      }
+      return adminService.createServer({
         ...form,
         email: form.email.trim() || undefined,
-      }),
+      });
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-servers'] });
+      setActionBanner({
+        type: 'success',
+        message: editing ? `Food server ${editing.server_code} updated.` : 'Food server created successfully.',
+      });
       setModalOpen(false);
+      setEditing(null);
       setForm({ server_code: '', email: '', name: '', counter_name: 'Main Counter', password: '' });
       setErrMsg('');
     },
     onError: (err: unknown) => {
       const e = err as { response?: { data?: { error?: { message?: string } } } };
-      setErrMsg(e?.response?.data?.error?.message || 'Unable to create server.');
+      setErrMsg(
+        e?.response?.data?.error?.message ||
+          (editing ? 'Unable to update server.' : 'Unable to create server.')
+      );
     },
   });
 
@@ -96,7 +135,7 @@ const AdminServersPage: React.FC = () => {
   const isBusy =
     excelOpen ||
     exportingExcel ||
-    createMutation.isPending ||
+    saveMutation.isPending ||
     toggleMutation.isPending ||
     deleteMutation.isPending;
 
@@ -108,7 +147,7 @@ const AdminServersPage: React.FC = () => {
           <p className="text-sm text-[#A1B0A7] mt-0.5">Manage dining counter staff credentials &amp; status</p>
         </div>
         <button
-          onClick={() => setModalOpen(true)}
+          onClick={openCreate}
           disabled={isBusy}
           className="fv-btn-primary self-start sm:self-auto"
         >
@@ -213,16 +252,26 @@ const AdminServersPage: React.FC = () => {
                       <span
                         className={`text-xs font-medium px-2 py-0.5 rounded-md ${
                           srv.is_active
-                            ? 'bg-[#E6EFE8] text-[#75E0B0]'
+                            ? 'bg-[#173D30] text-[#75E0B0] border border-[#75E0B0]/30'
                             : 'bg-red-500/10 text-red-300 border border-red-500/30'
                         }`}
                       >
                         {srv.is_active ? 'Active' : 'Inactive'}
                       </span>
                     </td>
-                    <td className="px-5 py-3.5 flex items-center gap-3">
+                    <td className="px-5 py-3.5 flex items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => openEdit(srv)}
+                        disabled={isBusy}
+                        className="p-1.5 rounded-md bg-[#1D2D25] hover:bg-[#24382E] border border-[#2B3B32] text-[#F2F6F3] disabled:opacity-50"
+                        title="Edit Server"
+                      >
+                        <Edit2 className="w-3.5 h-3.5" />
+                      </button>
                       <button
                         onClick={() => toggleMutation.mutate(srv.id)}
+                        disabled={isBusy}
                         title={srv.is_active ? 'Deactivate' : 'Activate'}
                       >
                         {srv.is_active ? (
@@ -236,7 +285,8 @@ const AdminServersPage: React.FC = () => {
                           setDeleteErr('');
                           setDeleteTarget(srv);
                         }}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-300 text-xs font-medium transition-colors"
+                        disabled={isBusy}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-300 text-xs font-medium transition-colors disabled:opacity-50"
                         title="Delete Server"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -255,7 +305,9 @@ const AdminServersPage: React.FC = () => {
         <div className="fixed inset-0 z-50 bg-[#0B120F]/80 backdrop-blur-[2px] flex items-center justify-center p-4">
           <div className="w-full max-w-md bg-[#17231E] border border-[#2B3B32] rounded-xl shadow-xl p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold text-[#F2F6F3]">New Food Server</h2>
+              <h2 className="text-base font-semibold text-[#F2F6F3]">
+                {editing ? `Edit ${editing.server_code}` : 'New Food Server'}
+              </h2>
               <button
                 onClick={() => setModalOpen(false)}
                 className="p-1.5 rounded-md text-[#A1B0A7]/70 hover:text-[#F2F6F3]"
@@ -266,20 +318,22 @@ const AdminServersPage: React.FC = () => {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                createMutation.mutate();
+                saveMutation.mutate();
               }}
               className="space-y-3.5"
             >
-              <div>
-                <label className="fv-label">Server Login Code</label>
-                <input
-                  required
-                  value={form.server_code}
-                  onChange={(e) => setForm((f) => ({ ...f, server_code: e.target.value }))}
-                  placeholder="server03"
-                  className="fv-input font-mono"
-                />
-              </div>
+              {!editing && (
+                <div>
+                  <label className="fv-label">Server Login Code</label>
+                  <input
+                    required
+                    value={form.server_code}
+                    onChange={(e) => setForm((f) => ({ ...f, server_code: e.target.value }))}
+                    placeholder="server03"
+                    className="fv-input font-mono"
+                  />
+                </div>
+              )}
               <div>
                 <label className="fv-label">Full Name</label>
                 <input
@@ -312,13 +366,15 @@ const AdminServersPage: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="fv-label">Password</label>
+                <label className="fv-label">
+                  {editing ? 'Reset Password (optional)' : 'Password'}
+                </label>
                 <input
-                  required
+                  required={!editing}
                   type="password"
                   value={form.password}
                   onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
-                  placeholder="Minimum 6 characters"
+                  placeholder={editing ? 'Leave blank to keep unchanged' : 'Minimum 6 characters'}
                   className="fv-input"
                 />
               </div>
@@ -333,10 +389,14 @@ const AdminServersPage: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={createMutation.isPending}
+                  disabled={saveMutation.isPending}
                   className="fv-btn-primary"
                 >
-                  {createMutation.isPending ? 'Creating...' : 'Create Server'}
+                  {saveMutation.isPending
+                    ? 'Saving...'
+                    : editing
+                      ? 'Update Server'
+                      : 'Create Server'}
                 </button>
               </div>
             </form>
