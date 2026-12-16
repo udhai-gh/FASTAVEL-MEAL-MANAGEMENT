@@ -1228,40 +1228,44 @@ adminRouter.put('/servers/:serverId', async (c) => {
     .first<FoodServerRow>();
   if (!srv) throw new ApiError(404, 'NOT_FOUND', 'Food server not found.');
   const body = await c.req.json<{
+    server_code?: string;
     name?: string;
     email?: string;
     counter_name?: string;
     is_active?: boolean;
     password?: string;
   }>();
+  const serverCode = body.server_code?.trim() || srv.server_code;
   const name = body.name?.trim() || srv.name;
   const email = (body.email?.trim() || srv.email).toLowerCase();
   const counter = body.counter_name?.trim() || srv.counter_name;
   const active = body.is_active !== undefined ? (body.is_active ? 1 : 0) : srv.is_active;
   const newPassword = body.password?.trim() || '';
-  if (name.length < 2 || !EMAIL_RE.test(email)) {
-    throw new ApiError(422, 'VALIDATION_ERROR', 'Valid name and email are required.');
+  if (!ID_CODE_RE.test(serverCode) || name.length < 2 || !EMAIL_RE.test(email)) {
+    throw new ApiError(422, 'VALIDATION_ERROR', 'Valid server code, name, and email are required.');
   }
   if (newPassword && newPassword.length < 6) {
     throw new ApiError(422, 'VALIDATION_ERROR', 'Password must be at least 6 characters.');
   }
-  const dupEmail = await c.env.DB.prepare(
-    'SELECT id FROM users WHERE catering_id = ? AND LOWER(email) = ? AND id != ?'
+  const dup = await c.env.DB.prepare(
+    'SELECT id FROM users WHERE catering_id = ? AND (LOWER(username) = LOWER(?) OR LOWER(email) = ?) AND id != ?'
   )
-    .bind(cateringId, email, srv.user_id)
+    .bind(cateringId, serverCode, email, srv.user_id)
     .first<{ id: number }>();
-  if (dupEmail) throw new ApiError(409, 'DUPLICATE_EMAIL', 'Another account already uses this email.');
+  if (dup) throw new ApiError(409, 'DUPLICATE_SERVER', 'Another account already uses this server code or email.');
 
   const nowIso = nowUtcIso();
   const userUpdateStmt = newPassword
-    ? c.env.DB.prepare('UPDATE users SET email = ?, password_hash = ?, is_active = ?, updated_at = ? WHERE id = ?').bind(
+    ? c.env.DB.prepare('UPDATE users SET username = ?, email = ?, password_hash = ?, is_active = ?, updated_at = ? WHERE id = ?').bind(
+        serverCode,
         email,
         await hashPassword(newPassword),
         active,
         nowIso,
         srv.user_id
       )
-    : c.env.DB.prepare('UPDATE users SET email = ?, is_active = ?, updated_at = ? WHERE id = ?').bind(
+    : c.env.DB.prepare('UPDATE users SET username = ?, email = ?, is_active = ?, updated_at = ? WHERE id = ?').bind(
+        serverCode,
         email,
         active,
         nowIso,
@@ -1269,7 +1273,8 @@ adminRouter.put('/servers/:serverId', async (c) => {
       );
 
   await c.env.DB.batch([
-    c.env.DB.prepare('UPDATE food_servers SET name = ?, email = ?, counter_name = ?, is_active = ?, updated_at = ? WHERE id = ?').bind(
+    c.env.DB.prepare('UPDATE food_servers SET server_code = ?, name = ?, email = ?, counter_name = ?, is_active = ?, updated_at = ? WHERE id = ?').bind(
+      serverCode,
       name,
       email,
       counter,
@@ -1282,8 +1287,8 @@ adminRouter.put('/servers/:serverId', async (c) => {
 
   return c.json({
     success: true,
-    data: { id, server_code: srv.server_code, email, name, counter_name: counter, is_active: active === 1 },
-    message: `Food server ${srv.server_code} updated.`,
+    data: { id, server_code: serverCode, email, name, counter_name: counter, is_active: active === 1 },
+    message: `Food server ${serverCode} updated.`,
   });
 });
 

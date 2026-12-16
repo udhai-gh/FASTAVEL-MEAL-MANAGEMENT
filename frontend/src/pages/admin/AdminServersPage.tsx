@@ -59,6 +59,7 @@ const AdminServersPage: React.FC = () => {
     mutationFn: () => {
       if (editing) {
         return adminService.updateServer(editing.id, {
+          server_code: form.server_code.trim(),
           name: form.name.trim(),
           email: form.email.trim(),
           counter_name: form.counter_name.trim(),
@@ -322,18 +323,16 @@ const AdminServersPage: React.FC = () => {
               }}
               className="space-y-3.5"
             >
-              {!editing && (
-                <div>
-                  <label className="fv-label">Server Login Code</label>
-                  <input
-                    required
-                    value={form.server_code}
-                    onChange={(e) => setForm((f) => ({ ...f, server_code: e.target.value }))}
-                    placeholder="server03"
-                    className="fv-input font-mono"
-                  />
-                </div>
-              )}
+              <div>
+                <label className="fv-label">Server Login Code</label>
+                <input
+                  required
+                  value={form.server_code}
+                  onChange={(e) => setForm((f) => ({ ...f, server_code: e.target.value }))}
+                  placeholder="server03"
+                  className="fv-input font-mono"
+                />
+              </div>
               <div>
                 <label className="fv-label">Full Name</label>
                 <input
