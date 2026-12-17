@@ -404,7 +404,7 @@ const LoginPage: React.FC = () => {
             <span className="font-semibold text-base tracking-tight text-[#F2F6F3] block leading-tight">
               Fastavel
             </span>
-            <span className="text-[11px] text-[#A9C7B8] block">Midnight Emerald SaaS</span>
+            <span className="text-[11px] text-[#A9C7B8] block">Meal Management Platform</span>
           </div>
         </div>
 
@@ -419,13 +419,6 @@ const LoginPage: React.FC = () => {
           <p className="text-sm text-[#A9C7B8] mt-3 leading-relaxed max-w-md">
             Unifying weekly menu planning, dietary preferences, counter verification, and multi-tenant analytics.
           </p>
-          <div className="mt-6 pt-5 border-t border-white/10 flex items-center gap-5 text-xs text-[#A1B0A7]">
-            <span>4 Role Portals</span>
-            <span>•</span>
-            <span>Single-Use QR Passes</span>
-            <span>•</span>
-            <span>Asia/Kolkata (IST)</span>
-          </div>
         </div>
       </div>
 
@@ -439,10 +432,6 @@ const LoginPage: React.FC = () => {
           {viewMode === 'login' && (
             <>
               <div className="mb-7">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#173D30] border border-[#75E0B0]/30 text-[#75E0B0] text-[11px] font-semibold uppercase tracking-wide mb-3">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#E6AD62]" />
-                  Unified Workspace
-                </span>
                 <h2 className="text-2xl font-semibold text-[#F2F6F3] tracking-tight">
                   Sign in to Fastavel
                 </h2>
