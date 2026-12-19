@@ -431,9 +431,17 @@ const StudentDashboard: React.FC = () => {
                         </div>
                       );
                     }
+                    if (!qrEligible) {
+                      return (
+                        <div className="w-full py-3.5 rounded-lg font-bold text-xs flex items-center justify-center gap-2 bg-[#1D2D25] border border-[#2B3B32] text-[#A1B0A7]/70">
+                          <QrCode className="w-4 h-4" />
+                          No Special Dish QR (Regular menu only)
+                        </div>
+                      );
+                    }
                     if (isExpired) {
                       return (
-                        <div className="w-full py-3.5 rounded-lg font-bold text-xs flex items-center justify-center gap-2 bg-red-500/100/10 border border-red-500/30 text-red-300">
+                        <div className="w-full py-3.5 rounded-lg font-bold text-xs flex items-center justify-center gap-2 bg-red-500/10 border border-red-500/30 text-red-300">
                           <XCircle className="w-4 h-4" />
                           {isSnacksQr ? 'Snacks QR Expired' : 'QR Expired'}
                         </div>
