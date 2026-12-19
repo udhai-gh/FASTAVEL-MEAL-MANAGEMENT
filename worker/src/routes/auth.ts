@@ -223,8 +223,15 @@ async function createAndSendOtp(
     .bind(user.id, studentDbId, purpose, otpHash, expiresAt, nowIso)
     .run();
 
+  if (!user.email?.trim()) {
+    throw new ApiError(
+      422,
+      'EMAIL_NOT_CONFIGURED',
+      'No email address is registered for this account. Please contact your administrator.'
+    );
+  }
   const otpId = Number(insertRes.meta.last_row_id);
-  await sendOtpEmail(env, user.email, rawOtp, purpose);
+  await sendOtpEmail(env, user.email.trim(), rawOtp, purpose);
   const challengeToken = await createOtpChallengeToken(env, user.id, user.role, otpId, purpose);
   return { otpId, challengeToken };
 }
@@ -420,41 +427,7 @@ async function handleLogin(
     user.password_hash = upgradedHash;
   }
 
-  const displayName = await resolveDisplayNameAndValidate(env.DB, user);
-  const stRow =
-    user.role === 'STUDENT'
-      ? await env.DB.prepare('SELECT first_login_completed FROM students WHERE user_id = ?')
-          .bind(user.id)
-          .first<{ first_login_completed: number }>()
-      : null;
-
-  const firstLoginDone = user.first_login_completed === 1 || stRow?.first_login_completed === 1;
-
-  if (user.role === 'SUPER_ADMIN' || user.role === 'ADMIN' || user.role === 'FOOD_SERVER' || !firstLoginDone) {
-    const nowIso = nowUtcIso();
-    await env.DB.prepare(
-      'UPDATE users SET first_login_completed = 1, last_login_at = ?, updated_at = ? WHERE id = ?'
-    )
-      .bind(nowIso, nowIso, user.id)
-      .run();
-    if (user.role === 'STUDENT') {
-      await env.DB.prepare('UPDATE students SET first_login_completed = 1, updated_at = ? WHERE user_id = ?')
-        .bind(nowIso, user.id)
-        .run();
-    }
-    user.first_login_completed = 1;
-
-    await logAudit(env.DB, {
-      action: !firstLoginDone ? 'LOGIN_SUCCESS_FIRST_LOGIN' : 'LOGIN_SUCCESS',
-      userId: user.id,
-      entityType: 'User',
-      entityId: String(user.id),
-      ip,
-      ua,
-      metadata: { role: user.role, username: user.username },
-    });
-    return issueTokens(env, user, displayName, { first_login: !firstLoginDone });
-  }
+  await resolveDisplayNameAndValidate(env.DB, user);
 
   const { otpId, challengeToken } = await createAndSendOtp(env, user, 'LOGIN');
   await logAudit(env.DB, {
@@ -522,9 +495,16 @@ const verifyOtpHandler = async (c: Context<{ Bindings: Env; Variables: AppVariab
   const { ip, ua } = clientInfo(c.req.raw);
   const { user, displayName } = await consumeOtpRecord(c.env, body.challenge_token, body.otp, 'LOGIN', ip, ua);
   const nowIso = nowUtcIso();
-  await c.env.DB.prepare('UPDATE users SET last_login_at = ?, updated_at = ? WHERE id = ?')
+  const wasFirstLogin = user.first_login_completed !== 1;
+  await c.env.DB.prepare('UPDATE users SET first_login_completed = 1, last_login_at = ?, updated_at = ? WHERE id = ?')
     .bind(nowIso, nowIso, user.id)
     .run();
+  if (user.role === 'STUDENT') {
+    await c.env.DB.prepare('UPDATE students SET first_login_completed = 1, updated_at = ? WHERE user_id = ?')
+      .bind(nowIso, user.id)
+      .run();
+  }
+  user.first_login_completed = 1;
   await logAudit(c.env.DB, {
     action: 'LOGIN_OTP_VERIFIED',
     userId: user.id,
@@ -532,9 +512,9 @@ const verifyOtpHandler = async (c: Context<{ Bindings: Env; Variables: AppVariab
     entityId: String(user.id),
     ip,
     ua,
-    metadata: { role: user.role, username: user.username },
+    metadata: { role: user.role, username: user.username, first_login: wasFirstLogin },
   });
-  const data = await issueTokens(c.env, user, displayName, { first_login: false });
+  const data = await issueTokens(c.env, user, displayName, { first_login: wasFirstLogin });
   return c.json({ success: true, data, message: 'OTP verified. Login successful.' });
 };
 
