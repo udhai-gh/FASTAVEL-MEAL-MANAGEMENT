@@ -143,6 +143,12 @@ const PublicRegistrationPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanStudentId = studentId.trim().toUpperCase();
+    const expectedRollLength = exampleRoll.trim().length;
+    if (expectedRollLength > 0 && cleanStudentId.length !== expectedRollLength) {
+      setSubmitError(`Student ID must be exactly ${expectedRollLength} characters (e.g. ${exampleRoll}).`);
+      return;
+    }
     const cleanEmail = email.trim().toLowerCase();
     if (!EMAIL_RE.test(cleanEmail) || !cleanEmail.endsWith(emailDomain)) {
       setSubmitError(`College Email must be a valid ${emailDomain} address.`);
@@ -157,7 +163,7 @@ const PublicRegistrationPage: React.FC = () => {
     setSubmitError('');
     try {
       const formData = new FormData();
-      formData.append('student_id', studentId.trim().toUpperCase());
+      formData.append('student_id', cleanStudentId);
       formData.append('name', name.trim());
       formData.append('email', cleanEmail);
       formData.append('department', department);
@@ -224,9 +230,25 @@ const PublicRegistrationPage: React.FC = () => {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label className="fv-label">Student ID *</label>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="fv-label">
+                    Student ID * <span className="font-normal text-[#A1B0A7]">({exampleRoll.trim().length} chars)</span>
+                  </label>
+                  {studentId.trim().length > 0 && (
+                    <span
+                      className={`text-[11px] font-mono ${
+                        studentId.trim().length === exampleRoll.trim().length
+                          ? 'text-[#75E0B0]'
+                          : 'text-[#E6AD62]'
+                      }`}
+                    >
+                      {studentId.trim().length}/{exampleRoll.trim().length}
+                    </span>
+                  )}
+                </div>
                 <input
                   required
+                  maxLength={exampleRoll.trim().length || undefined}
                   value={studentId}
                   onChange={(e) => handleStudentIdChange(e.target.value)}
                   placeholder={`e.g. ${exampleRoll}`}

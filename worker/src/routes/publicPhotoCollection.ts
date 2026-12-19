@@ -224,6 +224,14 @@ publicPhotoRouter.post('/:token/register', async (c) => {
   if (!ROLL_NUMBER_RE.test(studentId)) {
     throw new ApiError(422, 'INVALID_STUDENT_ID', 'Please enter a valid Student ID.');
   }
+  const exampleRoll = (link.example_roll_number || '717825F255').trim();
+  if (exampleRoll.length > 0 && studentId.length !== exampleRoll.length) {
+    throw new ApiError(
+      422,
+      'INVALID_STUDENT_ID_LENGTH',
+      `Student ID must be exactly ${exampleRoll.length} characters (matching example ${exampleRoll.toUpperCase()}).`
+    );
+  }
   if (name.length < 2 || name.length > 120) {
     throw new ApiError(422, 'INVALID_NAME', 'Student Name must be 2–120 characters.');
   }
