@@ -224,13 +224,40 @@ publicPhotoRouter.post('/:token/register', async (c) => {
   if (!ROLL_NUMBER_RE.test(studentId)) {
     throw new ApiError(422, 'INVALID_STUDENT_ID', 'Please enter a valid Student ID.');
   }
-  const exampleRoll = (link.example_roll_number || '717825F255').trim();
-  if (exampleRoll.length > 0 && studentId.length !== exampleRoll.length) {
-    throw new ApiError(
-      422,
-      'INVALID_STUDENT_ID_LENGTH',
-      `Student ID must be exactly ${exampleRoll.length} characters (matching example ${exampleRoll.toUpperCase()}).`
-    );
+  const exampleRoll = (link.example_roll_number || '717825F255').trim().toUpperCase();
+  if (exampleRoll.length > 0) {
+    if (studentId.length !== exampleRoll.length) {
+      throw new ApiError(
+        422,
+        'INVALID_STUDENT_ID_LENGTH',
+        `Student ID must be ${exampleRoll.length} characters matching format ${exampleRoll}.`
+      );
+    }
+    for (let i = 0; i < exampleRoll.length; i++) {
+      const exCh = exampleRoll[i];
+      const ch = studentId[i];
+      if (/[0-9]/.test(exCh) && !/[0-9]/.test(ch)) {
+        throw new ApiError(
+          422,
+          'INVALID_STUDENT_ID_FORMAT',
+          `Position ${i + 1} of Student ID must be a digit (0-9), matching format ${exampleRoll}.`
+        );
+      }
+      if (/[A-Z]/.test(exCh) && !/[A-Z]/.test(ch)) {
+        throw new ApiError(
+          422,
+          'INVALID_STUDENT_ID_FORMAT',
+          `Position ${i + 1} of Student ID must be a letter (A-Z), matching format ${exampleRoll}.`
+        );
+      }
+      if (!/[A-Z0-9]/.test(exCh) && ch !== exCh) {
+        throw new ApiError(
+          422,
+          'INVALID_STUDENT_ID_FORMAT',
+          `Position ${i + 1} of Student ID must be '${exCh}', matching format ${exampleRoll}.`
+        );
+      }
+    }
   }
   if (name.length < 2 || name.length > 120) {
     throw new ApiError(422, 'INVALID_NAME', 'Student Name must be 2–120 characters.');

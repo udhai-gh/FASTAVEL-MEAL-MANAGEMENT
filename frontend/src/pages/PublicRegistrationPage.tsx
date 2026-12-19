@@ -6,6 +6,30 @@ import type { DropdownOptionItem, FoodCategory } from '../types';
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
+function validateRollAgainstExample(rollNo: string, exampleRoll: string, checkLength = true): string | null {
+  const cleanRoll = rollNo.trim().toUpperCase();
+  const cleanEx = exampleRoll.trim().toUpperCase();
+  if (!cleanEx) return null;
+  if (checkLength && cleanRoll.length !== cleanEx.length) {
+    return `Student ID must be ${cleanEx.length} characters matching format ${cleanEx}.`;
+  }
+  const limit = Math.min(cleanRoll.length, cleanEx.length);
+  for (let i = 0; i < limit; i++) {
+    const exCh = cleanEx[i];
+    const ch = cleanRoll[i];
+    if (/[0-9]/.test(exCh) && !/[0-9]/.test(ch)) {
+      return `Position ${i + 1} must be a digit (0-9), matching ${cleanEx}.`;
+    }
+    if (/[A-Z]/.test(exCh) && !/[A-Z]/.test(ch)) {
+      return `Position ${i + 1} must be a letter (A-Z), matching ${cleanEx}.`;
+    }
+    if (!/[A-Z0-9]/.test(exCh) && ch !== exCh) {
+      return `Position ${i + 1} must be '${exCh}', matching ${cleanEx}.`;
+    }
+  }
+  return null;
+}
+
 async function prepareRegistrationPhoto(file: File): Promise<{ file: File; previewUrl: string }> {
   const lower = file.name.toLowerCase();
   const isPng = file.type === 'image/png' || lower.endsWith('.png');
@@ -144,9 +168,9 @@ const PublicRegistrationPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanStudentId = studentId.trim().toUpperCase();
-    const expectedRollLength = exampleRoll.trim().length;
-    if (expectedRollLength > 0 && cleanStudentId.length !== expectedRollLength) {
-      setSubmitError(`Student ID must be exactly ${expectedRollLength} characters (e.g. ${exampleRoll}).`);
+    const rollErr = validateRollAgainstExample(cleanStudentId, exampleRoll, true);
+    if (rollErr) {
+      setSubmitError(rollErr);
       return;
     }
     const cleanEmail = email.trim().toLowerCase();
@@ -254,6 +278,11 @@ const PublicRegistrationPage: React.FC = () => {
                   placeholder={`e.g. ${exampleRoll}`}
                   className="fv-input font-mono uppercase"
                 />
+                {studentId.trim().length > 0 && validateRollAgainstExample(studentId, exampleRoll, false) && (
+                  <p className="mt-1 text-[11px] text-red-400">
+                    {validateRollAgainstExample(studentId, exampleRoll, false)}
+                  </p>
+                )}
               </div>
 
               <div>
