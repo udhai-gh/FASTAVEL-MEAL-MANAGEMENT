@@ -382,6 +382,12 @@ export async function getStudentMealsDashboard(db: D1Database, student: StudentR
       canGenerate = student.is_active === 1 && (specialDishAvailable || snacksQrEligible);
       statusLabel = 'Available';
       nextText = `Open until ${formatTime12h(s.end_time)}`;
+    } else if (s.meal_type !== 'SNACKS' && !specialDishAvailable) {
+      availability = 'NOT_AVAILABLE';
+      collectionStatus = 'NOT_AVAILABLE';
+      activeToken = null;
+      statusLabel = 'Regular Menu';
+      nextText = `Regular menu only • Next tomorrow at ${formatTime12h(s.start_time)}`;
     } else {
       availability = 'EXPIRED';
       collectionStatus = 'EXPIRED';
