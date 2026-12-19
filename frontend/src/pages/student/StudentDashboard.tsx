@@ -375,12 +375,20 @@ const StudentDashboard: React.FC = () => {
                         </div>
                         <span
                           className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                            meal.special_dish_available
+                            isExpired
+                              ? 'bg-red-500/10 text-red-300 border-red-500/30'
+                              : (isAvailable || isReceived) && meal.special_dish_available
                               ? 'bg-[#173D30] text-[#75E0B0] border-[#75E0B0]/35'
                               : 'bg-[#17231E] text-[#A1B0A7] border-[#2B3B32]'
                           }`}
                         >
-                          {meal.special_dish_available ? 'Available' : 'Not Available'}
+                          {isExpired
+                            ? 'Expired'
+                            : isReceived
+                            ? 'Received'
+                            : isAvailable && meal.special_dish_available
+                            ? 'Available'
+                            : 'Not Available'}
                         </span>
                       </div>
                     )}
