@@ -346,7 +346,7 @@ const AdminRegistrationsPage: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#2B3B32]">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-[#E6EFE8] text-[#75E0B0] flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-lg bg-[#173D30] text-[#75E0B0] flex items-center justify-center shrink-0">
             <UserPlus className="w-5 h-5" />
           </div>
           <div>
@@ -390,7 +390,7 @@ const AdminRegistrationsPage: React.FC = () => {
       <section className="fv-card p-5 sm:p-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
-            <div className="w-9 h-9 rounded-lg bg-[#E6EFE8] text-[#75E0B0] flex items-center justify-center flex-shrink-0">
+            <div className="w-9 h-9 rounded-lg bg-[#173D30] text-[#75E0B0] flex items-center justify-center flex-shrink-0">
               <Link2 className="w-4 h-4" />
             </div>
             <div>
@@ -469,7 +469,7 @@ const AdminRegistrationsPage: React.FC = () => {
         <div
           className={`px-4 py-3 rounded-lg border text-xs font-medium flex items-center justify-between gap-3 ${
             banner.type === 'success'
-              ? 'bg-[#E6EFE8]/60 border-[#75E0B0]/35 text-[#75E0B0]'
+              ? 'bg-[#173D30]/70 border-[#75E0B0]/35 text-[#75E0B0]'
               : 'bg-red-500/10 border-red-500/30 text-red-300'
           }`}
         >
@@ -682,7 +682,7 @@ const AdminRegistrationsPage: React.FC = () => {
                             <span
                               className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-semibold border ${
                                 r.status === 'APPROVED'
-                                  ? 'bg-[#E6EFE8] text-[#75E0B0] border-[#75E0B0]/35'
+                                  ? 'bg-[#173D30] text-[#75E0B0] border-[#75E0B0]/35'
                                   : r.status === 'REJECTED'
                                   ? 'bg-red-500/10 text-red-300 border-red-500/30'
                                   : 'bg-[#E6AD62]/15 text-[#E6AD62] border-[#E6AD62]/35'
@@ -708,7 +708,7 @@ const AdminRegistrationsPage: React.FC = () => {
                                     title="Approve registration"
                                     disabled={approveMutation.isPending}
                                     onClick={() => approveMutation.mutate(r.id)}
-                                    className="p-1.5 rounded bg-[#E6EFE8] text-[#75E0B0] hover:bg-[#1E4D3D]"
+                                    className="p-1.5 rounded bg-[#173D30] text-[#75E0B0] hover:bg-[#1E4D3D]"
                                   >
                                     <CheckCircle2 className="w-3.5 h-3.5" />
                                   </button>

@@ -281,7 +281,7 @@ const ServerExcelModal: React.FC<ServerExcelModalProps> = ({
                 className={`w-10 h-10 rounded-lg border flex items-center justify-center ${
                   mode === 'delete'
                     ? 'bg-red-500/10 border-red-500/30 text-red-300'
-                    : 'bg-[#E6EFE8] border-[#75E0B0]/35 text-[#75E0B0]'
+                    : 'bg-[#173D30] border-[#75E0B0]/35 text-[#75E0B0]'
                 }`}
               >
                 {mode === 'delete' ? <Trash2 className="w-5 h-5" /> : <FileSpreadsheet className="w-5 h-5" />}
@@ -323,7 +323,7 @@ const ServerExcelModal: React.FC<ServerExcelModalProps> = ({
                     active
                       ? tab.id === 'delete'
                         ? 'bg-red-500/10 text-red-300 border-red-500/30'
-                        : 'bg-[#E6EFE8] text-[#75E0B0] border-[#75E0B0]/35'
+                        : 'bg-[#173D30] text-[#75E0B0] border-[#75E0B0]/35'
                       : 'bg-[#1D2D25] text-[#A1B0A7] border-[#2B3B32] hover:text-[#F2F6F3]'
                   }`}
                 >
@@ -427,7 +427,7 @@ const ServerExcelModal: React.FC<ServerExcelModalProps> = ({
                   className={`w-12 h-12 rounded-lg border flex items-center justify-center mx-auto mb-3 ${
                     mode === 'delete'
                       ? 'bg-red-500/10 border-red-500/30 text-red-300'
-                      : 'bg-[#E6EFE8] border-[#75E0B0]/35 text-[#75E0B0]'
+                      : 'bg-[#173D30] border-[#75E0B0]/35 text-[#75E0B0]'
                   }`}
                 >
                   <Upload className="w-6 h-6" />
@@ -482,7 +482,7 @@ const ServerExcelModal: React.FC<ServerExcelModalProps> = ({
                       }}
                       className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
                         previewFilter === tab
-                          ? 'bg-[#E6EFE8] text-[#75E0B0] border-[#75E0B0]/35'
+                          ? 'bg-[#173D30] text-[#75E0B0] border-[#75E0B0]/35'
                           : 'bg-[#1D2D25] text-[#A1B0A7] border-[#2B3B32] hover:text-[#F2F6F3]'
                       }`}
                     >

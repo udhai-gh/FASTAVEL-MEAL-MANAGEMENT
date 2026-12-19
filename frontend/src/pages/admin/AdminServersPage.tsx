@@ -93,7 +93,20 @@ const AdminServersPage: React.FC = () => {
 
   const toggleMutation = useMutation({
     mutationFn: (id: number) => adminService.toggleServerStatus(id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin-servers'] }),
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ['admin-servers'] });
+      setActionBanner({
+        type: 'success',
+        message: res.data?.message || 'Food server status updated.',
+      });
+    },
+    onError: (err: unknown) => {
+      const e = err as { response?: { data?: { error?: { message?: string } } } };
+      setActionBanner({
+        type: 'error',
+        message: e?.response?.data?.error?.message || 'Unable to update food server status.',
+      });
+    },
   });
 
   const deleteMutation = useMutation({
@@ -160,7 +173,7 @@ const AdminServersPage: React.FC = () => {
       {/* Servers — Excel Management */}
       <div className="fv-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-[#E6EFE8] text-[#75E0B0] flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-lg bg-[#173D30] text-[#75E0B0] flex items-center justify-center shrink-0">
             <FileSpreadsheet className="w-4 h-4" />
           </div>
           <div>
@@ -205,7 +218,7 @@ const AdminServersPage: React.FC = () => {
         <div
           className={`flex items-center justify-between gap-3 p-3.5 rounded-lg border text-xs font-medium ${
             actionBanner.type === 'success'
-              ? 'bg-[#E6EFE8]/60 border-[#75E0B0]/35 text-[#75E0B0]'
+              ? 'bg-[#173D30]/70 border-[#75E0B0]/35 text-[#75E0B0]'
               : 'bg-red-500/10 border-red-500/30 text-red-300'
           }`}
         >
@@ -271,6 +284,7 @@ const AdminServersPage: React.FC = () => {
                         <Edit2 className="w-3.5 h-3.5" />
                       </button>
                       <button
+                        type="button"
                         onClick={() => toggleMutation.mutate(srv.id)}
                         disabled={isBusy}
                         title={srv.is_active ? 'Deactivate' : 'Activate'}

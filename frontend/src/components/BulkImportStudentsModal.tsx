@@ -336,7 +336,7 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
                 className={`w-10 h-10 rounded-lg border flex items-center justify-center ${
                   mode === 'delete'
                     ? 'bg-red-500/10 border-red-500/30 text-red-300'
-                    : 'bg-[#E6EFE8] border-[#75E0B0]/35 text-[#75E0B0]'
+                    : 'bg-[#173D30] border-[#75E0B0]/35 text-[#75E0B0]'
                 }`}
               >
                 {mode === 'delete' ? <Trash2 className="w-5 h-5" /> : <FileSpreadsheet className="w-5 h-5" />}
@@ -379,7 +379,7 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
                     active
                       ? tab.id === 'delete'
                         ? 'bg-red-500/10 text-red-300 border-red-500/30'
-                        : 'bg-[#E6EFE8] text-[#75E0B0] border-[#75E0B0]/35'
+                        : 'bg-[#173D30] text-[#75E0B0] border-[#75E0B0]/35'
                       : 'bg-[#1D2D25] text-[#A1B0A7] border-[#2B3B32] hover:text-[#F2F6F3]'
                   }`}
                 >
@@ -487,7 +487,7 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
                   className={`w-11 h-11 rounded-lg border flex items-center justify-center mx-auto mb-2.5 ${
                     mode === 'delete'
                       ? 'bg-red-500/10 border-red-500/30 text-red-300'
-                      : 'bg-[#E6EFE8] border-[#75E0B0]/35 text-[#75E0B0]'
+                      : 'bg-[#173D30] border-[#75E0B0]/35 text-[#75E0B0]'
                   }`}
                 >
                   <Upload className="w-5 h-5" />
@@ -615,7 +615,7 @@ const BulkImportStudentsModal: React.FC<BulkImportStudentsModalProps> = ({
                       }}
                       className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
                         previewFilter === tab
-                          ? 'bg-[#E6EFE8] text-[#75E0B0] border-[#75E0B0]/35'
+                          ? 'bg-[#173D30] text-[#75E0B0] border-[#75E0B0]/35'
                           : 'bg-[#1D2D25] text-[#A1B0A7] border-[#2B3B32] hover:text-[#F2F6F3]'
                       }`}
                     >

@@ -54,7 +54,7 @@ const SuperAdminSettingsPage: React.FC = () => {
         </div>
 
         {savedMsg && (
-          <div className="flex items-center gap-2 rounded-lg bg-[#E6EFE8]/60 border border-[#75E0B0]/35 px-3 py-2 text-xs text-[#75E0B0]">
+          <div className="flex items-center gap-2 rounded-lg bg-[#173D30]/70 border border-[#75E0B0]/35 px-3 py-2 text-xs text-[#75E0B0]">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>{savedMsg}</span>
           </div>

@@ -56,7 +56,7 @@ const MealTimingRow: React.FC<{ item: MealConfigItem }> = ({ item }) => {
             <div className="flex items-center gap-2">
               <span className="font-semibold text-sm text-[#F2F6F3]">{item.display_name}</span>
               {item.is_live_now && (
-                <span className="px-2 py-0.5 rounded bg-[#E6EFE8] text-[#75E0B0] text-[10px] font-semibold">
+                <span className="px-2 py-0.5 rounded bg-[#173D30] text-[#75E0B0] text-[10px] font-semibold">
                   ACTIVE
                 </span>
               )}
@@ -142,7 +142,7 @@ const AdminMealsPage: React.FC = () => {
       ) : (
         <div className="fv-card overflow-hidden">
           <div className="px-5 py-4 border-b border-[#2B3B32] flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-[#E6EFE8] text-[#75E0B0] flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-lg bg-[#173D30] text-[#75E0B0] flex items-center justify-center shrink-0">
               <Clock className="w-4 h-4" />
             </div>
             <div>

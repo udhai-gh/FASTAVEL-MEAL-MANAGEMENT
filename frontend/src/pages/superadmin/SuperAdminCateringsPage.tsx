@@ -139,6 +139,9 @@ const SuperAdminCateringsPage: React.FC = () => {
       setMsg({ type: 'ok', text: res.data.message || 'Catering Admin status updated.' });
       qc.invalidateQueries({ queryKey: ['super-admin-catering-admins'] });
     },
+    onError: (err: { response?: { data?: { error?: { message?: string } } } }) => {
+      setMsg({ type: 'err', text: err?.response?.data?.error?.message || 'Failed to update Catering Admin status.' });
+    },
   });
 
   const updateAdminMut = useMutation({
@@ -191,7 +194,7 @@ const SuperAdminCateringsPage: React.FC = () => {
         <div
           className={`px-4 py-3 rounded-lg border text-sm flex items-center justify-between ${
             msg.type === 'ok'
-              ? 'bg-[#E6EFE8]/60 border-[#75E0B0]/35 text-[#75E0B0]'
+              ? 'bg-[#173D30]/70 border-[#75E0B0]/35 text-[#75E0B0]'
               : 'bg-red-500/10 border-red-500/30 text-red-300'
           }`}
         >
@@ -264,7 +267,7 @@ const SuperAdminCateringsPage: React.FC = () => {
                         </td>
                         <td className="px-5 py-3.5">
                           {active ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-[#E6EFE8] text-[#75E0B0]">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-[#173D30] text-[#75E0B0] border border-[#75E0B0]/30">
                               <CheckCircle2 className="w-3.5 h-3.5" /> Active
                             </span>
                           ) : (
@@ -296,7 +299,7 @@ const SuperAdminCateringsPage: React.FC = () => {
                             className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-medium border ${
                               active
                                 ? 'bg-red-500/10 border-red-500/30 text-red-300 hover:bg-red-500/20'
-                                : 'bg-[#E6EFE8] border-[#75E0B0]/35 text-[#75E0B0] hover:bg-[#1E4D3D]'
+                                : 'bg-[#173D30] border-[#75E0B0]/35 text-[#75E0B0] hover:bg-[#1E4D3D]'
                             }`}
                           >
                             {active ? (

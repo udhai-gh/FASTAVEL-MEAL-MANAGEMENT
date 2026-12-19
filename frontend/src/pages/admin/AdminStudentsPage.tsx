@@ -176,9 +176,20 @@ const AdminStudentsPage: React.FC = () => {
 
   const toggleMutation = useMutation({
     mutationFn: (id: number) => adminService.toggleStudentStatus(id),
-    onSuccess: () => {
+    onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ['admin-students'] });
       queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] });
+      setActionBanner({
+        type: 'success',
+        message: res.data?.message || 'Student status updated.',
+      });
+    },
+    onError: (err: unknown) => {
+      const e = err as { response?: { data?: { error?: { message?: string } } } };
+      setActionBanner({
+        type: 'error',
+        message: e?.response?.data?.error?.message || 'Unable to update student status.',
+      });
     },
   });
 
@@ -408,7 +419,7 @@ const AdminStudentsPage: React.FC = () => {
       {/* Excel Management */}
       <div className="fv-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-[#E6EFE8] text-[#75E0B0] flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-lg bg-[#173D30] text-[#75E0B0] flex items-center justify-center shrink-0">
             <FileSpreadsheet className="w-4 h-4" />
           </div>
           <div>
@@ -454,7 +465,7 @@ const AdminStudentsPage: React.FC = () => {
         <div
           className={`flex items-center justify-between gap-3 p-3.5 rounded-lg border text-xs font-medium ${
             actionBanner.type === 'success'
-              ? 'bg-[#E6EFE8]/60 border-[#75E0B0]/35 text-[#75E0B0]'
+              ? 'bg-[#173D30]/70 border-[#75E0B0]/35 text-[#75E0B0]'
               : 'bg-red-500/10 border-red-500/30 text-red-300'
           }`}
         >
@@ -474,7 +485,7 @@ const AdminStudentsPage: React.FC = () => {
 
       {/* Selection Bar */}
       {selectedIds.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-lg bg-[#E6EFE8]/60 border border-[#75E0B0]/35 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-lg bg-[#173D30]/70 border border-[#75E0B0]/35 text-xs">
           <div className="flex items-center gap-2.5">
             <span className="px-2 py-0.5 rounded bg-[#75E0B0] text-[#0B120F] font-semibold">
               {selectedIds.length} selected
@@ -560,7 +571,7 @@ const AdminStudentsPage: React.FC = () => {
                       <tr
                         key={s.id}
                         className={`transition-colors ${
-                          checked ? 'bg-[#E6EFE8]/30' : 'hover:bg-[#1D2D25]/60'
+                          checked ? 'bg-[#173D30]/40' : 'hover:bg-[#1D2D25]/60'
                         }`}
                       >
                         <td className="px-4 py-3.5">
@@ -601,7 +612,7 @@ const AdminStudentsPage: React.FC = () => {
                             <span
                               className={`text-xs font-medium px-2 py-0.5 rounded-md ${
                                 s.is_active
-                                  ? 'bg-[#E6EFE8] text-[#75E0B0]'
+                                  ? 'bg-[#173D30] text-[#75E0B0] border border-[#75E0B0]/30'
                                   : 'bg-red-500/10 text-red-300 border border-red-500/30'
                               }`}
                             >
@@ -622,6 +633,7 @@ const AdminStudentsPage: React.FC = () => {
                             <Edit2 className="w-3.5 h-3.5" />
                           </button>
                           <button
+                            type="button"
                             onClick={() => toggleMutation.mutate(s.id)}
                             disabled={isBusy}
                             className="text-[#A1B0A7] hover:text-[#F2F6F3] disabled:opacity-50"
@@ -838,7 +850,7 @@ const AdminStudentsPage: React.FC = () => {
                       className={`py-2 rounded-lg border text-xs font-semibold transition-colors ${
                         form.food_category === cat
                           ? cat === 'VEG'
-                            ? 'border-[#75E0B0]/50 bg-[#E6EFE8] text-[#75E0B0]'
+                            ? 'border-[#75E0B0]/50 bg-[#173D30] text-[#75E0B0]'
                             : 'border-[#E6AD62] bg-[#E6AD62]/15 text-[#E6AD62]'
                           : 'border-[#2B3B32] bg-[#17231E] text-[#A1B0A7]'
                       }`}

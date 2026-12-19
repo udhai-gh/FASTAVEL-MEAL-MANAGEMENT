@@ -187,13 +187,13 @@ const AdminWeeklyMenuPage: React.FC = () => {
       {/* Header */}
       <div className="fv-card p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">
-          <div className="w-10 h-10 rounded-lg bg-[#E6EFE8] text-[#75E0B0] flex items-center justify-center flex-shrink-0">
+          <div className="w-10 h-10 rounded-lg bg-[#173D30] text-[#75E0B0] flex items-center justify-center flex-shrink-0">
             <CalendarDays className="w-5 h-5" />
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="text-xl font-semibold text-[#F2F6F3]">Weekly Mess Menu</h1>
-              <span className="px-2 py-0.5 rounded bg-[#E6EFE8] text-[#75E0B0] text-[11px] font-semibold">
+              <span className="px-2 py-0.5 rounded bg-[#173D30] text-[#75E0B0] text-[11px] font-semibold">
                 {formatShortDate(monday)} – {formatShortDate(sunday)}
               </span>
             </div>
@@ -258,7 +258,7 @@ const AdminWeeklyMenuPage: React.FC = () => {
           className={`p-3.5 rounded-lg border text-xs font-medium flex items-center gap-2 ${
             errorMsg
               ? 'bg-red-500/10 border-red-500/30 text-red-300'
-              : 'bg-[#E6EFE8]/60 border-[#75E0B0]/35 text-[#75E0B0]'
+              : 'bg-[#173D30]/70 border-[#75E0B0]/35 text-[#75E0B0]'
           }`}
         >
           <CheckCircle2 className="w-4 h-4 flex-shrink-0" />

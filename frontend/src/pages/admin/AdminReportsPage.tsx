@@ -298,7 +298,7 @@ const AdminRejectedAuditPage: React.FC = () => {
                   className="px-5 py-3.5 flex items-start justify-between gap-4 hover:bg-[#1D2D25]/60 transition-colors"
                 >
                   <div>
-                    <span className="inline-block px-2 py-0.5 rounded bg-[#E6EFE8] text-[#75E0B0] font-mono text-[11px] font-semibold">
+                    <span className="inline-block px-2 py-0.5 rounded bg-[#173D30] text-[#75E0B0] font-mono text-[11px] font-semibold">
                       {a.action}
                     </span>
                     <p className="text-xs text-[#A1B0A7] mt-1">

@@ -56,7 +56,7 @@ const AdminCateringProfilePage: React.FC = () => {
       ) : (
         <div className="fv-card p-6 space-y-5">
           <div className="flex items-center gap-3 pb-4 border-b border-[#2B3B32]">
-            <div className="w-10 h-10 rounded-lg bg-[#E6EFE8] text-[#75E0B0] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-lg bg-[#173D30] text-[#75E0B0] flex items-center justify-center shrink-0">
               <Building2 className="w-5 h-5" />
             </div>
             <div>
@@ -69,7 +69,7 @@ const AdminCateringProfilePage: React.FC = () => {
             <div
               className={`px-3.5 py-2.5 rounded-lg border text-xs flex items-center gap-2 ${
                 msg.type === 'ok'
-                  ? 'bg-[#E6EFE8]/60 border-[#75E0B0]/35 text-[#75E0B0]'
+                  ? 'bg-[#173D30]/70 border-[#75E0B0]/35 text-[#75E0B0]'
                   : 'bg-red-500/10 border-red-500/30 text-red-300'
               }`}
             >

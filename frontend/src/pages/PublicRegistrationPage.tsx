@@ -208,7 +208,7 @@ const PublicRegistrationPage: React.FC = () => {
             </div>
           </div>
         ) : submittedData ? (
-          <div className="p-6 rounded-lg bg-[#E6EFE8]/50 border border-[#75E0B0]/35 space-y-3 text-center">
+          <div className="p-6 rounded-lg bg-[#173D30]/60 border border-[#75E0B0]/35 space-y-3 text-center">
             <CheckCircle2 className="w-10 h-10 text-[#75E0B0] mx-auto" />
             <h2 className="text-base font-semibold text-[#F2F6F3]">Registration Submitted</h2>
             <p className="text-xs text-[#A1B0A7]">
@@ -333,7 +333,7 @@ const PublicRegistrationPage: React.FC = () => {
                       className={`py-2 rounded-lg border text-xs font-semibold transition-colors ${
                         foodCategory === opt.value
                           ? opt.value === 'VEG'
-                            ? 'border-[#75E0B0] bg-[#E6EFE8] text-[#75E0B0]'
+                            ? 'border-[#75E0B0] bg-[#173D30] text-[#75E0B0]'
                             : 'border-[#E6AD62] bg-[#F7EAE3] text-[#E6AD62]'
                           : 'border-[#2B3B32] bg-[#101916] text-[#A1B0A7] hover:bg-[#1D2D25]'
                       }`}
@@ -366,7 +366,7 @@ const PublicRegistrationPage: React.FC = () => {
                   </div>
                 ) : (
                   <div className="space-y-1.5 py-2">
-                    <div className="w-10 h-10 rounded-lg bg-[#E6EFE8] text-[#75E0B0] flex items-center justify-center mx-auto">
+                    <div className="w-10 h-10 rounded-lg bg-[#173D30] text-[#75E0B0] flex items-center justify-center mx-auto">
                       <Camera className="w-5 h-5" />
                     </div>
                     <p className="text-xs font-semibold text-[#F2F6F3]">Click to upload passport-style photo</p>

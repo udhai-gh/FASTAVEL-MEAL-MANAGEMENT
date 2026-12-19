@@ -1255,19 +1255,22 @@ adminRouter.put('/servers/:serverId', async (c) => {
   if (dup) throw new ApiError(409, 'DUPLICATE_SERVER', 'Another account already uses this server code or email.');
 
   const nowIso = nowUtcIso();
+  const statusStr = active === 1 ? 'ACTIVE' : 'INACTIVE';
   const userUpdateStmt = newPassword
-    ? c.env.DB.prepare('UPDATE users SET username = ?, email = ?, password_hash = ?, is_active = ?, updated_at = ? WHERE id = ?').bind(
+    ? c.env.DB.prepare('UPDATE users SET username = ?, email = ?, password_hash = ?, is_active = ?, account_status = ?, updated_at = ? WHERE id = ?').bind(
         serverCode,
         email,
         await hashPassword(newPassword),
         active,
+        statusStr,
         nowIso,
         srv.user_id
       )
-    : c.env.DB.prepare('UPDATE users SET username = ?, email = ?, is_active = ?, updated_at = ? WHERE id = ?').bind(
+    : c.env.DB.prepare('UPDATE users SET username = ?, email = ?, is_active = ?, account_status = ?, updated_at = ? WHERE id = ?').bind(
         serverCode,
         email,
         active,
+        statusStr,
         nowIso,
         srv.user_id
       );
@@ -1302,9 +1305,15 @@ adminRouter.patch('/servers/:serverId/status', async (c) => {
   const body = await c.req.json<{ is_active?: boolean }>().catch(() => ({} as { is_active?: boolean }));
   const active = typeof body.is_active === 'boolean' ? (body.is_active ? 1 : 0) : srv.is_active === 1 ? 0 : 1;
   const nowIso = nowUtcIso();
+  const statusStr = active === 1 ? 'ACTIVE' : 'INACTIVE';
   await c.env.DB.batch([
     c.env.DB.prepare('UPDATE food_servers SET is_active = ?, updated_at = ? WHERE id = ?').bind(active, nowIso, id),
-    c.env.DB.prepare('UPDATE users SET is_active = ?, updated_at = ? WHERE id = ?').bind(active, nowIso, srv.user_id),
+    c.env.DB.prepare('UPDATE users SET is_active = ?, account_status = ?, updated_at = ? WHERE id = ?').bind(
+      active,
+      statusStr,
+      nowIso,
+      srv.user_id
+    ),
   ]);
   return c.json({
     success: true,

@@ -208,7 +208,7 @@ const ChangePasswordPage: React.FC<ChangePasswordPageProps> = ({ role }) => {
 
       <div className="fv-card overflow-hidden">
         <div className="px-6 py-4 border-b border-[#2B3B32] flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-[#E6EFE8] text-[#75E0B0] flex items-center justify-center flex-shrink-0">
+          <div className="w-9 h-9 rounded-lg bg-[#173D30] text-[#75E0B0] flex items-center justify-center flex-shrink-0">
             <KeyRound className="w-4 h-4" />
           </div>
           <div>
@@ -232,7 +232,7 @@ const ChangePasswordPage: React.FC<ChangePasswordPageProps> = ({ role }) => {
           )}
 
           {success && (
-            <div className="flex items-start gap-2.5 rounded-lg bg-[#E6EFE8]/60 border border-[#75E0B0]/35 px-3.5 py-2.5 text-xs text-[#75E0B0]">
+            <div className="flex items-start gap-2.5 rounded-lg bg-[#173D30]/70 border border-[#75E0B0]/35 px-3.5 py-2.5 text-xs text-[#75E0B0]">
               <CheckCircle2 className="w-4 h-4 text-[#75E0B0] flex-shrink-0 mt-0.5" />
               <span>{success}</span>
             </div>
