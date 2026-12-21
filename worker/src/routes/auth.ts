@@ -427,7 +427,50 @@ async function handleLogin(
     user.password_hash = upgradedHash;
   }
 
-  await resolveDisplayNameAndValidate(env.DB, user);
+  const displayName = await resolveDisplayNameAndValidate(env.DB, user);
+  const hasValidEmail = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test((user.email || '').trim());
+
+  let requireOtp = false;
+  if (user.role === 'SUPER_ADMIN') {
+    requireOtp = true;
+  } else if (user.role === 'STUDENT') {
+    requireOtp = hasValidEmail;
+  } else if (user.role === 'ADMIN' || user.role === 'FOOD_SERVER') {
+    if (hasValidEmail && user.catering_id) {
+      const otpSetting = await env.DB.prepare(
+        'SELECT setting_value FROM platform_settings WHERE setting_key = ?'
+      )
+        .bind(`catering_${user.catering_id}_staff_otp_enabled`)
+        .first<{ setting_value: string }>();
+      requireOtp = otpSetting?.setting_value === '1';
+    }
+  }
+
+  if (!requireOtp) {
+    const nowIso = nowUtcIso();
+    const wasFirstLogin = user.first_login_completed !== 1;
+    await env.DB.prepare(
+      'UPDATE users SET first_login_completed = 1, last_login_at = ?, updated_at = ? WHERE id = ?'
+    )
+      .bind(nowIso, nowIso, user.id)
+      .run();
+    if (user.role === 'STUDENT') {
+      await env.DB.prepare('UPDATE students SET first_login_completed = 1, updated_at = ? WHERE user_id = ?')
+        .bind(nowIso, user.id)
+        .run();
+    }
+    user.first_login_completed = 1;
+    await logAudit(env.DB, {
+      action: wasFirstLogin ? 'LOGIN_SUCCESS_FIRST_LOGIN' : 'LOGIN_SUCCESS',
+      userId: user.id,
+      entityType: 'User',
+      entityId: String(user.id),
+      ip,
+      ua,
+      metadata: { role: user.role, username: user.username, otp_skipped: true },
+    });
+    return issueTokens(env, user, displayName, { first_login: wasFirstLogin });
+  }
 
   const { otpId, challengeToken } = await createAndSendOtp(env, user, 'LOGIN');
   await logAudit(env.DB, {

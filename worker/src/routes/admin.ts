@@ -1182,17 +1182,21 @@ adminRouter.post('/servers', async (c) => {
   const code = body.server_code?.trim().toLowerCase() || '';
   const name = body.name?.trim() || '';
   const counter = body.counter_name?.trim() || 'Main Counter';
-  const email = (body.email?.trim() || `${code}@server.fastavel.edu`).toLowerCase();
+  const email = (body.email?.trim() || '').toLowerCase();
   const pw = body.password || '';
-  if (!ID_CODE_RE.test(code) || name.length < 2 || !EMAIL_RE.test(email) || pw.length < 6) {
-    throw new ApiError(422, 'VALIDATION_ERROR', 'Valid server_code, name, email, and password (>=6 chars) are required.');
+  if (!ID_CODE_RE.test(code) || name.length < 2 || (email && !EMAIL_RE.test(email)) || pw.length < 6) {
+    throw new ApiError(422, 'VALIDATION_ERROR', 'Valid server_code, name, and password (>=6 chars) are required. If email is provided, it must be valid.');
   }
 
-  const dup = await c.env.DB.prepare(
-    'SELECT id FROM users WHERE catering_id = ? AND (LOWER(username) = ? OR LOWER(email) = ?)'
-  )
-    .bind(cateringId, code, email)
-    .first<{ id: number }>();
+  const dup = email
+    ? await c.env.DB.prepare(
+        'SELECT id FROM users WHERE catering_id = ? AND (LOWER(username) = ? OR LOWER(email) = ?)'
+      )
+        .bind(cateringId, code, email)
+        .first<{ id: number }>()
+    : await c.env.DB.prepare('SELECT id FROM users WHERE catering_id = ? AND LOWER(username) = ?')
+        .bind(cateringId, code)
+        .first<{ id: number }>();
   if (dup) throw new ApiError(409, 'DUPLICATE_SERVER', 'Server code or email already exists.');
 
   const pwHash = await hashPassword(pw);
@@ -1237,21 +1241,25 @@ adminRouter.put('/servers/:serverId', async (c) => {
   }>();
   const serverCode = body.server_code?.trim() || srv.server_code;
   const name = body.name?.trim() || srv.name;
-  const email = (body.email?.trim() || srv.email).toLowerCase();
+  const email = body.email !== undefined ? body.email.trim().toLowerCase() : (srv.email || '').toLowerCase();
   const counter = body.counter_name?.trim() || srv.counter_name;
   const active = body.is_active !== undefined ? (body.is_active ? 1 : 0) : srv.is_active;
   const newPassword = body.password?.trim() || '';
-  if (!ID_CODE_RE.test(serverCode) || name.length < 2 || !EMAIL_RE.test(email)) {
-    throw new ApiError(422, 'VALIDATION_ERROR', 'Valid server code, name, and email are required.');
+  if (!ID_CODE_RE.test(serverCode) || name.length < 2 || (email && !EMAIL_RE.test(email))) {
+    throw new ApiError(422, 'VALIDATION_ERROR', 'Valid server code and name are required. If email is provided, it must be valid.');
   }
   if (newPassword && newPassword.length < 6) {
     throw new ApiError(422, 'VALIDATION_ERROR', 'Password must be at least 6 characters.');
   }
-  const dup = await c.env.DB.prepare(
-    'SELECT id FROM users WHERE catering_id = ? AND (LOWER(username) = LOWER(?) OR LOWER(email) = ?) AND id != ?'
-  )
-    .bind(cateringId, serverCode, email, srv.user_id)
-    .first<{ id: number }>();
+  const dup = email
+    ? await c.env.DB.prepare(
+        'SELECT id FROM users WHERE catering_id = ? AND (LOWER(username) = LOWER(?) OR LOWER(email) = ?) AND id != ?'
+      )
+        .bind(cateringId, serverCode, email, srv.user_id)
+        .first<{ id: number }>()
+    : await c.env.DB.prepare('SELECT id FROM users WHERE catering_id = ? AND LOWER(username) = LOWER(?) AND id != ?')
+        .bind(cateringId, serverCode, srv.user_id)
+        .first<{ id: number }>();
   if (dup) throw new ApiError(409, 'DUPLICATE_SERVER', 'Another account already uses this server code or email.');
 
   const nowIso = nowUtcIso();
@@ -3120,6 +3128,11 @@ adminRouter.get('/catering-profile', async (c) => {
       updated_at: string;
     }>();
   if (!cat) throw new ApiError(404, 'NOT_FOUND', 'Catering not found.');
+  const staffOtpRow = await c.env.DB.prepare(
+    'SELECT setting_value FROM platform_settings WHERE setting_key = ?'
+  )
+    .bind(`catering_${cateringId}_staff_otp_enabled`)
+    .first<{ setting_value: string }>();
   return c.json({
     success: true,
     data: {
@@ -3131,6 +3144,7 @@ adminRouter.get('/catering-profile', async (c) => {
       address: cat.address,
       status: cat.status,
       is_active: cat.is_active === 1,
+      staff_otp_enabled: staffOtpRow?.setting_value === '1',
       created_at: cat.created_at,
       updated_at: cat.updated_at,
     },
@@ -3146,6 +3160,7 @@ adminRouter.put('/catering-profile', async (c) => {
     contact_email?: string | null;
     contact_phone?: string | null;
     address?: string | null;
+    staff_otp_enabled?: boolean;
   }>();
   const cat = await c.env.DB.prepare('SELECT * FROM caterings WHERE id = ?')
     .bind(cateringId)
@@ -3176,11 +3191,31 @@ adminRouter.put('/catering-profile', async (c) => {
     .bind(name, contactEmail, contactPhone, address, nowIso, cateringId)
     .run();
 
+  const staffOtpKey = `catering_${cateringId}_staff_otp_enabled`;
+  let staffOtpEnabled = false;
+  if (typeof body.staff_otp_enabled === 'boolean') {
+    staffOtpEnabled = body.staff_otp_enabled;
+    await c.env.DB.prepare(
+      `INSERT INTO platform_settings (setting_key, setting_value, updated_at)
+       VALUES (?, ?, ?)
+       ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value, updated_at = excluded.updated_at`
+    )
+      .bind(staffOtpKey, staffOtpEnabled ? '1' : '0', nowIso)
+      .run();
+  } else {
+    const existingOtp = await c.env.DB.prepare(
+      'SELECT setting_value FROM platform_settings WHERE setting_key = ?'
+    )
+      .bind(staffOtpKey)
+      .first<{ setting_value: string }>();
+    staffOtpEnabled = existingOtp?.setting_value === '1';
+  }
+
   await c.env.DB.prepare(
     `INSERT INTO audit_logs (catering_id, user_id, action, entity_type, entity_id, metadata_json, created_at)
      VALUES (?, ?, 'CATERING_PROFILE_UPDATED', 'Catering', ?, ?, ?)`
   )
-    .bind(cateringId, admin.id, String(cateringId), JSON.stringify({ name }), nowIso)
+    .bind(cateringId, admin.id, String(cateringId), JSON.stringify({ name, staff_otp_enabled: staffOtpEnabled }), nowIso)
     .run();
 
   return c.json({
@@ -3194,6 +3229,7 @@ adminRouter.put('/catering-profile', async (c) => {
       address,
       status: cat.status,
       is_active: cat.is_active === 1,
+      staff_otp_enabled: staffOtpEnabled,
       created_at: cat.created_at,
       updated_at: nowIso,
     },

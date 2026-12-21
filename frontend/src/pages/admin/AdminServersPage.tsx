@@ -260,7 +260,7 @@ const AdminServersPage: React.FC = () => {
                   <tr key={srv.id} className="hover:bg-[#1D2D25]/60 transition-colors">
                     <td className="px-5 py-3.5 font-mono text-xs font-semibold text-[#75E0B0]">{srv.server_code}</td>
                     <td className="px-5 py-3.5 font-medium text-[#F2F6F3]">{srv.name}</td>
-                    <td className="px-5 py-3.5 text-xs text-[#A1B0A7]">{srv.email}</td>
+                    <td className="px-5 py-3.5 text-xs text-[#A1B0A7]">{srv.email || '—'}</td>
                     <td className="px-5 py-3.5 text-xs text-[#F2F6F3]">{srv.counter_name}</td>
                     <td className="px-5 py-3.5">
                       <span
@@ -358,13 +358,12 @@ const AdminServersPage: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="fv-label">Email Address (for OTP)</label>
+                <label className="fv-label">Email Address (Optional)</label>
                 <input
-                  required
                   type="email"
                   value={form.email}
                   onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-                  placeholder="server03@fastavel.edu"
+                  placeholder="Optional (leave blank if not needed)"
                   className="fv-input"
                 />
               </div>

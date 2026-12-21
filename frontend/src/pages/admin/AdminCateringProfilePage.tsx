@@ -9,7 +9,13 @@ import type { CateringItem } from '../../types';
 const AdminCateringProfilePage: React.FC = () => {
   const qc = useQueryClient();
   const { refreshUser } = useAuth();
-  const [form, setForm] = useState({ name: '', contact_email: '', contact_phone: '', address: '' });
+  const [form, setForm] = useState({
+    name: '',
+    contact_email: '',
+    contact_phone: '',
+    address: '',
+    staff_otp_enabled: false,
+  });
   const [msg, setMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const { data: profile, isLoading } = useQuery<CateringItem>({
@@ -24,6 +30,7 @@ const AdminCateringProfilePage: React.FC = () => {
         contact_email: profile.contact_email || '',
         contact_phone: profile.contact_phone || '',
         address: profile.address || '',
+        staff_otp_enabled: Boolean(profile.staff_otp_enabled),
       });
     }
   }, [profile]);
@@ -111,6 +118,26 @@ const AdminCateringProfilePage: React.FC = () => {
                 onChange={(e) => setForm({ ...form, address: e.target.value })}
                 className="fv-input"
               />
+            </div>
+
+            <div className="rounded-lg border border-[#2B3B32] bg-[#101916]/60 p-3.5 flex items-center justify-between gap-4">
+              <div>
+                <p className="text-sm font-medium text-[#F2F6F3]">Admin &amp; Server Email OTP Verification</p>
+                <p className="text-xs text-[#A1B0A7] mt-0.5">
+                  When enabled, Catering Admin and Food Server logins require email OTP if an email address is available.
+                </p>
+              </div>
+              <label className="inline-flex items-center gap-2 cursor-pointer shrink-0">
+                <input
+                  type="checkbox"
+                  checked={form.staff_otp_enabled}
+                  onChange={(e) => setForm({ ...form, staff_otp_enabled: e.target.checked })}
+                  className="w-4 h-4 accent-[#75E0B0]"
+                />
+                <span className="text-xs font-semibold text-[#F2F6F3]">
+                  {form.staff_otp_enabled ? 'Enabled' : 'Disabled'}
+                </span>
+              </label>
             </div>
           </div>
 

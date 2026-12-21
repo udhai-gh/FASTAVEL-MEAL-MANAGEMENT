@@ -259,6 +259,7 @@ export const adminService = {
     contact_email?: string | null;
     contact_phone?: string | null;
     address?: string | null;
+    staff_otp_enabled?: boolean;
   }) => api.put('/admin/catering-profile', payload),
 };
 

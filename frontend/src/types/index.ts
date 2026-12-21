@@ -52,6 +52,7 @@ export interface CateringItem {
   address?: string | null;
   status: 'ACTIVE' | 'SUSPENDED' | string;
   is_active: boolean;
+  staff_otp_enabled?: boolean;
   student_count?: number;
   server_count?: number;
   admin_count?: number;
