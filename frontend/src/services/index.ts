@@ -55,12 +55,10 @@ export const studentService = {
   generateMealQR: (mealType: MealType) => api.post(`/student/meals/${mealType}/qr`),
   getHistory: () => api.get('/student/meals/history'),
   listComplaints: () => api.get('/student/complaints'),
-  submitComplaint: (payload: {
-    meal_type: string;
-    meal_date: string;
-    subject: string;
-    description: string;
-  }) => api.post('/student/complaints', payload),
+  submitComplaint: (formData: FormData) =>
+    api.post('/student/complaints', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }),
 };
 
 export const serverService = {

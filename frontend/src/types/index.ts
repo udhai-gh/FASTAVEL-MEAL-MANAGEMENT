@@ -678,6 +678,7 @@ export interface FoodComplaintItem {
   meal_date: string;
   subject: string;
   description: string;
+  photo_url?: string | null;
   status: ComplaintStatus;
   admin_reply: string;
   resolved_at: string | null;

@@ -345,7 +345,7 @@ studentRouter.get('/complaints', async (c) => {
   const user = c.get('user');
   const student = await loadActiveStudent(c.env.DB, user.id);
   const rows = await c.env.DB.prepare(
-    `SELECT id, meal_type, meal_date, subject, description, status, admin_reply, resolved_at, created_at, updated_at
+    `SELECT id, meal_type, meal_date, subject, description, photo_url, status, admin_reply, resolved_at, created_at, updated_at
      FROM food_complaints
      WHERE student_id = ? AND catering_id = ?
      ORDER BY created_at DESC
@@ -358,6 +358,7 @@ studentRouter.get('/complaints', async (c) => {
       meal_date: string;
       subject: string;
       description: string;
+      photo_url: string | null;
       status: string;
       admin_reply: string;
       resolved_at: string | null;
@@ -375,24 +376,61 @@ studentRouter.get('/complaints', async (c) => {
 studentRouter.post('/complaints', async (c) => {
   const user = c.get('user');
   const student = await loadActiveStudent(c.env.DB, user.id);
-  const body = await c.req.json<{
-    meal_type?: string;
-    meal_date?: string;
-    subject?: string;
-    description?: string;
-  }>();
+  const contentType = (c.req.header('content-type') || '').toLowerCase();
+
+  let rawMealType = 'GENERAL';
+  let rawMealDate = '';
+  let rawSubject = '';
+  let rawDescription = '';
+  let photoUrl: string | null = null;
+
+  if (contentType.includes('multipart/form-data')) {
+    const form = await c.req.formData();
+    rawMealType = String(form.get('meal_type') ?? 'GENERAL');
+    rawMealDate = String(form.get('meal_date') ?? '');
+    rawSubject = String(form.get('subject') ?? '');
+    rawDescription = String(form.get('description') ?? '');
+    const rawPhoto = form.get('photo') as unknown as {
+      name?: string;
+      arrayBuffer?: () => Promise<ArrayBuffer>;
+    } | null;
+    if (rawPhoto && typeof rawPhoto !== 'string' && typeof rawPhoto.arrayBuffer === 'function') {
+      const bytes = new Uint8Array(await rawPhoto.arrayBuffer());
+      if (bytes.length > 0) {
+        if (bytes.length > MAX_PROFILE_PHOTO_BYTES) {
+          throw new ApiError(413, 'FILE_TOO_LARGE', 'Complaint photo must be at most 512 KB.');
+        }
+        const mime = detectImageMime(bytes);
+        if (!mime) {
+          throw new ApiError(422, 'INVALID_FILE_TYPE', 'Only JPG, JPEG, PNG, and WEBP images are allowed.');
+        }
+        photoUrl = `data:${mime};base64,${bytesToBase64(bytes)}`;
+      }
+    }
+  } else {
+    const body = await c.req.json<{
+      meal_type?: string;
+      meal_date?: string;
+      subject?: string;
+      description?: string;
+    }>();
+    rawMealType = body.meal_type || 'GENERAL';
+    rawMealDate = body.meal_date || '';
+    rawSubject = body.subject || '';
+    rawDescription = body.description || '';
+  }
 
   const { dateStr } = getKolkataDateAndTime();
-  const mealType = (body.meal_type || 'GENERAL').trim().toUpperCase();
+  const mealType = rawMealType.trim().toUpperCase();
   if (!VALID_COMPLAINT_MEALS.has(mealType)) {
     throw new ApiError(422, 'VALIDATION_ERROR', 'Meal type must be Breakfast, Lunch, Snacks, Dinner, or General.');
   }
-  const mealDate = (body.meal_date || dateStr).trim();
+  const mealDate = (rawMealDate || dateStr).trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(mealDate)) {
     throw new ApiError(422, 'VALIDATION_ERROR', 'Valid meal date (YYYY-MM-DD) is required.');
   }
-  const subject = (body.subject || '').trim().replace(/\s+/g, ' ');
-  const description = (body.description || '').trim();
+  const subject = rawSubject.trim().replace(/\s+/g, ' ');
+  const description = rawDescription.trim();
   if (subject.length < 3 || subject.length > 120) {
     throw new ApiError(422, 'VALIDATION_ERROR', 'Subject must be 3–120 characters.');
   }
@@ -404,10 +442,22 @@ studentRouter.post('/complaints', async (c) => {
   const nowIso = nowUtcIso();
   const res = await c.env.DB.prepare(
     `INSERT INTO food_complaints
-     (catering_id, student_id, student_roll_no, student_name, meal_type, meal_date, subject, description, status, admin_reply, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', '', ?, ?)`
+     (catering_id, student_id, student_roll_no, student_name, meal_type, meal_date, subject, description, photo_url, status, admin_reply, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', '', ?, ?)`
   )
-    .bind(cateringId, student.id, student.student_id, student.name, mealType, mealDate, subject, description, nowIso, nowIso)
+    .bind(
+      cateringId,
+      student.id,
+      student.student_id,
+      student.name,
+      mealType,
+      mealDate,
+      subject,
+      description,
+      photoUrl,
+      nowIso,
+      nowIso
+    )
     .run();
 
   return c.json(
@@ -419,6 +469,7 @@ studentRouter.post('/complaints', async (c) => {
         meal_date: mealDate,
         subject,
         description,
+        photo_url: photoUrl,
         status: 'OPEN',
         admin_reply: '',
         resolved_at: null,

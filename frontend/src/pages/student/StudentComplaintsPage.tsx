@@ -1,13 +1,15 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { studentService } from '../../services';
 import { EmptyState, PageHeader, StaggerGroup, StaggerItem } from '../../components/ui';
 import {
   AlertCircle,
+  Camera,
   CheckCircle2,
   Clock,
   MessageSquareWarning,
   Send,
+  Trash2,
   UtensilsCrossed,
 } from 'lucide-react';
 import type { ComplaintMealType, ComplaintStatus, FoodComplaintItem } from '../../types';
@@ -64,13 +66,71 @@ function formatKolkataDateTime(iso: string): string {
   });
 }
 
+async function prepareComplaintPhoto(file: File): Promise<{ file: File; previewUrl: string }> {
+  const lower = file.name.toLowerCase();
+  const isPng = file.type === 'image/png' || lower.endsWith('.png');
+  const isWebp = file.type === 'image/webp' || lower.endsWith('.webp');
+  const isJpg = file.type === 'image/jpeg' || lower.endsWith('.jpg') || lower.endsWith('.jpeg');
+  if (!isPng && !isJpg && !isWebp) {
+    throw new Error('Only JPG, JPEG, PNG, and WEBP images are allowed.');
+  }
+
+  if (file.size <= 480 * 1024) {
+    return { file, previewUrl: URL.createObjectURL(file) };
+  }
+
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const objUrl = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(objUrl);
+      const maxDim = 800;
+      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        reject(new Error('Image processing failed.'));
+        return;
+      }
+      ctx.drawImage(img, 0, 0, w, h);
+      const outMime = isPng ? 'image/png' : 'image/jpeg';
+      canvas.toBlob(
+        (blob) => {
+          if (!blob) {
+            reject(new Error('Image compression failed.'));
+            return;
+          }
+          const stem = file.name.replace(/\.[^.]+$/, '') || 'complaint';
+          const ext = isPng ? 'png' : 'jpg';
+          const outFile = new File([blob], `${stem}.${ext}`, { type: outMime });
+          resolve({ file: outFile, previewUrl: URL.createObjectURL(outFile) });
+        },
+        outMime,
+        0.82
+      );
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objUrl);
+      reject(new Error('Unable to read selected image file.'));
+    };
+    img.src = objUrl;
+  });
+}
+
 const StudentComplaintsPage: React.FC = () => {
   const qc = useQueryClient();
   const defaultDate = useMemo(() => todayIstIso(), []);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [mealType, setMealType] = useState<ComplaintMealType>('LUNCH');
   const [mealDate, setMealDate] = useState<string>(defaultDate);
   const [subject, setSubject] = useState('');
   const [description, setDescription] = useState('');
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [banner, setBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const { data: complaints = [], isLoading } = useQuery<FoodComplaintItem[]>({
@@ -79,13 +139,17 @@ const StudentComplaintsPage: React.FC = () => {
   });
 
   const submitMut = useMutation({
-    mutationFn: () =>
-      studentService.submitComplaint({
-        meal_type: mealType,
-        meal_date: mealDate,
-        subject: subject.trim(),
-        description: description.trim(),
-      }),
+    mutationFn: () => {
+      const fd = new FormData();
+      fd.append('meal_type', mealType);
+      fd.append('meal_date', mealDate);
+      fd.append('subject', subject.trim());
+      fd.append('description', description.trim());
+      if (photoFile) {
+        fd.append('photo', photoFile);
+      }
+      return studentService.submitComplaint(fd);
+    },
     onSuccess: (res) => {
       setBanner({
         type: 'ok',
@@ -93,6 +157,9 @@ const StudentComplaintsPage: React.FC = () => {
       });
       setSubject('');
       setDescription('');
+      if (photoPreview) URL.revokeObjectURL(photoPreview);
+      setPhotoFile(null);
+      setPhotoPreview(null);
       qc.invalidateQueries({ queryKey: ['student-complaints'] });
     },
     onError: (err: { response?: { data?: { error?: { message?: string } } } }) => {
@@ -102,6 +169,30 @@ const StudentComplaintsPage: React.FC = () => {
       });
     },
   });
+
+  const handlePhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setBanner(null);
+    try {
+      const prepared = await prepareComplaintPhoto(file);
+      if (photoPreview) URL.revokeObjectURL(photoPreview);
+      setPhotoFile(prepared.file);
+      setPhotoPreview(prepared.previewUrl);
+    } catch (err) {
+      setBanner({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Invalid photo file.',
+      });
+    }
+  };
+
+  const clearPhoto = () => {
+    if (photoPreview) URL.revokeObjectURL(photoPreview);
+    setPhotoFile(null);
+    setPhotoPreview(null);
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -210,6 +301,50 @@ const StudentComplaintsPage: React.FC = () => {
                 />
               </div>
 
+              {/* Optional Photo Upload */}
+              <div>
+                <label className="fv-label">Attach Photo (Optional • JPG, PNG, WEBP)</label>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={handlePhotoChange}
+                  className="hidden"
+                />
+                {photoPreview ? (
+                  <div className="relative rounded-xl border border-[#E5E7E4] bg-[#FAF9F5] p-2 flex items-center gap-3">
+                    <img
+                      src={photoPreview}
+                      alt="Complaint preview"
+                      className="w-16 h-16 rounded-lg object-cover border border-[#E5E7E4] shrink-0"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-medium text-[#172B25] truncate">{photoFile?.name}</p>
+                      <p className="text-[11px] text-[#5F6E68]">
+                        {photoFile ? `${Math.round(photoFile.size / 1024)} KB` : ''}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={clearPhoto}
+                      className="p-2 rounded-lg text-red-600 hover:bg-red-50 transition-colors"
+                      title="Remove photo"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="w-full rounded-xl border border-dashed border-[#C5CCC7] bg-[#FAF9F5] hover:bg-[#E8F3EE]/50 hover:border-[#1F6E50] p-3.5 text-center transition-colors flex items-center justify-center gap-2 text-xs font-medium text-[#5F6E68]"
+                  >
+                    <Camera className="w-4 h-4 text-[#173D30]" />
+                    <span>Add photo of the food issue (optional)</span>
+                  </button>
+                )}
+              </div>
+
               <button type="submit" disabled={submitMut.isPending} className="fv-btn-primary w-full">
                 <Send className="w-4 h-4" />
                 {submitMut.isPending ? 'Sending Complaint...' : 'Send Complaint'}
@@ -268,6 +403,16 @@ const StudentComplaintsPage: React.FC = () => {
                       <p className="text-xs text-[#5F6E68] leading-relaxed whitespace-pre-line">
                         {c.description}
                       </p>
+
+                      {c.photo_url && (
+                        <div className="pt-1">
+                          <img
+                            src={c.photo_url}
+                            alt="Complaint attachment"
+                            className="w-36 h-24 rounded-lg object-cover border border-[#E5E7E4]"
+                          />
+                        </div>
+                      )}
 
                       {c.admin_reply && (
                         <div className="p-3 rounded-lg bg-[#E8F3EE] border border-[#C5DFD3] text-xs space-y-1">

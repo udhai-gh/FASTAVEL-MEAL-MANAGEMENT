@@ -285,8 +285,19 @@ const AdminComplaintsPage: React.FC = () => {
                           <p className="text-[11px] font-mono text-[#5F6E68]">{c.meal_date}</p>
                         </td>
                         <td className="px-5 py-3.5 max-w-xs">
-                          <p className="font-medium text-[#172B25] truncate">{c.subject}</p>
-                          <p className="text-xs text-[#5F6E68] truncate">{c.description}</p>
+                          <div className="flex items-center gap-2.5">
+                            {c.photo_url && (
+                              <img
+                                src={c.photo_url}
+                                alt="Attachment"
+                                className="w-9 h-9 rounded-lg object-cover border border-[#E5E7E4] shrink-0"
+                              />
+                            )}
+                            <div className="min-w-0">
+                              <p className="font-medium text-[#172B25] truncate">{c.subject}</p>
+                              <p className="text-xs text-[#5F6E68] truncate">{c.description}</p>
+                            </div>
+                          </div>
                         </td>
                         <td className="px-5 py-3.5">
                           <span
@@ -374,6 +385,15 @@ const AdminComplaintsPage: React.FC = () => {
               <p className="text-xs text-[#5F6E68] leading-relaxed whitespace-pre-line">
                 {previewItem.description}
               </p>
+              {previewItem.photo_url && (
+                <div className="pt-2">
+                  <img
+                    src={previewItem.photo_url}
+                    alt="Student complaint attachment"
+                    className="w-full max-h-64 rounded-xl object-contain bg-white border border-[#E5E7E4]"
+                  />
+                </div>
+              )}
             </div>
 
             <div className="space-y-3">

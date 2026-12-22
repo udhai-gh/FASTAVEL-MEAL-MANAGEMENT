@@ -3243,7 +3243,7 @@ adminRouter.get('/complaints', async (c) => {
   const mealFilter = (c.req.query('meal_type') || '').trim().toUpperCase();
 
   let sql = `SELECT fc.id, fc.catering_id, fc.student_id, fc.student_roll_no, fc.student_name,
-                    fc.meal_type, fc.meal_date, fc.subject, fc.description, fc.status,
+                    fc.meal_type, fc.meal_date, fc.subject, fc.description, fc.photo_url, fc.status,
                     fc.admin_reply, fc.resolved_at, fc.created_at, fc.updated_at,
                     s.department, s.hostel_name, s.food_category, s.profile_photo_url
              FROM food_complaints fc
