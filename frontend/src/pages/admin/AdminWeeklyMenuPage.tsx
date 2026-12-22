@@ -187,31 +187,31 @@ const AdminWeeklyMenuPage: React.FC = () => {
       {/* Header */}
       <div className="fv-card p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">
-          <div className="w-10 h-10 rounded-lg bg-[#173D30] text-[#75E0B0] flex items-center justify-center flex-shrink-0">
+          <div className="w-10 h-10 rounded-lg bg-[#E8F3EE] text-[#173D30] flex items-center justify-center flex-shrink-0">
             <CalendarDays className="w-5 h-5" />
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-xl font-semibold text-[#F2F6F3]">Weekly Mess Menu</h1>
-              <span className="px-2 py-0.5 rounded bg-[#173D30] text-[#75E0B0] text-[11px] font-semibold">
+              <h1 className="text-xl font-semibold text-[#172B25]">Weekly Mess Menu</h1>
+              <span className="px-2 py-0.5 rounded bg-[#E8F3EE] text-[#173D30] text-[11px] font-semibold">
                 {formatShortDate(monday)} – {formatShortDate(sunday)}
               </span>
             </div>
-            <p className="text-xs text-[#A1B0A7] mt-1">
+            <p className="text-xs text-[#5F6E68] mt-1">
               Monday – Sunday timetable • Saving automatically generates QR tokens for Snacks (Regular Dish) and Special Dishes on Breakfast, Lunch &amp; Dinner.
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center gap-2 bg-[#1D2D25]/60 border border-[#2B3B32] rounded-lg px-3 py-1.5">
-            <span className="text-[11px] font-medium text-[#A1B0A7]">Week of</span>
+          <div className="flex items-center gap-2 bg-[#FAF9F5] border border-[#E5E7E4] rounded-lg px-3 py-1.5">
+            <span className="text-[11px] font-medium text-[#5F6E68]">Week of</span>
             <input
               type="date"
               value={selectedWeekDate}
               onChange={(e) => setSelectedWeekDate(e.target.value)}
               aria-label="Select week"
-              className="bg-transparent text-xs font-mono text-[#F2F6F3] focus:outline-none"
+              className="bg-transparent text-xs font-mono text-[#172B25] focus:outline-none"
             />
           </div>
 
@@ -257,8 +257,8 @@ const AdminWeeklyMenuPage: React.FC = () => {
         <div
           className={`p-3.5 rounded-lg border text-xs font-medium flex items-center gap-2 ${
             errorMsg
-              ? 'bg-red-500/10 border-red-500/30 text-red-300'
-              : 'bg-[#173D30]/70 border-[#75E0B0]/35 text-[#75E0B0]'
+              ? 'bg-red-50 border-red-200 text-red-700'
+              : 'bg-[#E8F3EE] border-[#C5DFD3] text-[#173D30]'
           }`}
         >
           <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
@@ -269,7 +269,7 @@ const AdminWeeklyMenuPage: React.FC = () => {
       {/* Weekly Timetable Table: Monday to Sunday x Breakfast, Lunch, Snacks, Dinner */}
       <div className="fv-card overflow-hidden">
         {isLoading || !data ? (
-          <div className="p-10 text-center text-sm text-[#A1B0A7]">Loading weekly mess menu...</div>
+          <div className="p-10 text-center text-sm text-[#5F6E68]">Loading weekly mess menu...</div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm border-collapse">
@@ -283,15 +283,15 @@ const AdminWeeklyMenuPage: React.FC = () => {
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#2B3B32]">
+              <tbody className="divide-y divide-[#E5E7E4]">
                 {data.days.map((day, idx) => {
                   const rowDate = new Date(monday);
                   rowDate.setDate(monday.getDate() + idx);
                   return (
-                    <tr key={day.day_of_week} className="hover:bg-[#1D2D25]/60 transition-colors">
+                    <tr key={day.day_of_week} className="hover:bg-[#FAF9F5] transition-colors">
                       <td className="px-5 py-4 align-top">
-                        <p className="font-semibold text-[#F2F6F3]">{day.day_name}</p>
-                        <p className="text-[11px] font-mono text-[#A1B0A7] mt-0.5">{formatShortDate(rowDate)}</p>
+                        <p className="font-semibold text-[#172B25]">{day.day_name}</p>
+                        <p className="text-[11px] font-mono text-[#5F6E68] mt-0.5">{formatShortDate(rowDate)}</p>
                       </td>
 
                       {MEAL_COLS.map((col) => {
@@ -311,7 +311,7 @@ const AdminWeeklyMenuPage: React.FC = () => {
                             {isEditing ? (
                               <div className="space-y-2.5">
                                 <div>
-                                  <label className="block text-[10px] font-semibold uppercase text-[#A1B0A7] mb-1">
+                                  <label className="block text-[10px] font-semibold uppercase text-[#5F6E68] mb-1">
                                     Regular Dish
                                   </label>
                                   <textarea
@@ -326,9 +326,9 @@ const AdminWeeklyMenuPage: React.FC = () => {
                                 </div>
 
                                 {!isSnacks && (
-                                  <div className="pt-2 border-t border-[#2B3B32] space-y-2">
+                                  <div className="pt-2 border-t border-[#E5E7E4] space-y-2">
                                     <div>
-                                      <label className="block text-[10px] font-semibold uppercase text-[#75E0B0] mb-1">
+                                      <label className="block text-[10px] font-semibold uppercase text-[#173D30] mb-1">
                                         Veg Special Dish
                                       </label>
                                       <input
@@ -342,7 +342,7 @@ const AdminWeeklyMenuPage: React.FC = () => {
                                       />
                                     </div>
                                     <div>
-                                      <label className="block text-[10px] font-semibold uppercase text-[#E6AD62] mb-1">
+                                      <label className="block text-[10px] font-semibold uppercase text-[#B45309] mb-1">
                                         Non-Veg Special Dish
                                       </label>
                                       <input
@@ -361,18 +361,18 @@ const AdminWeeklyMenuPage: React.FC = () => {
                             ) : (
                               <div className="space-y-2">
                                 {regularList.length === 0 && !hasVegSpecial && !hasNonVegSpecial ? (
-                                  <span className="text-xs italic text-[#A1B0A7]/70">Not scheduled</span>
+                                  <span className="text-xs italic text-[#5F6E68]/70">Not scheduled</span>
                                 ) : (
                                   <>
                                     {regularList.length > 0 && (
                                       <div>
-                                        <p className="text-[10px] font-semibold uppercase text-[#A1B0A7] mb-1">
+                                        <p className="text-[10px] font-semibold uppercase text-[#5F6E68] mb-1">
                                           Regular Dish
                                         </p>
                                         <ul className="space-y-1">
                                           {regularList.map((dish, dIdx) => (
-                                            <li key={dIdx} className="flex items-start gap-1.5 text-xs text-[#F2F6F3]">
-                                              <UtensilsCrossed className="w-3 h-3 text-[#75E0B0] flex-shrink-0 mt-0.5" />
+                                            <li key={dIdx} className="flex items-start gap-1.5 text-xs text-[#172B25]">
+                                              <UtensilsCrossed className="w-3 h-3 text-[#173D30] flex-shrink-0 mt-0.5" />
                                               <span>{dish}</span>
                                             </li>
                                           ))}
@@ -381,25 +381,25 @@ const AdminWeeklyMenuPage: React.FC = () => {
                                     )}
 
                                     {(hasVegSpecial || hasNonVegSpecial) && (
-                                      <div className="pt-2 border-t border-[#2B3B32] space-y-1.5">
+                                      <div className="pt-2 border-t border-[#E5E7E4] space-y-1.5">
                                         {hasVegSpecial && (
                                           <div>
-                                            <span className="text-[10px] font-semibold uppercase text-[#75E0B0] flex items-center gap-1">
+                                            <span className="text-[10px] font-semibold uppercase text-[#173D30] flex items-center gap-1">
                                               <Sparkles className="w-3 h-3" />
                                               Veg Special Dish
                                             </span>
-                                            <p className="text-xs font-medium text-[#F2F6F3] mt-0.5">
+                                            <p className="text-xs font-medium text-[#172B25] mt-0.5">
                                               {val.veg_special_dish}
                                             </p>
                                           </div>
                                         )}
                                         {hasNonVegSpecial && (
                                           <div>
-                                            <span className="text-[10px] font-semibold uppercase text-[#E6AD62] flex items-center gap-1">
+                                            <span className="text-[10px] font-semibold uppercase text-[#B45309] flex items-center gap-1">
                                               <Sparkles className="w-3 h-3" />
                                               Non-Veg Special Dish
                                             </span>
-                                            <p className="text-xs font-medium text-[#F2F6F3] mt-0.5">
+                                            <p className="text-xs font-medium text-[#172B25] mt-0.5">
                                               {val.non_veg_special_dish}
                                             </p>
                                           </div>

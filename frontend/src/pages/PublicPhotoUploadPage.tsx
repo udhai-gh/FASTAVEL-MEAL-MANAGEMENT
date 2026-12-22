@@ -142,40 +142,40 @@ const PublicPhotoUploadPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#101916] text-[#F2F6F3] flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-[#17231E] border border-[#2B3B32] rounded-xl shadow-[0_2px_8px_rgba(23,43,37,0.06)] p-6 sm:p-7 space-y-6">
-        <div className="flex items-center gap-3 pb-4 border-b border-[#2B3B32]">
-          <div className="w-10 h-10 rounded-lg bg-[#173D30] text-[#75E0B0] border border-[#75E0B0]/30 flex items-center justify-center shrink-0">
+    <div className="min-h-screen bg-[#F6F5F0] text-[#172B25] flex items-center justify-center p-4">
+      <div className="w-full max-w-md bg-white border border-[#E5E7E4] rounded-xl shadow-[0_2px_8px_rgba(23,43,37,0.06)] p-6 sm:p-7 space-y-6">
+        <div className="flex items-center gap-3 pb-4 border-b border-[#E5E7E4]">
+          <div className="w-10 h-10 rounded-lg bg-[#E8F3EE] text-[#173D30] border border-[#C5DFD3] flex items-center justify-center shrink-0">
             <Utensils className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-lg font-semibold text-[#F2F6F3]">Fastavel Photo Upload</h1>
-            <p className="text-xs text-[#A1B0A7]">Student Hostel Meal Pass Photo Collection</p>
+            <h1 className="text-lg font-semibold text-[#172B25]">Fastavel Photo Upload</h1>
+            <p className="text-xs text-[#5F6E68]">Student Hostel Meal Pass Photo Collection</p>
           </div>
         </div>
 
         {linkLoading ? (
           <div className="py-10 text-center space-y-3">
-            <Loader2 className="w-6 h-6 animate-spin text-[#75E0B0] mx-auto" />
-            <p className="text-xs text-[#A1B0A7]">Verifying collection link...</p>
+            <Loader2 className="w-6 h-6 animate-spin text-[#173D30] mx-auto" />
+            <p className="text-xs text-[#5F6E68]">Verifying collection link...</p>
           </div>
         ) : linkError ? (
-          <div className="p-4 rounded-lg bg-red-500/10 border border-red-500/30 flex items-start gap-3 text-xs text-red-300">
-            <AlertCircle className="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5" />
+          <div className="p-4 rounded-lg bg-red-50 border border-red-200 flex items-start gap-3 text-xs text-red-700">
+            <AlertCircle className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />
             <div>
-              <p className="font-semibold text-red-300">Link Unavailable</p>
+              <p className="font-semibold text-red-700">Link Unavailable</p>
               <p className="mt-1">{linkError}</p>
             </div>
           </div>
         ) : submittedInfo ? (
-          <div className="p-5 rounded-lg bg-[#173D30]/60 border border-[#75E0B0]/35 space-y-3 text-center">
-            <CheckCircle2 className="w-10 h-10 text-[#75E0B0] mx-auto" />
-            <h2 className="text-base font-semibold text-[#F2F6F3]">Photo Submitted</h2>
-            <p className="text-xs text-[#A1B0A7]">
-              Your photo for <strong className="text-[#75E0B0] font-mono">{submittedInfo.roll_number}</strong> (
+          <div className="p-5 rounded-lg bg-[#E8F3EE] border border-[#C5DFD3] space-y-3 text-center">
+            <CheckCircle2 className="w-10 h-10 text-[#173D30] mx-auto" />
+            <h2 className="text-base font-semibold text-[#172B25]">Photo Submitted</h2>
+            <p className="text-xs text-[#5F6E68]">
+              Your photo for <strong className="text-[#173D30] font-mono">{submittedInfo.roll_number}</strong> (
               {submittedInfo.submitted_name}) has been saved to Pending Review.
             </p>
-            <p className="text-[11px] text-[#A1B0A7]">
+            <p className="text-[11px] text-[#5F6E68]">
               Admin will verify and import it into your Fastavel profile shortly.
             </p>
           </div>
@@ -205,7 +205,7 @@ const PublicPhotoUploadPage: React.FC = () => {
 
             <div>
               <label className="fv-label">Photo Upload (JPG, JPEG, PNG)</label>
-              <label className="cursor-pointer block rounded-lg border-2 border-dashed border-[#2B3B32] bg-[#101916] hover:border-[#75E0B0] p-4 text-center transition-colors">
+              <label className="cursor-pointer block rounded-lg border-2 border-dashed border-[#E5E7E4] bg-[#F6F5F0] hover:border-[#1F6E50] p-4 text-center transition-colors">
                 <input
                   type="file"
                   accept="image/jpeg,image/png,.jpg,.jpeg,.png"
@@ -217,26 +217,26 @@ const PublicPhotoUploadPage: React.FC = () => {
                     <img
                       src={photoPreview}
                       alt="Selected preview"
-                      className="w-24 h-24 rounded-full object-cover mx-auto border-2 border-[#75E0B0]"
+                      className="w-24 h-24 rounded-full object-cover mx-auto border-2 border-[#1F6E50]"
                     />
-                    <p className="text-xs font-medium text-[#75E0B0]">{photoFile?.name}</p>
-                    <p className="text-[11px] text-[#A1B0A7]">Click to change photo</p>
+                    <p className="text-xs font-medium text-[#173D30]">{photoFile?.name}</p>
+                    <p className="text-[11px] text-[#5F6E68]">Click to change photo</p>
                   </div>
                 ) : (
                   <div className="space-y-1.5 py-2">
-                    <div className="w-10 h-10 rounded-lg bg-[#173D30] text-[#75E0B0] flex items-center justify-center mx-auto">
+                    <div className="w-10 h-10 rounded-lg bg-[#E8F3EE] text-[#173D30] flex items-center justify-center mx-auto">
                       <Camera className="w-5 h-5" />
                     </div>
-                    <p className="text-xs font-semibold text-[#F2F6F3]">Click to select your passport-style photo</p>
-                    <p className="text-[11px] text-[#A1B0A7]">JPG, JPEG, or PNG up to 512 KB</p>
+                    <p className="text-xs font-semibold text-[#172B25]">Click to select your passport-style photo</p>
+                    <p className="text-[11px] text-[#5F6E68]">JPG, JPEG, or PNG up to 512 KB</p>
                   </div>
                 )}
               </label>
             </div>
 
             {submitError && (
-              <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-xs font-medium text-red-300 flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5" />
+              <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs font-medium text-red-700 flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />
                 <span>{submitError}</span>
               </div>
             )}

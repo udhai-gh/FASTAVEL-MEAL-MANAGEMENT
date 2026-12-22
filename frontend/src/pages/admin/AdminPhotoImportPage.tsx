@@ -179,7 +179,7 @@ const AdminPhotoImportPage: React.FC = () => {
   const renderStatusBadge = (p: PendingStudentPhotoItem) => {
     if (p.match_status === 'UNMATCHED') {
       return (
-        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-500/15 text-red-400 border border-red-500/35">
+        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-500/15 text-red-600 border border-red-500/35">
           Unmatched
         </span>
       );
@@ -259,7 +259,7 @@ const AdminPhotoImportPage: React.FC = () => {
               e.stopPropagation();
               deletePhotoMutation.mutate(p.id);
             }}
-            className="p-1.5 rounded-xl bg-[#1B2633] hover:bg-red-500/20 border border-[#263442] text-[#9CA3AF] hover:text-red-400 transition-colors flex-shrink-0"
+            className="p-1.5 rounded-xl bg-[#1B2633] hover:bg-red-100 border border-[#263442] text-[#9CA3AF] hover:text-red-600 transition-colors flex-shrink-0"
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
@@ -317,7 +317,7 @@ const AdminPhotoImportPage: React.FC = () => {
           </button>
         </div>
 
-        {linkError && <p className="text-xs font-semibold text-red-400 mt-3">{linkError}</p>}
+        {linkError && <p className="text-xs font-semibold text-red-600 mt-3">{linkError}</p>}
 
         {activeLink && (
           <div className="mt-5 p-4 rounded-2xl bg-[#0B0F14]/70 border border-[#263442] flex flex-col lg:flex-row lg:items-center justify-between gap-3 animate-pop-in">
@@ -391,7 +391,7 @@ const AdminPhotoImportPage: React.FC = () => {
                 type="button"
                 disabled={bulkDeleteMutation.isPending}
                 onClick={() => bulkDeleteMutation.mutate(selectedIds)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/35 text-xs font-bold text-red-300 transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-red-50 hover:bg-red-100 border border-red-500/35 text-xs font-bold text-red-700 transition-colors"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 Delete ({selectedIds.length})
@@ -424,7 +424,7 @@ const AdminPhotoImportPage: React.FC = () => {
           </div>
         </div>
 
-        {importError && <p className="text-xs font-semibold text-red-400">{importError}</p>}
+        {importError && <p className="text-xs font-semibold text-red-600">{importError}</p>}
 
         {pendingLoading ? (
           <div className="py-12 text-center space-y-2">
@@ -458,7 +458,7 @@ const AdminPhotoImportPage: React.FC = () => {
             {/* Unmatched Photos (Separate) */}
             {unmatchedGroup.length > 0 && (
               <div className="space-y-3 pt-2 border-t border-[#263442]">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-red-400">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-red-600">
                   Unmatched Roll Numbers ({unmatchedGroup.length})
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
@@ -530,9 +530,9 @@ const AdminPhotoImportPage: React.FC = () => {
                       <p className="text-[10px] font-bold text-[#34D399] uppercase">Successful Imports</p>
                       <p className="text-xl font-extrabold text-[#22C55E] mt-1">{commitResult.imported_count}</p>
                     </div>
-                    <div className="p-3.5 rounded-2xl bg-red-500/10 border border-red-500/30">
-                      <p className="text-[10px] font-bold text-red-400 uppercase">Failed / Duplicates</p>
-                      <p className="text-xl font-extrabold text-red-400 mt-1">{commitResult.failed_count}</p>
+                    <div className="p-3.5 rounded-2xl bg-red-50 border border-red-200">
+                      <p className="text-[10px] font-bold text-red-600 uppercase">Failed / Duplicates</p>
+                      <p className="text-xl font-extrabold text-red-600 mt-1">{commitResult.failed_count}</p>
                     </div>
                     <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30">
                       <p className="text-[10px] font-bold text-[#F59E0B] uppercase">Unmatched</p>
@@ -553,9 +553,9 @@ const AdminPhotoImportPage: React.FC = () => {
                       <p className="text-[10px] font-bold text-[#34D399] uppercase">Matched</p>
                       <p className="text-lg font-extrabold text-[#22C55E] mt-0.5">{previewData.matched_count}</p>
                     </div>
-                    <div className="p-3 rounded-2xl bg-red-500/10 border border-red-500/30">
-                      <p className="text-[10px] font-bold text-red-400 uppercase">Unmatched</p>
-                      <p className="text-lg font-extrabold text-red-400 mt-0.5">{previewData.unmatched_count}</p>
+                    <div className="p-3 rounded-2xl bg-red-50 border border-red-200">
+                      <p className="text-[10px] font-bold text-red-600 uppercase">Unmatched</p>
+                      <p className="text-lg font-extrabold text-red-600 mt-0.5">{previewData.unmatched_count}</p>
                     </div>
                     <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30">
                       <p className="text-[10px] font-bold text-[#F59E0B] uppercase">Duplicates</p>
@@ -646,7 +646,7 @@ const AdminPhotoImportPage: React.FC = () => {
                                     item.match_status === 'MATCHED'
                                       ? 'bg-emerald-500/15 text-[#22C55E] border-emerald-500/35'
                                       : item.match_status === 'UNMATCHED'
-                                      ? 'bg-red-500/15 text-red-400 border-red-500/35'
+                                      ? 'bg-red-500/15 text-red-600 border-red-500/35'
                                       : 'bg-amber-500/15 text-[#F59E0B] border-amber-500/35'
                                   }`}
                                 >

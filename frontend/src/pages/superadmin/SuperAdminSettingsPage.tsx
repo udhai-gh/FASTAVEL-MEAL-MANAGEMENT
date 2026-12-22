@@ -48,13 +48,13 @@ const SuperAdminSettingsPage: React.FC = () => {
       />
 
       <div className="fv-card p-6 space-y-4">
-        <div className="flex items-center gap-2 pb-3 border-b border-[#2B3B32]">
-          <Settings className="w-4 h-4 text-[#75E0B0]" />
-          <h2 className="text-sm font-semibold text-[#F2F6F3]">Global Configuration</h2>
+        <div className="flex items-center gap-2 pb-3 border-b border-[#E5E7E4]">
+          <Settings className="w-4 h-4 text-[#173D30]" />
+          <h2 className="text-sm font-semibold text-[#172B25]">Global Configuration</h2>
         </div>
 
         {savedMsg && (
-          <div className="flex items-center gap-2 rounded-lg bg-[#173D30]/70 border border-[#75E0B0]/35 px-3 py-2 text-xs text-[#75E0B0]">
+          <div className="flex items-center gap-2 rounded-lg bg-[#E8F3EE] border border-[#C5DFD3] px-3 py-2 text-xs text-[#173D30]">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>{savedMsg}</span>
           </div>

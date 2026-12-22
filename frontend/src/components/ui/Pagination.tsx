@@ -22,30 +22,30 @@ export const Pagination: React.FC<PaginationProps> = ({
   if (total === 0) return null;
 
   return (
-    <div className="px-5 py-3 border-t border-[#2B3B32] bg-[#1D2D25]/45 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs text-[#A1B0A7]">
+    <div className="px-5 py-3 border-t border-[#E5E7E4] bg-[#FAF9F5] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs text-[#5F6E68]">
       <span className="tabular-nums">
-        Showing <strong className="font-semibold text-[#F2F6F3]">{start}</strong>–
-        <strong className="font-semibold text-[#F2F6F3]">{end}</strong> of{' '}
-        <strong className="font-semibold text-[#F2F6F3]">{total}</strong>
+        Showing <strong className="font-semibold text-[#172B25]">{start}</strong>–
+        <strong className="font-semibold text-[#172B25]">{end}</strong> of{' '}
+        <strong className="font-semibold text-[#172B25]">{total}</strong>
       </span>
       <div className="flex items-center gap-1.5">
         <button
           type="button"
           onClick={() => onPageChange(safePage - 1)}
           disabled={safePage <= 1}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#2B3B32] bg-[#17231E] text-[#F2F6F3] hover:bg-[#1D2D25] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#D8DCD8] bg-white text-[#172B25] hover:bg-[#F6F5F0] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
         >
           <ChevronLeft className="w-3.5 h-3.5" />
           Prev
         </button>
-        <span className="px-2.5 py-1 text-xs font-medium text-[#F2F6F3] tabular-nums">
+        <span className="px-2.5 py-1 text-xs font-medium text-[#172B25] tabular-nums">
           Page {safePage} of {totalPages}
         </span>
         <button
           type="button"
           onClick={() => onPageChange(safePage + 1)}
           disabled={safePage >= totalPages}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#2B3B32] bg-[#17231E] text-[#F2F6F3] hover:bg-[#1D2D25] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#D8DCD8] bg-white text-[#172B25] hover:bg-[#F6F5F0] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
         >
           Next
           <ChevronRight className="w-3.5 h-3.5" />

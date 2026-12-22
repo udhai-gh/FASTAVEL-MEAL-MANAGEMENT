@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import { useAuth } from '../contexts/AuthContext';
 import { FoodCategoryBadge } from '../components/FoodCategoryBadge';
+import { PageTransition } from '../components/ui';
 import {
   Building2,
   CalendarClock,
@@ -68,23 +70,23 @@ const navByRole: Record<UserRole, NavItem[]> = {
 const portalMetaByRole: Record<UserRole, { label: string; badge: string; dot: string }> = {
   SUPER_ADMIN: {
     label: 'Super Admin',
-    badge: 'bg-[#E6AD62]/15 text-[#E6AD62] border-[#E6AD62]/35',
-    dot: 'bg-[#E6AD62]',
+    badge: 'bg-[#FEF3C7] text-[#B45309] border-[#FDE68A]',
+    dot: 'bg-[#C47A3A]',
   },
   ADMIN: {
     label: 'Catering Admin',
-    badge: 'bg-[#173D30] text-[#75E0B0] border-[#75E0B0]/30',
-    dot: 'bg-[#75E0B0]',
+    badge: 'bg-[#E8F3EE] text-[#173D30] border-[#C5DFD3]',
+    dot: 'bg-[#1F6E50]',
   },
   STUDENT: {
     label: 'Student Portal',
-    badge: 'bg-[#1D2D25] text-[#A9C7B8] border-[#2B3B32]',
-    dot: 'bg-[#75E0B0]',
+    badge: 'bg-[#E8F3EE] text-[#173D30] border-[#C5DFD3]',
+    dot: 'bg-[#1F6E50]',
   },
   FOOD_SERVER: {
     label: 'Food Server',
-    badge: 'bg-[#E6AD62]/15 text-[#E6AD62] border-[#E6AD62]/35',
-    dot: 'bg-[#E6AD62]',
+    badge: 'bg-[#FEF3C7] text-[#B45309] border-[#FDE68A]',
+    dot: 'bg-[#C47A3A]',
   },
 };
 
@@ -118,14 +120,13 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const istClock = useKolkataClock();
 
   const isServerRoute = location.pathname.startsWith('/server');
-  const isLightWeeklyMenu = location.pathname === '/student/weekly-menu';
   const effectiveRole: UserRole | undefined = isServerRoute ? 'FOOD_SERVER' : user?.role;
   const items = effectiveRole ? navByRole[effectiveRole] || [] : [];
 
   const activeItem = items.find((i) => location.pathname === i.to);
   const portalMeta = effectiveRole
     ? portalMetaByRole[effectiveRole]
-    : { label: 'Fastavel', badge: 'bg-[#1D2D25] text-[#A9C7B8] border-[#2B3B32]', dot: 'bg-[#75E0B0]' };
+    : { label: 'Fastavel', badge: 'bg-[#FAF9F5] text-[#5F6E68] border-[#E5E7E4]', dot: 'bg-[#1F6E50]' };
   const currentPageLabel =
     activeItem?.label ||
     (location.pathname.includes('change-password') ? 'Change Password' : 'Dashboard');
@@ -138,42 +139,26 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   };
 
   return (
-    <div
-      className={`min-h-screen flex flex-col md:flex-row ${
-        isLightWeeklyMenu ? 'bg-[#F6F5F0] text-[#172B25]' : 'bg-[#101916] text-[#F2F6F3]'
-      }`}
-    >
+    <div className="min-h-screen bg-[#F6F5F0] text-[#172B25] flex flex-col md:flex-row">
       {/* Desktop Collapsible Sidebar */}
       <aside
-        className={`hidden md:flex flex-col flex-shrink-0 sticky top-0 h-screen border-r transition-[width] duration-200 ${
-          isLightWeeklyMenu
-            ? 'bg-white text-[#172B25] border-[#E5E7E4]'
-            : 'bg-[#0B120F] text-[#F2F6F3] border-[#2B3B32]'
-        } ${sidebarCollapsed ? 'w-[72px]' : 'w-64'}`}
+        className={`hidden md:flex flex-col flex-shrink-0 sticky top-0 h-screen bg-white text-[#172B25] border-r border-[#E5E7E4] transition-[width] duration-200 ${
+          sidebarCollapsed ? 'w-[72px]' : 'w-64'
+        }`}
       >
         {/* Brand Header */}
         <div
-          className={`h-14 border-b flex items-center ${
-            isLightWeeklyMenu ? 'border-[#E5E7E4]' : 'border-[#2B3B32]'
-          } ${sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-4'}`}
+          className={`h-14 border-b border-[#E5E7E4] flex items-center ${
+            sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-4'
+          }`}
         >
           <div className="flex items-center gap-2.5 min-w-0">
-            <div
-              className={`w-8 h-8 rounded-[10px] border flex items-center justify-center shrink-0 ${
-                isLightWeeklyMenu
-                  ? 'bg-[#173D30] border-[#173D30] text-white'
-                  : 'bg-[#173D30] border-[#75E0B0]/30 text-[#75E0B0]'
-              }`}
-            >
+            <div className="w-8 h-8 rounded-[10px] bg-[#173D30] text-white flex items-center justify-center shrink-0 shadow-sm">
               <UtensilsCrossed className="w-4 h-4" strokeWidth={2.2} />
             </div>
             {!sidebarCollapsed && (
               <div className="min-w-0">
-                <span
-                  className={`font-semibold tracking-tight text-sm block leading-tight truncate ${
-                    isLightWeeklyMenu ? 'text-[#172B25]' : 'text-[#F2F6F3]'
-                  }`}
-                >
+                <span className="font-bold text-[#172B25] tracking-tight text-sm block leading-tight truncate font-display">
                   Fastavel
                 </span>
               </div>
@@ -183,11 +168,7 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
             <button
               type="button"
               onClick={() => setSidebarCollapsed(true)}
-              className={`p-1.5 rounded-lg transition-colors ${
-                isLightWeeklyMenu
-                  ? 'text-[#64746E] hover:text-[#172B25] hover:bg-[#F6F5F0]'
-                  : 'text-[#A1B0A7] hover:text-[#F2F6F3] hover:bg-[#17231E]'
-              }`}
+              className="p-1.5 rounded-lg text-[#5F6E68] hover:text-[#172B25] hover:bg-[#F6F5F0] transition-colors"
               title="Collapse sidebar"
               aria-label="Collapse sidebar"
             >
@@ -202,11 +183,7 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
             <button
               type="button"
               onClick={() => setSidebarCollapsed(false)}
-              className={`w-full flex items-center justify-center p-2 mb-2 rounded-lg transition-colors ${
-                isLightWeeklyMenu
-                  ? 'text-[#64746E] hover:text-[#172B25] hover:bg-[#F6F5F0]'
-                  : 'text-[#A1B0A7] hover:text-[#F2F6F3] hover:bg-[#17231E]'
-              }`}
+              className="w-full flex items-center justify-center p-2 mb-2 rounded-lg text-[#5F6E68] hover:text-[#172B25] hover:bg-[#F6F5F0] transition-colors"
               title="Expand sidebar"
               aria-label="Expand sidebar"
             >
@@ -220,56 +197,43 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
                 key={item.to}
                 to={item.to}
                 title={sidebarCollapsed ? item.label : undefined}
-                className={`flex items-center gap-2.5 rounded-[10px] text-[13px] font-medium transition-all duration-150 ${
+                className={`relative flex items-center gap-2.5 rounded-[10px] text-[13px] font-medium transition-colors duration-150 ${
                   sidebarCollapsed ? 'justify-center px-2 py-2.5' : 'px-3 py-2'
                 } ${
                   active
-                    ? isLightWeeklyMenu
-                      ? 'bg-[#E8F3EE] text-[#173D30] border border-[#1F6E50]/25 font-semibold'
-                      : 'bg-[#173D30] text-[#75E0B0] border border-[#75E0B0]/30 font-semibold'
-                    : isLightWeeklyMenu
-                    ? 'text-[#64746E] hover:bg-[#F6F5F0] hover:text-[#172B25] border border-transparent'
-                    : 'text-[#A1B0A7] hover:bg-[#17231E] hover:text-[#F2F6F3] border border-transparent'
+                    ? 'text-[#173D30] font-semibold'
+                    : 'text-[#5F6E68] hover:bg-[#F6F5F0] hover:text-[#172B25]'
                 }`}
               >
-                {item.icon}
-                {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                {active && (
+                  <motion.span
+                    layoutId="sidebar-active-pill"
+                    transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                    className="absolute inset-0 rounded-[10px] bg-[#E8F3EE] border border-[#C5DFD3]"
+                  />
+                )}
+                <span className="relative z-10 flex items-center gap-2.5 min-w-0">
+                  {item.icon}
+                  {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                </span>
               </Link>
             );
           })}
         </nav>
 
         {/* Sidebar Footer: Account & Sign Out */}
-        <div className={`p-3 border-t space-y-2 ${isLightWeeklyMenu ? 'border-[#E5E7E4]' : 'border-[#2B3B32]'}`}>
+        <div className="p-3 border-t border-[#E5E7E4] space-y-2">
           {!sidebarCollapsed && (user || isServerRoute) && (
-            <div
-              className={`px-3 py-2.5 rounded-[10px] border ${
-                isLightWeeklyMenu
-                  ? 'bg-[#F6F5F0] border-[#E5E7E4]'
-                  : 'bg-[#17231E] border-[#2B3B32]'
-              }`}
-            >
+            <div className="px-3 py-2.5 rounded-[10px] bg-[#FAF9F5] border border-[#E5E7E4]">
               <div className="flex items-center gap-2">
-                <span
-                  className={`w-2 h-2 rounded-full shrink-0 ${
-                    isLightWeeklyMenu ? 'bg-[#1F6E50]' : portalMeta.dot
-                  }`}
-                />
-                <p
-                  className={`text-xs font-medium truncate ${
-                    isLightWeeklyMenu ? 'text-[#172B25]' : 'text-[#F2F6F3]'
-                  }`}
-                >
+                <span className={`w-2 h-2 rounded-full shrink-0 ${portalMeta.dot}`} />
+                <p className="text-xs font-semibold text-[#172B25] truncate">
                   {isServerRoute && user?.role !== 'FOOD_SERVER'
                     ? 'Food Server Portal'
                     : user?.name || 'Food Server Portal'}
                 </p>
               </div>
-              <p
-                className={`text-[11px] font-mono truncate mt-0.5 pl-4 ${
-                  isLightWeeklyMenu ? 'text-[#64746E]' : 'text-[#A1B0A7]'
-                }`}
-              >
+              <p className="text-[11px] font-mono text-[#5F6E68] truncate mt-0.5 pl-4">
                 {isServerRoute && user?.role !== 'FOOD_SERVER'
                   ? 'Direct Access'
                   : user?.username || 'Direct Access'}
@@ -280,11 +244,9 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
             type="button"
             onClick={handleLogout}
             title={sidebarCollapsed ? (user ? 'Sign Out' : 'Login Page') : undefined}
-            className={`w-full flex items-center gap-2.5 rounded-[10px] text-[13px] font-medium transition-colors ${
-              isLightWeeklyMenu
-                ? 'text-[#B45309] hover:bg-[#FEF3C7]/60 hover:text-[#92400E]'
-                : 'text-[#E6AD62] hover:bg-[#17231E] hover:text-[#F2F6F3]'
-            } ${sidebarCollapsed ? 'justify-center px-2 py-2.5' : 'px-3 py-2'}`}
+            className={`w-full flex items-center gap-2.5 rounded-[10px] text-[13px] font-medium text-[#B45309] hover:bg-[#FEF3C7]/60 hover:text-[#92400E] transition-colors ${
+              sidebarCollapsed ? 'justify-center px-2 py-2.5' : 'px-3 py-2'
+            }`}
           >
             <LogOut className="w-4 h-4 shrink-0" />
             {!sidebarCollapsed && <span>{user ? 'Sign Out' : 'Login Page'}</span>}
@@ -295,228 +257,134 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
       {/* Right Column: Top Bar + Main Content */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Top Navigation Bar */}
-        <header
-          className={`sticky top-0 z-30 h-14 backdrop-blur-sm border-b px-4 sm:px-6 flex items-center justify-between gap-4 ${
-            isLightWeeklyMenu
-              ? 'bg-white/95 border-[#E5E7E4]'
-              : 'bg-[#0B120F]/95 border-[#2B3B32]'
-          }`}
-        >
+        <header className="sticky top-0 z-30 h-14 bg-white/95 backdrop-blur-sm border-b border-[#E5E7E4] px-4 sm:px-6 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
-              className={`md:hidden p-1.5 rounded-lg border ${
-                isLightWeeklyMenu
-                  ? 'border-[#E5E7E4] bg-[#F6F5F0] text-[#172B25] hover:bg-[#ECEEEB]'
-                  : 'border-[#2B3B32] bg-[#17231E] text-[#F2F6F3] hover:bg-[#1D2D25]'
-              }`}
+              className="md:hidden p-1.5 rounded-lg border border-[#E5E7E4] bg-[#F6F5F0] text-[#172B25] hover:bg-[#ECEEEB]"
               aria-label="Toggle Menu"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
 
-            {/* Page Title */}
             <nav aria-label="Breadcrumb" className="flex items-center text-sm min-w-0">
-              <span
-                className={`font-semibold truncate ${
-                  isLightWeeklyMenu ? 'text-[#172B25]' : 'text-[#F2F6F3]'
-                }`}
-              >
-                {currentPageLabel}
-              </span>
+              <span className="font-semibold text-[#172B25] truncate font-display">{currentPageLabel}</span>
             </nav>
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
             {user?.catering_name && user.role !== 'SUPER_ADMIN' && (
-              <span
-                className={`hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium max-w-[210px] truncate ${
-                  isLightWeeklyMenu
-                    ? 'bg-[#E8F3EE] text-[#173D30] border-[#1F6E50]/20'
-                    : 'bg-[#173D30] text-[#75E0B0] border-[#75E0B0]/25'
-                }`}
-              >
+              <span className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#E8F3EE] text-[#173D30] border border-[#C5DFD3] text-xs font-medium max-w-[210px] truncate">
                 <Building2 className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">{user.catering_name}</span>
               </span>
             )}
             {user?.food_category && !isServerRoute && (
-              <FoodCategoryBadge
-                category={user.food_category}
-                size="sm"
-                variant={isLightWeeklyMenu ? 'light' : 'dark'}
-              />
+              <FoodCategoryBadge category={user.food_category} size="sm" variant="light" />
             )}
-            <div
-              className={`hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs ${
-                isLightWeeklyMenu
-                  ? 'bg-[#F6F5F0] border-[#E5E7E4] text-[#64746E]'
-                  : 'bg-[#17231E] border-[#2B3B32] text-[#A1B0A7]'
-              }`}
-            >
-              <Clock className={`w-3.5 h-3.5 ${isLightWeeklyMenu ? 'text-[#1F6E50]' : 'text-[#75E0B0]'}`} />
-              <span
-                className={`font-mono font-medium tabular-nums ${
-                  isLightWeeklyMenu ? 'text-[#172B25]' : 'text-[#F2F6F3]'
-                }`}
-              >
-                {istClock}
-              </span>
-              <span className={`text-[10px] ${isLightWeeklyMenu ? 'text-[#64746E]' : 'text-[#A1B0A7]'}`}>IST</span>
+            <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#FAF9F5] border border-[#E5E7E4] text-xs text-[#5F6E68]">
+              <Clock className="w-3.5 h-3.5 text-[#1F6E50]" />
+              <span className="font-mono font-medium text-[#172B25] tabular-nums">{istClock}</span>
+              <span className="text-[10px] text-[#5F6E68]">IST</span>
             </div>
-            <div
-              className={`hidden sm:flex items-center pl-2 border-l ${
-                isLightWeeklyMenu ? 'border-[#E5E7E4]' : 'border-[#2B3B32]'
-              }`}
-            >
-              {isLightWeeklyMenu && user ? (
-                <Link
-                  to="/student/profile"
-                  className="flex items-center gap-2 px-2 py-1 rounded-lg hover:bg-[#F6F5F0] transition-colors"
-                  title={user.name}
-                >
-                  <span className="w-7 h-7 rounded-full bg-[#173D30] text-white text-xs font-semibold flex items-center justify-center">
-                    {(user.name || user.username || 'S').charAt(0).toUpperCase()}
-                  </span>
-                  <span className="text-xs font-medium text-[#172B25] max-w-[110px] truncate hidden xl:inline">
-                    {user.name}
-                  </span>
-                </Link>
-              ) : (
-                <span className={`px-2.5 py-0.5 rounded-md border text-[11px] font-medium ${portalMeta.badge}`}>
-                  {portalMeta.label}
-                </span>
-              )}
+            <div className="hidden sm:flex items-center pl-2 border-l border-[#E5E7E4]">
+              <span className={`px-2.5 py-0.5 rounded-md border text-[11px] font-medium ${portalMeta.badge}`}>
+                {portalMeta.label}
+              </span>
             </div>
           </div>
         </header>
 
         {/* Mobile Drawer */}
-        {mobileMenuOpen && (
-          <div
-            className={`md:hidden fixed inset-0 z-40 backdrop-blur-[2px] ${
-              isLightWeeklyMenu ? 'bg-[#172B25]/40' : 'bg-[#0B120F]/80'
-            }`}
-            onClick={() => setMobileMenuOpen(false)}
-          >
-            <div
-              className={`w-72 border-r h-full p-4 flex flex-col justify-between shadow-2xl ${
-                isLightWeeklyMenu
-                  ? 'bg-white border-[#E5E7E4] text-[#172B25]'
-                  : 'bg-[#0B120F] border-[#2B3B32] text-[#F2F6F3]'
-              }`}
-              onClick={(e) => e.stopPropagation()}
+        <AnimatePresence>
+          {mobileMenuOpen && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.16 }}
+              className="md:hidden fixed inset-0 z-40 bg-[#172B25]/40 backdrop-blur-[2px]"
+              onClick={() => setMobileMenuOpen(false)}
             >
-              <div>
-                <div
-                  className={`flex items-center justify-between pb-4 mb-4 border-b ${
-                    isLightWeeklyMenu ? 'border-[#E5E7E4]' : 'border-[#2B3B32]'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <div
-                      className={`w-8 h-8 rounded-[10px] border flex items-center justify-center ${
-                        isLightWeeklyMenu
-                          ? 'bg-[#173D30] border-[#173D30] text-white'
-                          : 'bg-[#173D30] border-[#75E0B0]/30 text-[#75E0B0]'
-                      }`}
-                    >
-                      <UtensilsCrossed className="w-4 h-4" />
-                    </div>
-                    <span className={`font-semibold text-sm ${isLightWeeklyMenu ? 'text-[#172B25]' : 'text-[#F2F6F3]'}`}>
-                      Fastavel
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className={`p-1.5 rounded-lg ${
-                      isLightWeeklyMenu
-                        ? 'text-[#64746E] hover:text-[#172B25] hover:bg-[#F6F5F0]'
-                        : 'text-[#A1B0A7] hover:text-[#F2F6F3] hover:bg-[#17231E]'
-                    }`}
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-                {user && (
-                  <div
-                    className={`p-3 rounded-[10px] border mb-3 ${
-                      isLightWeeklyMenu
-                        ? 'bg-[#F6F5F0] border-[#E5E7E4]'
-                        : 'bg-[#17231E] border-[#2B3B32]'
-                    }`}
-                  >
-                    <p className={`font-medium text-sm truncate ${isLightWeeklyMenu ? 'text-[#172B25]' : 'text-[#F2F6F3]'}`}>
-                      {user.name}
-                    </p>
-                    <p className={`text-xs font-mono truncate ${isLightWeeklyMenu ? 'text-[#64746E]' : 'text-[#A1B0A7]'}`}>
-                      {user.username}
-                    </p>
-                    {user.catering_name && (
-                      <p className={`text-[11px] mt-1 truncate ${isLightWeeklyMenu ? 'text-[#1F6E50]' : 'text-[#75E0B0]'}`}>
-                        {user.catering_name}
-                      </p>
-                    )}
-                  </div>
-                )}
-                <nav className="space-y-1">
-                  {items.map((item) => {
-                    const active = location.pathname === item.to;
-                    return (
-                      <Link
-                        key={item.to}
-                        to={item.to}
-                        onClick={() => setMobileMenuOpen(false)}
-                        className={`flex items-center gap-3 px-3 py-2 rounded-[10px] text-sm font-medium transition-colors ${
-                          active
-                            ? isLightWeeklyMenu
-                              ? 'bg-[#E8F3EE] text-[#173D30] border border-[#1F6E50]/25 font-semibold'
-                              : 'bg-[#173D30] text-[#75E0B0] border border-[#75E0B0]/30 font-semibold'
-                            : isLightWeeklyMenu
-                            ? 'text-[#64746E] hover:bg-[#F6F5F0] hover:text-[#172B25]'
-                            : 'text-[#A1B0A7] hover:bg-[#17231E] hover:text-[#F2F6F3]'
-                        }`}
-                      >
-                        {item.icon}
-                        {item.label}
-                      </Link>
-                    );
-                  })}
-                </nav>
-              </div>
-              <button
-                type="button"
-                onClick={handleLogout}
-                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-[10px] text-sm font-medium ${
-                  isLightWeeklyMenu
-                    ? 'text-[#B45309] hover:bg-[#FEF3C7]/60'
-                    : 'text-[#E6AD62] hover:bg-[#17231E]'
-                }`}
+              <motion.div
+                initial={{ x: -280 }}
+                animate={{ x: 0 }}
+                exit={{ x: -280 }}
+                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                className="w-72 bg-white border-r border-[#E5E7E4] text-[#172B25] h-full p-4 flex flex-col justify-between shadow-2xl"
+                onClick={(e) => e.stopPropagation()}
               >
-                <LogOut className="w-4 h-4" />
-                {user ? 'Sign Out' : 'Login Page'}
-              </button>
-            </div>
-          </div>
-        )}
+                <div>
+                  <div className="flex items-center justify-between pb-4 mb-4 border-b border-[#E5E7E4]">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-[10px] bg-[#173D30] text-white flex items-center justify-center">
+                        <UtensilsCrossed className="w-4 h-4" />
+                      </div>
+                      <span className="font-bold text-[#172B25] text-sm font-display">Fastavel</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="p-1.5 rounded-lg text-[#5F6E68] hover:text-[#172B25] hover:bg-[#F6F5F0]"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                  {user && (
+                    <div className="p-3 rounded-[10px] bg-[#FAF9F5] border border-[#E5E7E4] mb-3">
+                      <p className="font-semibold text-[#172B25] text-sm truncate">{user.name}</p>
+                      <p className="text-xs font-mono text-[#5F6E68] truncate">{user.username}</p>
+                      {user.catering_name && (
+                        <p className="text-[11px] text-[#1F6E50] font-medium mt-1 truncate">{user.catering_name}</p>
+                      )}
+                    </div>
+                  )}
+                  <nav className="space-y-1">
+                    {items.map((item) => {
+                      const active = location.pathname === item.to;
+                      return (
+                        <Link
+                          key={item.to}
+                          to={item.to}
+                          onClick={() => setMobileMenuOpen(false)}
+                          className={`flex items-center gap-3 px-3 py-2 rounded-[10px] text-sm font-medium transition-colors ${
+                            active
+                              ? 'bg-[#E8F3EE] text-[#173D30] border border-[#C5DFD3] font-semibold'
+                              : 'text-[#5F6E68] hover:bg-[#F6F5F0] hover:text-[#172B25]'
+                          }`}
+                        >
+                          {item.icon}
+                          {item.label}
+                        </Link>
+                      );
+                    })}
+                  </nav>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-[10px] text-sm font-medium text-[#B45309] hover:bg-[#FEF3C7]/60"
+                >
+                  <LogOut className="w-4 h-4" />
+                  {user ? 'Sign Out' : 'Login Page'}
+                </button>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Main Content Area */}
         <main className="flex-1 min-w-0 pb-24 md:pb-10">
-          <div className="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">{children}</div>
+          <div className="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
+            <PageTransition key={location.pathname}>{children}</PageTransition>
+          </div>
         </main>
       </div>
 
       {/* Mobile Bottom Bar for Student & Food Server */}
       {effectiveRole && effectiveRole !== 'ADMIN' && effectiveRole !== 'SUPER_ADMIN' && (
-        <nav
-          className={`md:hidden fixed bottom-0 inset-x-0 z-30 backdrop-blur-sm border-t px-2 py-1.5 flex items-center justify-around ${
-            isLightWeeklyMenu
-              ? 'bg-white/95 border-[#E5E7E4]'
-              : 'bg-[#0B120F]/95 border-[#2B3B32]'
-          }`}
-        >
+        <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-sm border-t border-[#E5E7E4] px-2 py-1.5 flex items-center justify-around shadow-[0_-2px_10px_rgba(23,43,37,0.05)]">
           {items.map((item) => {
             const active = location.pathname === item.to;
             return (
@@ -524,13 +392,7 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
                 key={item.to}
                 to={item.to}
                 className={`flex flex-col items-center gap-0.5 px-3 py-1 rounded-lg text-[11px] font-medium transition-colors ${
-                  active
-                    ? isLightWeeklyMenu
-                      ? 'text-[#173D30] bg-[#E8F3EE]'
-                      : 'text-[#75E0B0] bg-[#173D30]'
-                    : isLightWeeklyMenu
-                    ? 'text-[#64746E] hover:text-[#172B25]'
-                    : 'text-[#A1B0A7] hover:text-[#F2F6F3]'
+                  active ? 'text-[#173D30] bg-[#E8F3EE] font-semibold' : 'text-[#5F6E68] hover:text-[#172B25]'
                 }`}
               >
                 {item.icon}

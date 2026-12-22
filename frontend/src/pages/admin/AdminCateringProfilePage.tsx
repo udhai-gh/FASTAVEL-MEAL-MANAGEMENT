@@ -62,13 +62,13 @@ const AdminCateringProfilePage: React.FC = () => {
         </div>
       ) : (
         <div className="fv-card p-6 space-y-5">
-          <div className="flex items-center gap-3 pb-4 border-b border-[#2B3B32]">
-            <div className="w-10 h-10 rounded-lg bg-[#173D30] text-[#75E0B0] flex items-center justify-center shrink-0">
+          <div className="flex items-center gap-3 pb-4 border-b border-[#E5E7E4]">
+            <div className="w-10 h-10 rounded-lg bg-[#E8F3EE] text-[#173D30] flex items-center justify-center shrink-0">
               <Building2 className="w-5 h-5" />
             </div>
             <div>
-              <p className="font-mono text-xs text-[#75E0B0] font-semibold">{profile?.code}</p>
-              <p className="text-xs text-[#A1B0A7]">Status: {profile?.status}</p>
+              <p className="font-mono text-xs text-[#173D30] font-semibold">{profile?.code}</p>
+              <p className="text-xs text-[#5F6E68]">Status: {profile?.status}</p>
             </div>
           </div>
 
@@ -76,8 +76,8 @@ const AdminCateringProfilePage: React.FC = () => {
             <div
               className={`px-3.5 py-2.5 rounded-lg border text-xs flex items-center gap-2 ${
                 msg.type === 'ok'
-                  ? 'bg-[#173D30]/70 border-[#75E0B0]/35 text-[#75E0B0]'
-                  : 'bg-red-500/10 border-red-500/30 text-red-300'
+                  ? 'bg-[#E8F3EE] border-[#C5DFD3] text-[#173D30]'
+                  : 'bg-red-50 border-red-200 text-red-700'
               }`}
             >
               {msg.type === 'ok' && <CheckCircle2 className="w-4 h-4 shrink-0" />}
@@ -120,10 +120,10 @@ const AdminCateringProfilePage: React.FC = () => {
               />
             </div>
 
-            <div className="rounded-lg border border-[#2B3B32] bg-[#101916]/60 p-3.5 flex items-center justify-between gap-4">
+            <div className="rounded-lg border border-[#E5E7E4] bg-[#F6F5F0] p-3.5 flex items-center justify-between gap-4">
               <div>
-                <p className="text-sm font-medium text-[#F2F6F3]">Admin &amp; Server Email OTP Verification</p>
-                <p className="text-xs text-[#A1B0A7] mt-0.5">
+                <p className="text-sm font-medium text-[#172B25]">Admin &amp; Server Email OTP Verification</p>
+                <p className="text-xs text-[#5F6E68] mt-0.5">
                   When enabled, Catering Admin and Food Server logins require email OTP if an email address is available.
                 </p>
               </div>
@@ -134,14 +134,14 @@ const AdminCateringProfilePage: React.FC = () => {
                   onChange={(e) => setForm({ ...form, staff_otp_enabled: e.target.checked })}
                   className="w-4 h-4 accent-[#75E0B0]"
                 />
-                <span className="text-xs font-semibold text-[#F2F6F3]">
+                <span className="text-xs font-semibold text-[#172B25]">
                   {form.staff_otp_enabled ? 'Enabled' : 'Disabled'}
                 </span>
               </label>
             </div>
           </div>
 
-          <div className="pt-2 border-t border-[#2B3B32] flex justify-end">
+          <div className="pt-2 border-t border-[#E5E7E4] flex justify-end">
             <button
               type="button"
               onClick={() => saveMut.mutate()}

@@ -46,7 +46,7 @@ const MealTimingRow: React.FC<{ item: MealConfigItem }> = ({ item }) => {
   const theme = mealThemes[item.meal_type];
 
   return (
-    <tr className="hover:bg-[#1D2D25]/60 transition-colors">
+    <tr className="hover:bg-[#FAF9F5] transition-colors">
       <td className="px-5 py-3.5 whitespace-nowrap">
         <div className="flex items-center gap-3">
           <div className={`w-9 h-9 rounded-lg ${theme.softBg} ${theme.iconColor} flex items-center justify-center`}>
@@ -54,14 +54,14 @@ const MealTimingRow: React.FC<{ item: MealConfigItem }> = ({ item }) => {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="font-semibold text-sm text-[#F2F6F3]">{item.display_name}</span>
+              <span className="font-semibold text-sm text-[#172B25]">{item.display_name}</span>
               {item.is_live_now && (
-                <span className="px-2 py-0.5 rounded bg-[#173D30] text-[#75E0B0] text-[10px] font-semibold">
+                <span className="px-2 py-0.5 rounded bg-[#E8F3EE] text-[#173D30] text-[10px] font-semibold">
                   ACTIVE
                 </span>
               )}
             </div>
-            <p className="text-[11px] text-[#A1B0A7]">{item.timing_display} (IST)</p>
+            <p className="text-[11px] text-[#5F6E68]">{item.timing_display} (IST)</p>
           </div>
         </div>
       </td>
@@ -82,14 +82,14 @@ const MealTimingRow: React.FC<{ item: MealConfigItem }> = ({ item }) => {
         />
       </td>
       <td className="px-5 py-3.5">
-        <label className="inline-flex items-center gap-2 cursor-pointer px-3 py-1.5 rounded-lg bg-[#1D2D25]/60 border border-[#2B3B32]">
+        <label className="inline-flex items-center gap-2 cursor-pointer px-3 py-1.5 rounded-lg bg-[#FAF9F5] border border-[#E5E7E4]">
           <input
             type="checkbox"
             checked={isEnabled}
             onChange={(e) => setIsEnabled(e.target.checked)}
             className="w-4 h-4 accent-[#75E0B0] rounded"
           />
-          <span className="text-xs font-medium text-[#F2F6F3]">
+          <span className="text-xs font-medium text-[#172B25]">
             {isEnabled ? 'Enabled' : 'Disabled'}
           </span>
         </label>
@@ -97,12 +97,12 @@ const MealTimingRow: React.FC<{ item: MealConfigItem }> = ({ item }) => {
       <td className="px-5 py-3.5 text-right whitespace-nowrap">
         <div className="inline-flex items-center gap-2.5">
           {savedToast && (
-            <span className="inline-flex items-center gap-1 text-xs font-medium text-[#75E0B0]">
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-[#173D30]">
               <CheckCircle2 className="w-3.5 h-3.5" />
               Saved
             </span>
           )}
-          {errMsg && <span className="text-xs font-medium text-red-400">{errMsg}</span>}
+          {errMsg && <span className="text-xs font-medium text-red-600">{errMsg}</span>}
           <button
             type="button"
             onClick={() => mutation.mutate()}
@@ -131,7 +131,7 @@ const AdminMealsPage: React.FC = () => {
         description="Configure daily Breakfast, Lunch, Snacks, and Dinner windows (Asia/Kolkata)."
         actions={
           <Link to="/admin/weekly-menu" className="fv-btn-secondary">
-            <CalendarDays className="w-4 h-4 text-[#75E0B0]" />
+            <CalendarDays className="w-4 h-4 text-[#173D30]" />
             Open Weekly Mess Menu
           </Link>
         }
@@ -141,13 +141,13 @@ const AdminMealsPage: React.FC = () => {
         <TableSkeleton rows={4} cols={5} />
       ) : (
         <div className="fv-card overflow-hidden">
-          <div className="px-5 py-4 border-b border-[#2B3B32] flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-[#173D30] text-[#75E0B0] flex items-center justify-center shrink-0">
+          <div className="px-5 py-4 border-b border-[#E5E7E4] flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-[#E8F3EE] text-[#173D30] flex items-center justify-center shrink-0">
               <Clock className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-sm font-semibold text-[#F2F6F3]">Meal Windows (IST)</h2>
-              <p className="text-xs text-[#A1B0A7]">
+              <h2 className="text-sm font-semibold text-[#172B25]">Meal Windows (IST)</h2>
+              <p className="text-xs text-[#5F6E68]">
                 Set start/end times and availability for each daily meal slot
               </p>
             </div>
@@ -164,7 +164,7 @@ const AdminMealsPage: React.FC = () => {
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#2B3B32]">
+              <tbody className="divide-y divide-[#E5E7E4]">
                 {data.map((item) => (
                   <MealTimingRow key={item.meal_type} item={item} />
                 ))}

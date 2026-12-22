@@ -17,22 +17,22 @@ export const StatCard: React.FC<StatCardProps> = ({
 }) => {
   const iconBox =
     tone === 'terracotta'
-      ? 'bg-[#E6AD62]/15 text-[#E6AD62] border border-[#E6AD62]/30'
+      ? 'bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A]'
       : tone === 'neutral'
-        ? 'bg-[#1D2D25] text-[#A9C7B8] border border-[#2B3B32]'
-        : 'bg-[#173D30] text-[#75E0B0] border border-[#75E0B0]/25';
+        ? 'bg-[#FAF9F5] text-[#5F6E68] border border-[#E5E7E4]'
+        : 'bg-[#E8F3EE] text-[#173D30] border border-[#C5DFD3]';
 
   return (
-    <div className="fv-card p-5 flex items-start justify-between gap-3 hover:border-[#75E0B0]/35">
+    <div className="fv-card p-5 flex items-start justify-between gap-3 hover:border-[#C5DFD3] hover:shadow-[0_6px_20px_rgba(23,43,37,0.06)]">
       <div className="min-w-0">
-        <p className="text-xs font-medium text-[#A1B0A7] truncate">{label}</p>
-        <p className="text-2xl font-semibold text-[#F2F6F3] mt-1.5 tabular-nums tracking-tight">
+        <p className="text-xs font-medium text-[#5F6E68] truncate">{label}</p>
+        <p className="text-2xl font-bold text-[#172B25] mt-1.5 tabular-nums tracking-tight font-display">
           {value}
         </p>
-        {subtext && <p className="text-xs text-[#A1B0A7]/80 mt-1 truncate">{subtext}</p>}
+        {subtext && <p className="text-xs text-[#64746E] mt-1 truncate">{subtext}</p>}
       </div>
       {icon && (
-        <div className={`w-9 h-9 rounded-[10px] flex items-center justify-center shrink-0 ${iconBox}`}>
+        <div className={`w-10 h-10 rounded-[10px] flex items-center justify-center shrink-0 ${iconBox}`}>
           {icon}
         </div>
       )}

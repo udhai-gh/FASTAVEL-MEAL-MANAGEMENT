@@ -179,7 +179,7 @@ const SuperAdminCateringsPage: React.FC = () => {
               }}
               className="fv-btn-secondary"
             >
-              <UserPlus className="w-4 h-4 text-[#75E0B0]" />
+              <UserPlus className="w-4 h-4 text-[#173D30]" />
               Assign Admin
             </button>
             <button type="button" onClick={() => setShowCreateCat(true)} className="fv-btn-primary">
@@ -194,8 +194,8 @@ const SuperAdminCateringsPage: React.FC = () => {
         <div
           className={`px-4 py-3 rounded-lg border text-sm flex items-center justify-between ${
             msg.type === 'ok'
-              ? 'bg-[#173D30]/70 border-[#75E0B0]/35 text-[#75E0B0]'
-              : 'bg-red-500/10 border-red-500/30 text-red-300'
+              ? 'bg-[#E8F3EE] border-[#C5DFD3] text-[#173D30]'
+              : 'bg-red-50 border-red-200 text-red-700'
           }`}
         >
           <span>{msg.text}</span>
@@ -210,13 +210,13 @@ const SuperAdminCateringsPage: React.FC = () => {
         <TableSkeleton rows={3} cols={6} />
       ) : (
         <div className="fv-card overflow-hidden">
-          <div className="px-5 py-4 border-b border-[#2B3B32] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="px-5 py-4 border-b border-[#E5E7E4] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div className="flex items-center gap-2">
-              <Building2 className="w-4 h-4 text-[#75E0B0]" />
-              <h2 className="text-sm font-semibold text-[#F2F6F3]">Registered Caterings</h2>
+              <Building2 className="w-4 h-4 text-[#173D30]" />
+              <h2 className="text-sm font-semibold text-[#172B25]">Registered Caterings</h2>
             </div>
             <div className="relative w-full sm:w-64">
-              <Search className="w-4 h-4 text-[#A1B0A7]/70 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-[#5F6E68]/70 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -245,33 +245,33 @@ const SuperAdminCateringsPage: React.FC = () => {
                     <th className="px-5 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#2B3B32]">
+                <tbody className="divide-y divide-[#E5E7E4]">
                   {filteredCaterings.map((c) => {
                     const active = c.is_active && c.status === 'ACTIVE';
                     return (
-                      <tr key={c.id} className="hover:bg-[#1D2D25]/60 transition-colors">
-                        <td className="px-5 py-3.5 font-mono text-xs text-[#75E0B0] font-semibold">
+                      <tr key={c.id} className="hover:bg-[#FAF9F5] transition-colors">
+                        <td className="px-5 py-3.5 font-mono text-xs text-[#173D30] font-semibold">
                           {c.code}
                         </td>
                         <td className="px-5 py-3.5">
-                          <p className="font-medium text-[#F2F6F3]">{c.name}</p>
-                          {c.address && <p className="text-xs text-[#A1B0A7] mt-0.5">{c.address}</p>}
+                          <p className="font-medium text-[#172B25]">{c.name}</p>
+                          {c.address && <p className="text-xs text-[#5F6E68] mt-0.5">{c.address}</p>}
                         </td>
-                        <td className="px-5 py-3.5 text-xs text-[#A1B0A7]">
+                        <td className="px-5 py-3.5 text-xs text-[#5F6E68]">
                           <div>{c.contact_email || '—'}</div>
                           <div>{c.contact_phone || ''}</div>
                         </td>
-                        <td className="px-5 py-3.5 text-xs text-[#F2F6F3] tabular-nums">
+                        <td className="px-5 py-3.5 text-xs text-[#172B25] tabular-nums">
                           {c.student_count ?? 0} students • {c.server_count ?? 0} servers •{' '}
                           {c.admin_count ?? 0} admins
                         </td>
                         <td className="px-5 py-3.5">
                           {active ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-[#173D30] text-[#75E0B0] border border-[#75E0B0]/30">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-[#E8F3EE] text-[#173D30] border border-[#C5DFD3]">
                               <CheckCircle2 className="w-3.5 h-3.5" /> Active
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-red-500/10 text-red-300 border border-red-500/30">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-red-50 text-red-700 border border-red-200">
                               <PauseCircle className="w-3.5 h-3.5" /> Suspended
                             </span>
                           )}
@@ -289,7 +289,7 @@ const SuperAdminCateringsPage: React.FC = () => {
                                 address: c.address || '',
                               });
                             }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-[#2B3B32] bg-[#17231E] text-xs font-medium text-[#F2F6F3] hover:bg-[#1D2D25]"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-[#E5E7E4] bg-white text-xs font-medium text-[#172B25] hover:bg-[#FAF9F5]"
                           >
                             <Edit3 className="w-3.5 h-3.5" /> Edit
                           </button>
@@ -298,8 +298,8 @@ const SuperAdminCateringsPage: React.FC = () => {
                             onClick={() => setConfirmToggleCat(c)}
                             className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-medium border ${
                               active
-                                ? 'bg-red-500/10 border-red-500/30 text-red-300 hover:bg-red-500/20'
-                                : 'bg-[#173D30] border-[#75E0B0]/35 text-[#75E0B0] hover:bg-[#1E4D3D]'
+                                ? 'bg-red-50 border-red-200 text-red-700 hover:bg-red-100'
+                                : 'bg-[#E8F3EE] border-[#C5DFD3] text-[#173D30] hover:bg-[#D5EBE1]'
                             }`}
                           >
                             {active ? (
@@ -328,12 +328,12 @@ const SuperAdminCateringsPage: React.FC = () => {
         <TableSkeleton rows={3} cols={6} />
       ) : (
         <div className="fv-card overflow-hidden">
-          <div className="px-5 py-4 border-b border-[#2B3B32] flex items-center justify-between">
+          <div className="px-5 py-4 border-b border-[#E5E7E4] flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <UserPlus className="w-4 h-4 text-[#75E0B0]" />
-              <h2 className="text-sm font-semibold text-[#F2F6F3]">Assigned Catering Admins</h2>
+              <UserPlus className="w-4 h-4 text-[#173D30]" />
+              <h2 className="text-sm font-semibold text-[#172B25]">Assigned Catering Admins</h2>
             </div>
-            <span className="text-xs text-[#A1B0A7] tabular-nums">{admins.length} admins</span>
+            <span className="text-xs text-[#5F6E68] tabular-nums">{admins.length} admins</span>
           </div>
           {admins.length === 0 ? (
             <EmptyState
@@ -354,24 +354,24 @@ const SuperAdminCateringsPage: React.FC = () => {
                     <th className="px-5 py-3 text-right">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#2B3B32]">
+                <tbody className="divide-y divide-[#E5E7E4]">
                   {admins.map((a) => (
-                    <tr key={a.id} className="hover:bg-[#1D2D25]/60 transition-colors">
-                      <td className="px-5 py-3.5 font-medium text-[#F2F6F3]">{a.name}</td>
-                      <td className="px-5 py-3.5 font-mono text-xs text-[#75E0B0] font-semibold">
+                    <tr key={a.id} className="hover:bg-[#FAF9F5] transition-colors">
+                      <td className="px-5 py-3.5 font-medium text-[#172B25]">{a.name}</td>
+                      <td className="px-5 py-3.5 font-mono text-xs text-[#173D30] font-semibold">
                         {a.username}
                       </td>
-                      <td className="px-5 py-3.5 text-xs text-[#A1B0A7]">{a.email}</td>
-                      <td className="px-5 py-3.5 text-xs text-[#F2F6F3]">
+                      <td className="px-5 py-3.5 text-xs text-[#5F6E68]">{a.email}</td>
+                      <td className="px-5 py-3.5 text-xs text-[#172B25]">
                         {a.catering_name}{' '}
-                        <span className="text-[#A1B0A7] font-mono">({a.catering_code})</span>
+                        <span className="text-[#5F6E68] font-mono">({a.catering_code})</span>
                       </td>
                       <td className="px-5 py-3.5">
                         <span
                           className={`px-2 py-0.5 rounded-md text-xs font-medium ${
                             a.is_active
-                              ? 'bg-[#173D30] text-[#75E0B0] border border-[#75E0B0]/30'
-                              : 'bg-red-500/10 text-red-300 border border-red-500/30'
+                              ? 'bg-[#E8F3EE] text-[#173D30] border border-[#C5DFD3]'
+                              : 'bg-red-50 text-red-700 border border-red-200'
                           }`}
                         >
                           {a.is_active ? 'Active' : 'Inactive'}
@@ -390,14 +390,14 @@ const SuperAdminCateringsPage: React.FC = () => {
                               password: '',
                             });
                           }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-[#2B3B32] bg-[#17231E] text-xs font-medium text-[#F2F6F3] hover:bg-[#1D2D25]"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-[#E5E7E4] bg-white text-xs font-medium text-[#172B25] hover:bg-[#FAF9F5]"
                         >
                           <Edit3 className="w-3.5 h-3.5" /> Edit
                         </button>
                         <button
                           type="button"
                           onClick={() => toggleAdminMut.mutate(a.id)}
-                          className="px-2.5 py-1.5 rounded-md border border-[#2B3B32] bg-[#17231E] text-xs font-medium text-[#F2F6F3] hover:bg-[#1D2D25]"
+                          className="px-2.5 py-1.5 rounded-md border border-[#E5E7E4] bg-white text-xs font-medium text-[#172B25] hover:bg-[#FAF9F5]"
                         >
                           {a.is_active ? 'Deactivate' : 'Activate'}
                         </button>
@@ -413,14 +413,14 @@ const SuperAdminCateringsPage: React.FC = () => {
 
       {/* Create Catering Modal */}
       {showCreateCat && (
-        <div className="fixed inset-0 z-50 bg-[#0B120F]/80 backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-xl bg-[#17231E] border border-[#2B3B32] shadow-xl p-6 space-y-4">
+        <div className="fixed inset-0 z-50 bg-[#172B25]/40 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-xl bg-white border border-[#E5E7E4] shadow-xl p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold text-[#F2F6F3]">Create Catering Company</h3>
+              <h3 className="text-base font-semibold text-[#172B25]">Create Catering Company</h3>
               <button
                 type="button"
                 onClick={() => setShowCreateCat(false)}
-                className="text-[#A1B0A7]/70 hover:text-[#F2F6F3]"
+                className="text-[#5F6E68]/70 hover:text-[#172B25]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -472,7 +472,7 @@ const SuperAdminCateringsPage: React.FC = () => {
                 />
               </div>
             </div>
-            <div className="flex justify-end gap-2 pt-2 border-t border-[#2B3B32]">
+            <div className="flex justify-end gap-2 pt-2 border-t border-[#E5E7E4]">
               <button type="button" onClick={() => setShowCreateCat(false)} className="fv-btn-secondary">
                 Cancel
               </button>
@@ -491,14 +491,14 @@ const SuperAdminCateringsPage: React.FC = () => {
 
       {/* Edit Catering Modal */}
       {editCat && (
-        <div className="fixed inset-0 z-50 bg-[#0B120F]/80 backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-xl bg-[#17231E] border border-[#2B3B32] shadow-xl p-6 space-y-4">
+        <div className="fixed inset-0 z-50 bg-[#172B25]/40 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-xl bg-white border border-[#E5E7E4] shadow-xl p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold text-[#F2F6F3]">Edit {editCat.code}</h3>
+              <h3 className="text-base font-semibold text-[#172B25]">Edit {editCat.code}</h3>
               <button
                 type="button"
                 onClick={() => setEditCat(null)}
-                className="text-[#A1B0A7]/70 hover:text-[#F2F6F3]"
+                className="text-[#5F6E68]/70 hover:text-[#172B25]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -550,7 +550,7 @@ const SuperAdminCateringsPage: React.FC = () => {
                 />
               </div>
             </div>
-            <div className="flex justify-end gap-2 pt-2 border-t border-[#2B3B32]">
+            <div className="flex justify-end gap-2 pt-2 border-t border-[#E5E7E4]">
               <button type="button" onClick={() => setEditCat(null)} className="fv-btn-secondary">
                 Cancel
               </button>
@@ -569,14 +569,14 @@ const SuperAdminCateringsPage: React.FC = () => {
 
       {/* Assign Catering Admin Modal */}
       {showCreateAdmin && (
-        <div className="fixed inset-0 z-50 bg-[#0B120F]/80 backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-xl bg-[#17231E] border border-[#2B3B32] shadow-xl p-6 space-y-4">
+        <div className="fixed inset-0 z-50 bg-[#172B25]/40 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-xl bg-white border border-[#E5E7E4] shadow-xl p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold text-[#F2F6F3]">Assign Catering Admin</h3>
+              <h3 className="text-base font-semibold text-[#172B25]">Assign Catering Admin</h3>
               <button
                 type="button"
                 onClick={() => setShowCreateAdmin(false)}
-                className="text-[#A1B0A7]/70 hover:text-[#F2F6F3]"
+                className="text-[#5F6E68]/70 hover:text-[#172B25]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -635,7 +635,7 @@ const SuperAdminCateringsPage: React.FC = () => {
                 />
               </div>
             </div>
-            <div className="flex justify-end gap-2 pt-2 border-t border-[#2B3B32]">
+            <div className="flex justify-end gap-2 pt-2 border-t border-[#E5E7E4]">
               <button
                 type="button"
                 onClick={() => setShowCreateAdmin(false)}
@@ -658,14 +658,14 @@ const SuperAdminCateringsPage: React.FC = () => {
 
       {/* Edit Catering Admin Modal */}
       {editAdmin && (
-        <div className="fixed inset-0 z-50 bg-[#0B120F]/80 backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-xl bg-[#17231E] border border-[#2B3B32] shadow-xl p-6 space-y-4">
+        <div className="fixed inset-0 z-50 bg-[#172B25]/40 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-xl bg-white border border-[#E5E7E4] shadow-xl p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold text-[#F2F6F3]">Edit Catering Admin</h3>
+              <h3 className="text-base font-semibold text-[#172B25]">Edit Catering Admin</h3>
               <button
                 type="button"
                 onClick={() => setEditAdmin(null)}
-                className="text-[#A1B0A7]/70 hover:text-[#F2F6F3]"
+                className="text-[#5F6E68]/70 hover:text-[#172B25]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -726,7 +726,7 @@ const SuperAdminCateringsPage: React.FC = () => {
                 />
               </div>
             </div>
-            <div className="flex justify-end gap-2 pt-2 border-t border-[#2B3B32]">
+            <div className="flex justify-end gap-2 pt-2 border-t border-[#E5E7E4]">
               <button
                 type="button"
                 onClick={() => setEditAdmin(null)}

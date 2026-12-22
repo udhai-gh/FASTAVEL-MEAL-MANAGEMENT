@@ -218,24 +218,24 @@ const ServerScannerPage: React.FC = () => {
       {/* Header & Controls */}
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold text-[#F2F6F3]">Mobile QR Scanner</h1>
-          <p className="text-xs text-[#A1B0A7] mt-0.5">Verify meal slot, student ID & Veg/Non-Veg category</p>
+          <h1 className="text-2xl font-extrabold text-[#172B25]">Mobile QR Scanner</h1>
+          <p className="text-xs text-[#5F6E68] mt-0.5">Verify meal slot, student ID & Veg/Non-Veg category</p>
         </div>
 
         <div className="flex items-center gap-2">
           <button
             onClick={() => setMuted((m) => !m)}
-            className="p-2.5 rounded-xl bg-[#17231E] border border-[#2B3B32] text-[#A1B0A7] hover:text-[#F2F6F3] hover:bg-[#1D2D25] transition-colors"
+            className="p-2.5 rounded-xl bg-white border border-[#E5E7E4] text-[#5F6E68] hover:text-[#172B25] hover:bg-[#FAF9F5] transition-colors"
             title={muted ? 'Unmute scanner beep' : 'Mute scanner beep'}
           >
-            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4 text-[#75E0B0]" />}
+            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4 text-[#173D30]" />}
           </button>
           <button
             onClick={() => setAutoApprove((v) => !v)}
             className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-colors ${
               autoApprove
-                ? 'bg-amber-500/15 text-[#E6AD62] border-amber-500/40'
-                : 'bg-[#17231E] text-[#A1B0A7] border-[#2B3B32] hover:text-[#F2F6F3]'
+                ? 'bg-amber-500/15 text-[#B45309] border-amber-500/40'
+                : 'bg-white text-[#5F6E68] border-[#E5E7E4] hover:text-[#172B25]'
             }`}
             title="Skip confirmation step for rapid line scanning"
           >
@@ -247,26 +247,26 @@ const ServerScannerPage: React.FC = () => {
 
       {/* IDLE STATE */}
       {phase === 'idle' && (
-        <div className="bg-[#17231E] rounded-xl border border-[#2B3B32] shadow-lg p-7 text-center space-y-5 ">
-          <div className="w-20 h-20 rounded-xl bg-[#75E0B0] text-[#0B120F] flex items-center justify-center mx-auto shadow-lg shadow-sm">
+        <div className="bg-white rounded-xl border border-[#E5E7E4] shadow-lg p-7 text-center space-y-5 ">
+          <div className="w-20 h-20 rounded-xl bg-[#173D30] text-white flex items-center justify-center mx-auto shadow-lg shadow-sm">
             <ScanLine className="w-10 h-10" />
           </div>
           <div>
-            <h2 className="text-lg font-extrabold text-[#F2F6F3]">Ready to Scan Student QR</h2>
-            <p className="text-xs text-[#A1B0A7] mt-1">
+            <h2 className="text-lg font-extrabold text-[#172B25]">Ready to Scan Student QR</h2>
+            <p className="text-xs text-[#5F6E68] mt-1">
               Point your phone or webcam at the student’s Fastavel Meal Pass QR code.
             </p>
           </div>
 
           {cameraError && (
-            <div className="p-3.5 rounded-lg bg-amber-500/10 border border-amber-500/35 text-[#E6AD62] text-xs font-medium text-left">
+            <div className="p-3.5 rounded-lg bg-amber-500/10 border border-amber-500/35 text-[#B45309] text-xs font-medium text-left">
               {cameraError}
             </div>
           )}
 
           <button
             onClick={() => startCamera()}
-            className="w-full py-4 rounded-lg bg-[#75E0B0] hover:bg-[#8CE6BD] text-[#0B120F] font-extrabold text-sm shadow-lg shadow-sm flex items-center justify-center gap-2 transition-all active:scale-[0.99]"
+            className="w-full py-4 rounded-lg bg-[#173D30] hover:bg-[#1F5140] text-white font-extrabold text-sm shadow-lg shadow-sm flex items-center justify-center gap-2 transition-all active:scale-[0.99]"
           >
             <Camera className="w-5 h-5" />
             Start Camera Scanner
@@ -276,8 +276,8 @@ const ServerScannerPage: React.FC = () => {
 
       {/* SCANNING VIEWFINDER */}
       {phase === 'scanning' && (
-        <div className="bg-[#1D2D25]/60 rounded-xl overflow-hidden shadow-2xl border border-[#2B3B32] ">
-          <div className="px-4 py-3 flex items-center justify-between text-[#F2F6F3] border-b border-[#2B3B32]">
+        <div className="bg-[#FAF9F5] rounded-xl overflow-hidden shadow-2xl border border-[#E5E7E4] ">
+          <div className="px-4 py-3 flex items-center justify-between text-[#172B25] border-b border-[#E5E7E4]">
             <span className="inline-flex items-center gap-2 text-xs font-bold">
               <span className="w-2 h-2 rounded-full bg-[#34D399] animate-pulse" />
               Camera Active
@@ -286,9 +286,9 @@ const ServerScannerPage: React.FC = () => {
               {cameras.length > 1 && (
                 <button
                   onClick={switchCamera}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#1D2D25] hover:bg-[#243243] border border-[#2B3B32] text-xs font-semibold"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FAF9F5] hover:bg-[#243243] border border-[#E5E7E4] text-xs font-semibold"
                 >
-                  <RefreshCw className="w-3.5 h-3.5 text-[#75E0B0]" />
+                  <RefreshCw className="w-3.5 h-3.5 text-[#173D30]" />
                   Switch
                 </button>
               )}
@@ -297,14 +297,14 @@ const ServerScannerPage: React.FC = () => {
                   await stopCamera();
                   setPhase('idle');
                 }}
-                className="p-1.5 rounded-lg bg-[#1D2D25] hover:bg-[#243243] border border-[#2B3B32]"
+                className="p-1.5 rounded-lg bg-[#FAF9F5] hover:bg-[#243243] border border-[#E5E7E4]"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
           </div>
 
-          <div className="relative aspect-square w-full bg-[#1D2D25] flex items-center justify-center p-4">
+          <div className="relative aspect-square w-full bg-[#FAF9F5] flex items-center justify-center p-4">
             <div id={readerId} className="w-full h-full overflow-hidden rounded-lg" />
             {/* High-Contrast Emerald Viewfinder Overlay */}
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
@@ -317,22 +317,22 @@ const ServerScannerPage: React.FC = () => {
               </div>
             </div>
           </div>
-          <p className="text-center text-[11px] text-[#A1B0A7] py-2.5">Align QR inside the emerald frame</p>
+          <p className="text-center text-[11px] text-[#5F6E68] py-2.5">Align QR inside the emerald frame</p>
         </div>
       )}
 
       {/* VERIFYING SPINNER */}
       {phase === 'verifying' && (
-        <div className="bg-[#17231E] rounded-xl border border-[#2B3B32] p-10 text-center space-y-3 shadow-lg">
+        <div className="bg-white rounded-xl border border-[#E5E7E4] p-10 text-center space-y-3 shadow-lg">
           <div className="w-12 h-12 rounded-full border-4 border-emerald-500/20 border-t-[#10B981] animate-spin mx-auto" />
-          <p className="font-bold text-[#F2F6F3]">Validating QR Token...</p>
-          <p className="text-xs text-[#A1B0A7]">Checking meal timing, student status & duplicate guard</p>
+          <p className="font-bold text-[#172B25]">Validating QR Token...</p>
+          <p className="text-xs text-[#5F6E68]">Checking meal timing, student status & duplicate guard</p>
         </div>
       )}
 
       {/* VERIFIED — PROMINENT VEG / NON-VEG CATEGORY BEFORE APPROVING */}
       {phase === 'verified' && verifiedData && (
-        <div className="bg-[#17231E] rounded-xl border border-[#75E0B0]/50 shadow-xl overflow-hidden ">
+        <div className="bg-white rounded-xl border border-[#1F6E50] shadow-xl overflow-hidden ">
           <div className="bg-gradient-to-r from-[#10B981] to-teal-600 p-5 text-slate-950 flex items-center justify-between">
             <div className="flex items-center gap-3">
               <MealIcon mealType={verifiedData.meal_type} className="w-6 h-6 text-slate-950" />
@@ -349,23 +349,23 @@ const ServerScannerPage: React.FC = () => {
             <div
               className={`p-4 rounded-lg border-2 flex items-center justify-between ${
                 verifiedData.food_category === 'VEG'
-                  ? 'bg-[#173D30]/60 border-[#75E0B0]/50'
+                  ? 'bg-[#E8F3EE] border-[#1F6E50]'
                   : 'bg-rose-500/10 border-rose-500/50'
               }`}
             >
               <div>
-                <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#A1B0A7]">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#5F6E68]">
                   Serve Food Category
                 </p>
-                <p className="text-xs font-medium text-[#F2F6F3] mt-0.5">{verifiedData.menu_item}</p>
+                <p className="text-xs font-medium text-[#172B25] mt-0.5">{verifiedData.menu_item}</p>
               </div>
               <FoodCategoryBadge category={verifiedData.food_category} size="lg" />
             </div>
 
             {/* Student Identity Card with Prominent Profile Photo */}
-            <div className="bg-[#1D2D25] rounded-lg p-4 space-y-3 border border-[#2B3B32]">
-              <div className="flex items-center gap-4 pb-3 border-b border-[#2B3B32]">
-                <div className="w-16 h-16 rounded-lg bg-[#1D2D25]/60 border-2 border-[#75E0B0]/50 flex items-center justify-center overflow-hidden flex-shrink-0 shadow-md">
+            <div className="bg-[#FAF9F5] rounded-lg p-4 space-y-3 border border-[#E5E7E4]">
+              <div className="flex items-center gap-4 pb-3 border-b border-[#E5E7E4]">
+                <div className="w-16 h-16 rounded-lg bg-[#FAF9F5] border-2 border-[#1F6E50] flex items-center justify-center overflow-hidden flex-shrink-0 shadow-md">
                   {verifiedData.profile_photo_url ? (
                     <img
                       src={verifiedData.profile_photo_url}
@@ -373,31 +373,31 @@ const ServerScannerPage: React.FC = () => {
                       className="w-full h-full object-cover"
                     />
                   ) : (
-                    <User className="w-8 h-8 text-[#75E0B0]" />
+                    <User className="w-8 h-8 text-[#173D30]" />
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-base font-extrabold text-[#F2F6F3] truncate">{verifiedData.student_name}</p>
-                  <p className="text-sm font-mono font-bold text-[#75E0B0] mt-0.5">{verifiedData.student_id}</p>
+                  <p className="text-base font-extrabold text-[#172B25] truncate">{verifiedData.student_name}</p>
+                  <p className="text-sm font-mono font-bold text-[#173D30] mt-0.5">{verifiedData.student_id}</p>
                   <div className="flex flex-wrap items-center gap-2 mt-1.5">
-                    <span className="px-2 py-0.5 rounded-full bg-[#173D30] border border-[#75E0B0]/35 text-[#75E0B0] text-[10px] font-bold uppercase">
+                    <span className="px-2 py-0.5 rounded-full bg-[#E8F3EE] border border-[#C5DFD3] text-[#173D30] text-[10px] font-bold uppercase">
                       Valid • Unused
                     </span>
-                    <span className="text-[11px] font-mono text-[#A1B0A7]">{verifiedData.session_date}</span>
+                    <span className="text-[11px] font-mono text-[#5F6E68]">{verifiedData.session_date}</span>
                   </div>
                 </div>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-xs text-[#A1B0A7] flex items-center gap-1">
+                <span className="text-xs text-[#5F6E68] flex items-center gap-1">
                   <GraduationCap className="w-3.5 h-3.5" /> Department
                 </span>
-                <span className="text-xs font-semibold text-[#F2F6F3]">{verifiedData.department}</span>
+                <span className="text-xs font-semibold text-[#172B25]">{verifiedData.department}</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-xs text-[#A1B0A7] flex items-center gap-1">
+                <span className="text-xs text-[#5F6E68] flex items-center gap-1">
                   <Building2 className="w-3.5 h-3.5" /> Hostel
                 </span>
-                <span className="text-xs font-semibold text-[#F2F6F3]">{verifiedData.hostel_name}</span>
+                <span className="text-xs font-semibold text-[#172B25]">{verifiedData.hostel_name}</span>
               </div>
             </div>
 
@@ -408,7 +408,7 @@ const ServerScannerPage: React.FC = () => {
                   setVerifiedData(null);
                   setPhase('idle');
                 }}
-                className="col-span-2 py-3.5 rounded-lg border border-[#2B3B32] bg-[#1D2D25] text-[#F2F6F3] font-bold text-sm hover:bg-[#101916] transition-colors"
+                className="col-span-2 py-3.5 rounded-lg border border-[#E5E7E4] bg-[#FAF9F5] text-[#172B25] font-bold text-sm hover:bg-[#F6F5F0] transition-colors"
               >
                 Cancel
               </button>
@@ -426,9 +426,9 @@ const ServerScannerPage: React.FC = () => {
 
       {/* APPROVED SUCCESS ANIMATION */}
       {phase === 'approved' && approvedData && (
-        <div className="bg-[#17231E] rounded-xl border-2 border-[#22C55E]/70 shadow-2xl p-7 text-center space-y-5 ">
+        <div className="bg-white rounded-xl border-2 border-[#22C55E]/70 shadow-2xl p-7 text-center space-y-5 ">
           <div className="relative w-20 h-20 mx-auto">
-            <div className="w-20 h-20 rounded-full bg-[#173D30]/15 border-2 border-[#22C55E]/50 text-[#75E0B0] flex items-center justify-center overflow-hidden">
+            <div className="w-20 h-20 rounded-full bg-[#E8F3EE]/15 border-2 border-[#22C55E]/50 text-[#173D30] flex items-center justify-center overflow-hidden">
               {approvedData.profile_photo_url ? (
                 <img
                   src={approvedData.profile_photo_url}
@@ -440,21 +440,21 @@ const ServerScannerPage: React.FC = () => {
               )}
             </div>
             {approvedData.profile_photo_url && (
-              <div className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-[#75E0B0] text-[#0B120F] flex items-center justify-center border-2 border-[#151D27]">
+              <div className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-[#173D30] text-white flex items-center justify-center border-2 border-[#151D27]">
                 <CheckCircle2 className="w-4 h-4" />
               </div>
             )}
           </div>
           <div>
-            <h2 className="text-2xl font-extrabold text-[#75E0B0]">{approvedData.message}</h2>
-            <p className="text-sm text-[#A1B0A7] mt-1">
-              Served to <span className="font-bold text-[#F2F6F3]">{approvedData.student_name}</span> (
-              <span className="font-mono text-[#75E0B0]">{approvedData.student_id}</span>)
+            <h2 className="text-2xl font-extrabold text-[#173D30]">{approvedData.message}</h2>
+            <p className="text-sm text-[#5F6E68] mt-1">
+              Served to <span className="font-bold text-[#172B25]">{approvedData.student_name}</span> (
+              <span className="font-mono text-[#173D30]">{approvedData.student_id}</span>)
             </p>
           </div>
           <div className="flex items-center justify-center gap-3">
             <FoodCategoryBadge category={approvedData.food_category} size="lg" />
-            <span className="text-xs font-mono font-semibold text-[#A1B0A7]">
+            <span className="text-xs font-mono font-semibold text-[#5F6E68]">
               {new Date(approvedData.collected_at).toLocaleTimeString('en-IN', {
                 timeZone: 'Asia/Kolkata',
                 hour: '2-digit',
@@ -465,7 +465,7 @@ const ServerScannerPage: React.FC = () => {
           </div>
           <button
             onClick={resetAndScanNext}
-            className="w-full py-4 rounded-lg bg-[#75E0B0] hover:bg-[#8CE6BD] text-[#0B120F] font-extrabold text-sm shadow-lg shadow-sm transition-all"
+            className="w-full py-4 rounded-lg bg-[#173D30] hover:bg-[#1F5140] text-white font-extrabold text-sm shadow-lg shadow-sm transition-all"
           >
             Scan Next Student
           </button>
@@ -474,19 +474,19 @@ const ServerScannerPage: React.FC = () => {
 
       {/* REJECTED / DUPLICATE / EXPIRED / WRONG MEAL */}
       {phase === 'rejected' && errorBanner && (
-        <div className="bg-[#17231E] rounded-xl border-2 border-[#EF4444]/75 shadow-2xl p-7 text-center space-y-5 animate-card-shake">
+        <div className="bg-white rounded-xl border-2 border-[#EF4444]/75 shadow-2xl p-7 text-center space-y-5 animate-card-shake">
           <div className="w-20 h-20 rounded-full bg-[#EF4444]/15 border border-[#EF4444]/40 text-[#EF4444] flex items-center justify-center mx-auto">
             <AlertTriangle className="w-11 h-11" />
           </div>
           <div>
-            <span className="inline-block px-3 py-1 rounded-full bg-[#EF4444]/15 border border-[#EF4444]/35 text-red-300 font-mono text-[11px] font-bold mb-2">
+            <span className="inline-block px-3 py-1 rounded-full bg-[#EF4444]/15 border border-[#EF4444]/35 text-red-700 font-mono text-[11px] font-bold mb-2">
               {errorBanner.code}
             </span>
-            <h2 className="text-xl font-extrabold text-red-300">{errorBanner.message}</h2>
+            <h2 className="text-xl font-extrabold text-red-700">{errorBanner.message}</h2>
           </div>
           <button
             onClick={resetAndScanNext}
-            className="w-full py-4 rounded-lg bg-[#1D2D25] hover:bg-[#101916] border border-[#2B3B32] text-[#F2F6F3] font-extrabold text-sm transition-all"
+            className="w-full py-4 rounded-lg bg-[#FAF9F5] hover:bg-[#F6F5F0] border border-[#E5E7E4] text-[#172B25] font-extrabold text-sm transition-all"
           >
             Scan Another QR
           </button>
@@ -494,17 +494,17 @@ const ServerScannerPage: React.FC = () => {
       )}
 
       {/* Collapsible Manual Token Entry */}
-      <div className="bg-[#17231E] rounded-lg border border-[#2B3B32] p-4">
+      <div className="bg-white rounded-lg border border-[#E5E7E4] p-4">
         <button
           type="button"
           onClick={() => setShowManual((v) => !v)}
-          className="w-full flex items-center justify-between text-xs font-bold text-[#A1B0A7] hover:text-[#F2F6F3]"
+          className="w-full flex items-center justify-between text-xs font-bold text-[#5F6E68] hover:text-[#172B25]"
         >
           <span className="flex items-center gap-2">
-            <Keyboard className="w-4 h-4 text-[#75E0B0]" />
+            <Keyboard className="w-4 h-4 text-[#173D30]" />
             Manual Token Verification (Desktop / Fallback)
           </span>
-          <span className="text-[#75E0B0]">{showManual ? 'Hide' : 'Open'}</span>
+          <span className="text-[#173D30]">{showManual ? 'Hide' : 'Open'}</span>
         </button>
 
         {showManual && (
@@ -514,7 +514,7 @@ const ServerScannerPage: React.FC = () => {
               value={manualToken}
               onChange={(e) => setManualToken(e.target.value)}
               placeholder="Paste QR token (FST_...)"
-              className="flex-1 px-3.5 py-2.5 rounded-xl border border-[#2B3B32] bg-[#1D2D25] text-[#F2F6F3] placeholder-[#9CA3AF]/60 font-mono text-xs focus:outline-none focus:border-[#10B981] focus:ring-2 focus:ring-[#10B981]/25"
+              className="flex-1 px-3.5 py-2.5 rounded-xl border border-[#E5E7E4] bg-[#FAF9F5] text-[#172B25] placeholder-[#9CA3AF]/60 font-mono text-xs focus:outline-none focus:border-[#10B981] focus:ring-2 focus:ring-[#10B981]/25"
             />
             <button
               type="submit"

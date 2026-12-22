@@ -13,40 +13,40 @@ const ServerProfilePage: React.FC = () => {
   });
 
   if (isLoading) {
-    return <div className="h-72 rounded-xl bg-[#17231E] border border-[#2B3B32] animate-pulse" />;
+    return <div className="h-72 rounded-xl bg-white border border-[#E5E7E4] animate-pulse" />;
   }
 
   return (
     <div className="max-w-xl space-y-6 ">
       <div>
-        <h1 className="text-2xl font-extrabold text-[#F2F6F3]">Server Profile</h1>
-        <p className="text-sm text-[#A1B0A7] mt-1">Assigned dining counter & account security</p>
+        <h1 className="text-2xl font-extrabold text-[#172B25]">Server Profile</h1>
+        <p className="text-sm text-[#5F6E68] mt-1">Assigned dining counter & account security</p>
       </div>
 
-      <div className="bg-[#17231E] rounded-xl border border-[#2B3B32] shadow-lg shadow-[0_1px_2px_rgba(23,43,37,0.04)] overflow-hidden">
-        <div className="bg-[#173D30] border-b border-[#2B3B32] p-7 flex items-center gap-4">
-          <div className="w-16 h-16 rounded-lg bg-[#75E0B0] text-[#0B120F] flex items-center justify-center text-2xl font-extrabold shadow-lg shadow-sm">
+      <div className="bg-white rounded-xl border border-[#E5E7E4] shadow-lg shadow-[0_1px_2px_rgba(23,43,37,0.04)] overflow-hidden">
+        <div className="bg-[#E8F3EE] border-b border-[#E5E7E4] p-7 flex items-center gap-4">
+          <div className="w-16 h-16 rounded-lg bg-[#173D30] text-white flex items-center justify-center text-2xl font-extrabold shadow-lg shadow-sm">
             {data?.name?.[0] || 'F'}
           </div>
           <div>
-            <h2 className="text-xl font-extrabold text-[#F2F6F3]">{data?.name || 'Food Server'}</h2>
-            <p className="text-sm font-mono text-[#75E0B0] mt-0.5">{data?.server_code || '—'}</p>
+            <h2 className="text-xl font-extrabold text-[#172B25]">{data?.name || 'Food Server'}</h2>
+            <p className="text-sm font-mono text-[#173D30] mt-0.5">{data?.server_code || '—'}</p>
           </div>
         </div>
 
         <div className="p-6 space-y-4">
-          <ProfileField icon={<User className="w-4 h-4 text-[#75E0B0]" />} label="Server Name" value={data?.name} />
-          <ProfileField icon={<IdCard className="w-4 h-4 text-[#75E0B0]" />} label="Server Code" value={data?.server_code} mono />
-          <ProfileField icon={<Mail className="w-4 h-4 text-[#75E0B0]" />} label="Email" value={data?.email} />
-          <ProfileField icon={<MapPin className="w-4 h-4 text-[#75E0B0]" />} label="Assigned Counter" value={data?.counter_name} />
-          <div className="flex items-center justify-between pt-3 border-t border-[#2B3B32]">
+          <ProfileField icon={<User className="w-4 h-4 text-[#173D30]" />} label="Server Name" value={data?.name} />
+          <ProfileField icon={<IdCard className="w-4 h-4 text-[#173D30]" />} label="Server Code" value={data?.server_code} mono />
+          <ProfileField icon={<Mail className="w-4 h-4 text-[#173D30]" />} label="Email" value={data?.email} />
+          <ProfileField icon={<MapPin className="w-4 h-4 text-[#173D30]" />} label="Assigned Counter" value={data?.counter_name} />
+          <div className="flex items-center justify-between pt-3 border-t border-[#E5E7E4]">
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-[#1D2D25] border border-[#2B3B32] flex items-center justify-center">
-                <BadgeCheck className="w-4 h-4 text-[#75E0B0]" />
+              <div className="w-9 h-9 rounded-xl bg-[#FAF9F5] border border-[#E5E7E4] flex items-center justify-center">
+                <BadgeCheck className="w-4 h-4 text-[#173D30]" />
               </div>
               <div>
-                <p className="text-xs text-[#A1B0A7] font-semibold">Account Status</p>
-                <p className="text-sm font-bold text-[#F2F6F3]">{data?.is_active ? 'Active' : 'Inactive'}</p>
+                <p className="text-xs text-[#5F6E68] font-semibold">Account Status</p>
+                <p className="text-sm font-bold text-[#172B25]">{data?.is_active ? 'Active' : 'Inactive'}</p>
               </div>
             </div>
           </div>
@@ -55,18 +55,18 @@ const ServerProfilePage: React.FC = () => {
 
       <Link
         to="/server/change-password"
-        className="flex items-center justify-between bg-[#17231E] hover:bg-[#1D2D25] rounded-lg border border-[#2B3B32] px-5 py-4 shadow-lg shadow-[0_1px_2px_rgba(23,43,37,0.04)] transition group"
+        className="flex items-center justify-between bg-white hover:bg-[#FAF9F5] rounded-lg border border-[#E5E7E4] px-5 py-4 shadow-lg shadow-[0_1px_2px_rgba(23,43,37,0.04)] transition group"
       >
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#10B981]/15 border border-[#75E0B0]/35 flex items-center justify-center flex-shrink-0">
-            <KeyRound className="w-5 h-5 text-[#75E0B0]" />
+          <div className="w-10 h-10 rounded-xl bg-[#10B981]/15 border border-[#C5DFD3] flex items-center justify-center flex-shrink-0">
+            <KeyRound className="w-5 h-5 text-[#173D30]" />
           </div>
           <div>
-            <p className="text-sm font-bold text-[#F2F6F3]">Change Password</p>
-            <p className="text-xs text-[#A1B0A7]">Verify via email OTP to update your password</p>
+            <p className="text-sm font-bold text-[#172B25]">Change Password</p>
+            <p className="text-xs text-[#5F6E68]">Verify via email OTP to update your password</p>
           </div>
         </div>
-        <ChevronRight className="w-5 h-5 text-[#A1B0A7] group-hover:text-[#75E0B0] transition" />
+        <ChevronRight className="w-5 h-5 text-[#5F6E68] group-hover:text-[#173D30] transition" />
       </Link>
     </div>
   );
@@ -79,12 +79,12 @@ const ProfileField: React.FC<{ icon: React.ReactNode; label: string; value?: str
   mono,
 }) => (
   <div className="flex items-center gap-3">
-    <div className="w-9 h-9 rounded-xl bg-[#1D2D25] border border-[#2B3B32] flex items-center justify-center flex-shrink-0">
+    <div className="w-9 h-9 rounded-xl bg-[#FAF9F5] border border-[#E5E7E4] flex items-center justify-center flex-shrink-0">
       {icon}
     </div>
     <div>
-      <p className="text-xs text-[#A1B0A7] font-semibold">{label}</p>
-      <p className={`text-sm font-bold text-[#F2F6F3] ${mono ? 'font-mono' : ''}`}>{value || '—'}</p>
+      <p className="text-xs text-[#5F6E68] font-semibold">{label}</p>
+      <p className={`text-sm font-bold text-[#172B25] ${mono ? 'font-mono' : ''}`}>{value || '—'}</p>
     </div>
   </div>
 );

@@ -5,7 +5,7 @@ export const FoodCategoryBadge: React.FC<{
   category: FoodCategory | string;
   size?: 'sm' | 'md' | 'lg';
   variant?: 'dark' | 'light';
-}> = ({ category, size = 'md', variant = 'dark' }) => {
+}> = ({ category, size = 'md', variant = 'light' }) => {
   const isVeg = category === 'VEG';
   const sizeClasses = {
     sm: 'text-[11px] px-2 py-0.5 gap-1.5',
