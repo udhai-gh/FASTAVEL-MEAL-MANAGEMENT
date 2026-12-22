@@ -339,4 +339,96 @@ studentRouter.get('/tokens', async (c) => {
   return c.json({ success: true, data: tokens, message: 'Student meal tokens retrieved.' });
 });
 
+const VALID_COMPLAINT_MEALS = new Set(['BREAKFAST', 'LUNCH', 'SNACKS', 'DINNER', 'GENERAL']);
+
+studentRouter.get('/complaints', async (c) => {
+  const user = c.get('user');
+  const student = await loadActiveStudent(c.env.DB, user.id);
+  const rows = await c.env.DB.prepare(
+    `SELECT id, meal_type, meal_date, subject, description, status, admin_reply, resolved_at, created_at, updated_at
+     FROM food_complaints
+     WHERE student_id = ? AND catering_id = ?
+     ORDER BY created_at DESC
+     LIMIT 100`
+  )
+    .bind(student.id, student.catering_id || 1)
+    .all<{
+      id: number;
+      meal_type: string;
+      meal_date: string;
+      subject: string;
+      description: string;
+      status: string;
+      admin_reply: string;
+      resolved_at: string | null;
+      created_at: string;
+      updated_at: string;
+    }>();
+
+  return c.json({
+    success: true,
+    data: rows.results,
+    message: 'Student food complaints retrieved.',
+  });
+});
+
+studentRouter.post('/complaints', async (c) => {
+  const user = c.get('user');
+  const student = await loadActiveStudent(c.env.DB, user.id);
+  const body = await c.req.json<{
+    meal_type?: string;
+    meal_date?: string;
+    subject?: string;
+    description?: string;
+  }>();
+
+  const { dateStr } = getKolkataDateAndTime();
+  const mealType = (body.meal_type || 'GENERAL').trim().toUpperCase();
+  if (!VALID_COMPLAINT_MEALS.has(mealType)) {
+    throw new ApiError(422, 'VALIDATION_ERROR', 'Meal type must be Breakfast, Lunch, Snacks, Dinner, or General.');
+  }
+  const mealDate = (body.meal_date || dateStr).trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(mealDate)) {
+    throw new ApiError(422, 'VALIDATION_ERROR', 'Valid meal date (YYYY-MM-DD) is required.');
+  }
+  const subject = (body.subject || '').trim().replace(/\s+/g, ' ');
+  const description = (body.description || '').trim();
+  if (subject.length < 3 || subject.length > 120) {
+    throw new ApiError(422, 'VALIDATION_ERROR', 'Subject must be 3–120 characters.');
+  }
+  if (description.length < 5 || description.length > 1000) {
+    throw new ApiError(422, 'VALIDATION_ERROR', 'Description must be 5–1000 characters.');
+  }
+
+  const cateringId = student.catering_id || 1;
+  const nowIso = nowUtcIso();
+  const res = await c.env.DB.prepare(
+    `INSERT INTO food_complaints
+     (catering_id, student_id, student_roll_no, student_name, meal_type, meal_date, subject, description, status, admin_reply, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', '', ?, ?)`
+  )
+    .bind(cateringId, student.id, student.student_id, student.name, mealType, mealDate, subject, description, nowIso, nowIso)
+    .run();
+
+  return c.json(
+    {
+      success: true,
+      data: {
+        id: Number(res.meta.last_row_id),
+        meal_type: mealType,
+        meal_date: mealDate,
+        subject,
+        description,
+        status: 'OPEN',
+        admin_reply: '',
+        resolved_at: null,
+        created_at: nowIso,
+        updated_at: nowIso,
+      },
+      message: 'Your food complaint has been sent to the Catering Admin.',
+    },
+    201
+  );
+});
+
 export default studentRouter;

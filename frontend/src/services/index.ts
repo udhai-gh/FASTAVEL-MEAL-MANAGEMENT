@@ -54,6 +54,13 @@ export const studentService = {
   getMyTokens: () => api.get('/student/tokens'),
   generateMealQR: (mealType: MealType) => api.post(`/student/meals/${mealType}/qr`),
   getHistory: () => api.get('/student/meals/history'),
+  listComplaints: () => api.get('/student/complaints'),
+  submitComplaint: (payload: {
+    meal_type: string;
+    meal_date: string;
+    subject: string;
+    description: string;
+  }) => api.post('/student/complaints', payload),
 };
 
 export const serverService = {
@@ -261,6 +268,10 @@ export const adminService = {
     address?: string | null;
     staff_otp_enabled?: boolean;
   }) => api.put('/admin/catering-profile', payload),
+  listComplaints: (params?: { status?: string; meal_type?: string }) =>
+    api.get('/admin/complaints', { params }),
+  updateComplaint: (id: number, payload: { status?: string; admin_reply?: string }) =>
+    api.patch(`/admin/complaints/${id}`, payload),
 };
 
 export const superAdminService = {

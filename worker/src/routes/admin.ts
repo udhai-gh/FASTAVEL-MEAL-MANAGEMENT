@@ -3237,4 +3237,78 @@ adminRouter.put('/catering-profile', async (c) => {
   });
 });
 
+adminRouter.get('/complaints', async (c) => {
+  const cateringId = requireAdminCateringId(c);
+  const statusFilter = (c.req.query('status') || '').trim().toUpperCase();
+  const mealFilter = (c.req.query('meal_type') || '').trim().toUpperCase();
+
+  let sql = `SELECT fc.id, fc.catering_id, fc.student_id, fc.student_roll_no, fc.student_name,
+                    fc.meal_type, fc.meal_date, fc.subject, fc.description, fc.status,
+                    fc.admin_reply, fc.resolved_at, fc.created_at, fc.updated_at,
+                    s.department, s.hostel_name, s.food_category, s.profile_photo_url
+             FROM food_complaints fc
+             LEFT JOIN students s ON s.id = fc.student_id
+             WHERE fc.catering_id = ?`;
+  const binds: unknown[] = [cateringId];
+  if (statusFilter && ['OPEN', 'IN_REVIEW', 'RESOLVED'].includes(statusFilter)) {
+    sql += ' AND fc.status = ?';
+    binds.push(statusFilter);
+  }
+  if (mealFilter && ['BREAKFAST', 'LUNCH', 'SNACKS', 'DINNER', 'GENERAL'].includes(mealFilter)) {
+    sql += ' AND fc.meal_type = ?';
+    binds.push(mealFilter);
+  }
+  sql += ' ORDER BY fc.created_at DESC LIMIT 200';
+
+  const rows = await c.env.DB.prepare(sql).bind(...binds).all();
+  return c.json({
+    success: true,
+    data: rows.results,
+    message: 'Food complaints retrieved.',
+  });
+});
+
+adminRouter.patch('/complaints/:complaintId', async (c) => {
+  const admin = c.get('user');
+  const cateringId = requireAdminCateringId(c);
+  const id = Number(c.req.param('complaintId'));
+  const existing = await c.env.DB.prepare('SELECT * FROM food_complaints WHERE id = ? AND catering_id = ?')
+    .bind(id, cateringId)
+    .first<{
+      id: number;
+      status: string;
+      admin_reply: string;
+      resolved_at: string | null;
+    }>();
+  if (!existing) throw new ApiError(404, 'NOT_FOUND', 'Complaint not found.');
+
+  const body = await c.req.json<{ status?: string; admin_reply?: string }>();
+  const nextStatus = (body.status || existing.status).trim().toUpperCase();
+  if (!['OPEN', 'IN_REVIEW', 'RESOLVED'].includes(nextStatus)) {
+    throw new ApiError(422, 'VALIDATION_ERROR', 'Status must be OPEN, IN_REVIEW, or RESOLVED.');
+  }
+  const reply = body.admin_reply !== undefined ? body.admin_reply.trim().slice(0, 1000) : existing.admin_reply;
+  const nowIso = nowUtcIso();
+  const resolvedAt = nextStatus === 'RESOLVED' ? existing.resolved_at || nowIso : null;
+
+  await c.env.DB.prepare(
+    'UPDATE food_complaints SET status = ?, admin_reply = ?, resolved_at = ?, updated_at = ? WHERE id = ? AND catering_id = ?'
+  )
+    .bind(nextStatus, reply, resolvedAt, nowIso, id, cateringId)
+    .run();
+
+  await c.env.DB.prepare(
+    `INSERT INTO audit_logs (catering_id, user_id, action, entity_type, entity_id, metadata_json, created_at)
+     VALUES (?, ?, 'COMPLAINT_UPDATED', 'FoodComplaint', ?, ?, ?)`
+  )
+    .bind(cateringId, admin.id, String(id), JSON.stringify({ status: nextStatus }), nowIso)
+    .run();
+
+  return c.json({
+    success: true,
+    data: { id, status: nextStatus, admin_reply: reply, resolved_at: resolvedAt, updated_at: nowIso },
+    message: 'Complaint updated successfully.',
+  });
+});
+
 export default adminRouter;

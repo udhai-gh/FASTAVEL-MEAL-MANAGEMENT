@@ -661,4 +661,29 @@ export interface StudentTokenItem {
   used_at: string | null;
 }
 
+export type ComplaintStatus = 'OPEN' | 'IN_REVIEW' | 'RESOLVED';
+export type ComplaintMealType = MealType | 'GENERAL';
+
+export interface FoodComplaintItem {
+  id: number;
+  catering_id?: number;
+  student_id?: number;
+  student_roll_no?: string;
+  student_name?: string;
+  department?: string;
+  hostel_name?: string;
+  food_category?: FoodCategory;
+  profile_photo_url?: string | null;
+  meal_type: ComplaintMealType;
+  meal_date: string;
+  subject: string;
+  description: string;
+  status: ComplaintStatus;
+  admin_reply: string;
+  resolved_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+
 

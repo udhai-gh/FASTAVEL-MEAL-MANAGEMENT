@@ -14,6 +14,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  MessageSquareWarning,
   PanelLeftClose,
   PanelLeftOpen,
   ScanLine,
@@ -46,6 +47,7 @@ const navByRole: Record<UserRole, NavItem[]> = {
     { to: '/student/dashboard', label: 'Today’s Meals', shortLabel: 'Meals', icon: <LayoutDashboard className="w-4 h-4 shrink-0" /> },
     { to: '/student/weekly-menu', label: 'Weekly Mess Menu', shortLabel: 'Menu', icon: <CalendarDays className="w-4 h-4 shrink-0" /> },
     { to: '/student/history', label: 'Meal History', shortLabel: 'History', icon: <History className="w-4 h-4 shrink-0" /> },
+    { to: '/student/complaints', label: 'Complaints', shortLabel: 'Report', icon: <MessageSquareWarning className="w-4 h-4 shrink-0" /> },
     { to: '/student/profile', label: 'My Profile', shortLabel: 'Profile', icon: <User className="w-4 h-4 shrink-0" /> },
   ],
   FOOD_SERVER: [
@@ -62,6 +64,7 @@ const navByRole: Record<UserRole, NavItem[]> = {
     { to: '/admin/registrations', label: 'Registrations', icon: <UserPlus className="w-4 h-4 shrink-0" /> },
     { to: '/admin/servers', label: 'Food Servers', icon: <ShieldCheck className="w-4 h-4 shrink-0" /> },
     { to: '/admin/collections', label: 'Meal Collections', icon: <ClipboardList className="w-4 h-4 shrink-0" /> },
+    { to: '/admin/complaints', label: 'Complaints', icon: <MessageSquareWarning className="w-4 h-4 shrink-0" /> },
     { to: '/admin/rejected', label: 'Rejected & Audit', icon: <ShieldAlert className="w-4 h-4 shrink-0" /> },
     { to: '/admin/catering-profile', label: 'Catering Profile', icon: <Building2 className="w-4 h-4 shrink-0" /> },
   ],

@@ -11,6 +11,7 @@ import StudentDashboard from './pages/student/StudentDashboard';
 import StudentWeeklyMenuPage from './pages/student/StudentWeeklyMenuPage';
 import StudentHistoryPage from './pages/student/StudentHistoryPage';
 import StudentProfilePage from './pages/student/StudentProfilePage';
+import StudentComplaintsPage from './pages/student/StudentComplaintsPage';
 import ServerDashboard from './pages/server/ServerDashboard';
 import ServerScannerPage from './pages/server/ServerScannerPage';
 import ServerProfilePage from './pages/server/ServerProfilePage';
@@ -21,6 +22,7 @@ import AdminStudentsPage from './pages/admin/AdminStudentsPage';
 import AdminRegistrationsPage from './pages/admin/AdminRegistrationsPage';
 import AdminServersPage from './pages/admin/AdminServersPage';
 import AdminCateringProfilePage from './pages/admin/AdminCateringProfilePage';
+import AdminComplaintsPage from './pages/admin/AdminComplaintsPage';
 import SuperAdminDashboard from './pages/superadmin/SuperAdminDashboard';
 import SuperAdminCateringsPage from './pages/superadmin/SuperAdminCateringsPage';
 import SuperAdminAuditLogsPage from './pages/superadmin/SuperAdminAuditLogsPage';
@@ -76,6 +78,7 @@ function App() {
                       <Route path="dashboard" element={<StudentDashboard />} />
                       <Route path="weekly-menu" element={<StudentWeeklyMenuPage />} />
                       <Route path="history" element={<StudentHistoryPage />} />
+                      <Route path="complaints" element={<StudentComplaintsPage />} />
                       <Route path="profile" element={<StudentProfilePage />} />
                       <Route path="change-password" element={<ChangePasswordPage role="STUDENT" />} />
                       <Route path="*" element={<Navigate to="dashboard" replace />} />
@@ -137,6 +140,7 @@ function App() {
                       <Route path="servers" element={<AdminServersPage />} />
                       <Route path="collections" element={<AdminCollectionsPage />} />
                       <Route path="rejected" element={<AdminRejectedAuditPage />} />
+                      <Route path="complaints" element={<AdminComplaintsPage />} />
                       <Route path="catering-profile" element={<AdminCateringProfilePage />} />
                       <Route path="*" element={<Navigate to="dashboard" replace />} />
                     </Routes>
